@@ -134,7 +134,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          python3 scripts/chlog.py beta --repo ${{ steps.set_vars.outputs.target_repo }}
+          python3 scripts/chlog.py beta --repo ${{ steps.set_vars.outputs.target_repo }} ${{ !inputs.is_beta && '--no-issues' || '' }}
           cat ./beta_changelog.md
 
       - name: Generate Downloads Table

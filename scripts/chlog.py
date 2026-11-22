@@ -1071,6 +1071,8 @@ def cmd_beta(args):
     for issue in closed:
         referenced.pop(issue, None)
     render = (lambda i: i) if cross_repo else short_issue
+    if args.no_issues:
+        closed, referenced = {}, {}
     if closed:
         closed_text = ", ".join(render(i) for i in sorted(closed, key=issue_key))
         lines += details_block("Resolved Issues", "closes %s" % closed_text)
@@ -2108,6 +2110,7 @@ def main():
     beta.add_argument("--repo", help="range starts at this repo's latest release instead of the last local tag")
     beta.add_argument("--since", help="explicit rev range, e.g. v7.1.2..HEAD")
     beta.add_argument("--out", default="beta_changelog.md")
+    beta.add_argument("--no-issues", action="store_true", help="leave out the resolved and related issues, the betas already listed them")
     beta.add_argument("--dry-run", action="store_true")
     beta.set_defaults(func=cmd_beta)
 

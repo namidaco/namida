@@ -306,7 +306,7 @@ Everything you might expect from a music player, in addition to the following:
     <a href="https://github.com/namidaco/namida-snapshots/releases/latest"><img src="./some stuff/badge_github_beta.png" height="50"></a>
   </div>
 </td>
-<td align="center"><a href="https://docs.namida.app/installation/#apple-install"><picture><source media="(prefers-color-scheme: dark)" srcset="./some%20stuff/summaries/install_guide_dark.svg"><img src="./some%20stuff/summaries/install_guide_light.svg" width="150" align="absmiddle" alt="Install guide"></picture></a></td>
+<td align="center"><a href="https://docs.namida.app/installation/#macos-install"><picture><source media="(prefers-color-scheme: dark)" srcset="./some%20stuff/summaries/install_guide_dark.svg"><img src="./some%20stuff/summaries/install_guide_light.svg" width="150" align="absmiddle" alt="Install guide"></picture></a></td>
 </tr>
 
 <tr>
@@ -318,7 +318,7 @@ Everything you might expect from a music player, in addition to the following:
     <a href="https://namidaco.github.io/namida-snapshots/altstore-source.json"><img src="./some%20stuff/summaries/pm_altstore.svg" height="50" alt="AltStore"></a>
   </div>
 </td>
-<td align="center"><a href="https://docs.namida.app/installation/#apple-install"><picture><source media="(prefers-color-scheme: dark)" srcset="./some%20stuff/summaries/install_guide_dark.svg"><img src="./some%20stuff/summaries/install_guide_light.svg" width="150" align="absmiddle" alt="Install guide"></picture></a></td>
+<td align="center"><a href="https://docs.namida.app/installation/#ios-install"><picture><source media="(prefers-color-scheme: dark)" srcset="./some%20stuff/summaries/install_guide_dark.svg"><img src="./some%20stuff/summaries/install_guide_light.svg" width="150" align="absmiddle" alt="Install guide"></picture></a></td>
 </tr>
 
 </table>

@@ -15,6 +15,7 @@ PREFIX="v${PREFIXRAW}"
 ENCODED_TAG="${TAG//+/%2B}"
 BASE_URL="https://github.com/${REPO}/releases/download/${ENCODED_TAG}"
 ALTSTORE_SOURCE_URL="https://${REPO%%/*}.github.io/${REPO#*/}/altstore-source.json"
+INSTALL_DOCS_URL="https://docs.namida.app/installation/"
 
 link() {
   local label="$1"
@@ -34,10 +35,12 @@ bullets() {
 
 row() {
   local platform="$1"
-  shift
+  local docs_anchor="$2"
+  shift 2
   printf '<tr>\n'
   printf '  <td><b>%s</b></td>\n' "$platform"
   printf '  <td>%s</td>\n' "$(bullets "$@")"
+  printf '  <td><a href="%s#%s">Install guide</a></td>\n' "$INSTALL_DOCS_URL" "$docs_anchor"
   printf '</tr>\n'
 }
 
@@ -50,23 +53,24 @@ cat << EOF
 <tr>
   <th>Platform</th>
   <th>Downloads</th>
+  <th>Guide</th>
 </tr>
-$(row "Android" \
+$(row "Android" "android" \
   "${PREFIX}-arm64-v8a.apk|namida-${PREFIX}-arm64-v8a.apk" \
   "${PREFIX}-armeabi-v7a.apk|namida-${PREFIX}-armeabi-v7a.apk")
 EOF
 
 if [ "$IS_BETA" = "true" ]; then
-  row "Android (Clone)" \
+  row "Android (Clone)" "android" \
     "${PREFIX}-clone-arm64-v8a.apk|namida-${PREFIX}-clone-arm64-v8a.apk" \
     "${PREFIX}-clone-armeabi-v7a.apk|namida-${PREFIX}-clone-armeabi-v7a.apk"
 fi
 
-row "Windows" \
+row "Windows" "windows" \
   "${PREFIX}-Installer-x86_64.exe|Namida-x86_64-${PREFIXRAW}-Installer.exe" \
   "${PREFIX}-Portable-x86_64.zip|Namida-x86_64-${PREFIXRAW}-Portable.zip"
 
-row "Linux" \
+row "Linux" "linux" \
   "${PREFIX}.linux.tar.gz|namida-${PREFIX}.linux.tar.gz" \
   "${PREFIX}.linux.deb|namida-${PREFIX}.linux.deb" \
   "${PREFIX}.linux.rpm|namida-${PREFIX}.linux.rpm" \
@@ -74,12 +78,12 @@ row "Linux" \
   "${PREFIX}.flatpak|Namida-x86_64-${PREFIXRAW}.flatpak"
 
 if [ "$IS_BETA" = "true" ]; then
-  row "macOS" \
+  row "macOS" "macos" \
     "${PREFIX}-universal.dmg|Namida-${PREFIX}-macos-universal.dmg" \
     "${PREFIX}-arm64.dmg|Namida-${PREFIX}-macos-arm64.dmg" \
     "${PREFIX}-x86_64.dmg|Namida-${PREFIX}-macos-x86_64.dmg"
 
-  row "iOS" \
+  row "iOS" "ios" \
     "${PREFIX}.ipa|Namida-${PREFIX}-ios.ipa" \
     "AltStore / SideStore source|${ALTSTORE_SOURCE_URL}"
 fi
