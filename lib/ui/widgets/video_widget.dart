@@ -2375,7 +2375,7 @@ class NamidaVideoControlsState extends State<NamidaVideoControls> with TickerPro
                                       _startTimer();
                                     },
                                     child: ObxO(
-                                      rx: Player.inst.playWhenReady,
+                                      rx: Player.inst.displayPlaying,
                                       builder: (context, playWhenReady) => CustomAnimatedSwitcher(
                                         duration: const Duration(milliseconds: 200),
                                         child: playWhenReady

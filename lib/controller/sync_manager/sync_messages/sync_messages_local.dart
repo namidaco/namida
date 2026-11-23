@@ -120,6 +120,7 @@ class PlayerQueueMessage extends BaseMessage {
       snackyy(message: 'Importing player queue of ${items.length} items');
       return 0;
     }
+    if (Player.inst.partyGate != null) return 0;
     final senderDeviceId = messageInfo.senderDeviceId;
     final didImport = await QueueController.inst.importPlayerQueue(items, queueModifiedTime, currentIndex, senderDeviceId);
     // -- a playback state may have arrived earlier & requested this queue, apply it now
@@ -159,7 +160,7 @@ class PlaybackStateMessage extends BaseMessage {
       queueIndex: Player.inst.currentIndex.value,
       positionMS: Player.inst.nowPlayingPosition.value,
       durationMS: Player.inst.currentItemDuration.value?.inMilliseconds,
-      isPlaying: Player.inst.isPlaying.value,
+      isPlaying: Player.inst.playWhenReady.value,
       messageInfo: await SyncUtils.createMessageInfo(.add),
     );
   }
@@ -194,6 +195,7 @@ class PlaybackStateMessage extends BaseMessage {
       snackyy(message: 'Importing playback state @$queueIndex (${positionMS}ms, playing: $isPlaying)');
       return 0;
     }
+    if (Player.inst.partyGate != null) return 0;
     if (QueueController.inst.playerQueueModifiedTime != queueModifiedTime) {
       // -- our queue is not the sender's queue, request theirs first
       // -- & re-apply this state after it gets imported.
@@ -214,13 +216,13 @@ class PlaybackStateMessage extends BaseMessage {
   Future<void> _apply() async {
     final player = Player.inst;
     if (queueIndex >= 0 && queueIndex < player.currentQueue.value.length && player.currentIndex.value != queueIndex) {
-      await player.skipToQueueItem(queueIndex);
+      await player.skipToQueueItem(queueIndex, startPlaying: isPlaying);
     }
     final positionDiff = (player.nowPlayingPosition.value - positionMS).abs();
     if (positionDiff >= _kMinSeekDifferenceMS) {
       await player.seek(Duration(milliseconds: positionMS));
     }
-    if (isPlaying != player.isPlaying.value) {
+    if (isPlaying != player.playWhenReady.value) {
       isPlaying ? await player.play() : await player.pause();
     }
   }

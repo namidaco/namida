@@ -262,7 +262,7 @@ class _PlayPauseButton extends StatelessWidget {
                   Padding(
                     padding: EdgeInsets.all(extraPadding),
                     child: ObxO(
-                      rx: Player.inst.playWhenReady,
+                      rx: Player.inst.displayPlaying,
                       builder: (context, playWhenReady) => CustomAnimatedSwitcher(
                         duration: const Duration(milliseconds: 200),
                         child: Icon(

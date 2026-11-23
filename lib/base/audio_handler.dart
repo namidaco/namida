@@ -100,6 +100,29 @@ class NamidaAudioVideoHandler<Q extends Playable> extends BasicAudioHandler<Q> w
     refreshCrossfadeTransition();
   }
 
+  /// what play/pause controls show, differs from [playWhenReady] only while a playback is forced.
+  @override
+  RxBaseCore<bool> get displayPlaying => _displayPlaying;
+  final _displayPlaying = false.obs;
+
+  @override
+  bool? _forcedPlaying;
+
+  /// shows a playback this device isn't rendering, the player itself stays as is.
+  void showForcedPlayback({required bool isPlaying, required int positionMS}) {
+    _forcedPlaying = isPlaying;
+    currentPositionMS.value = positionMS;
+    _displayPlaying.value = isPlaying;
+    _refreshNotificationButtons();
+  }
+
+  void clearForcedPlayback() {
+    _forcedPlaying = null;
+    currentPositionMS.value = currentPlayer.position.inMilliseconds;
+    _displayPlaying.value = playWhenReady.value;
+    refreshNotification();
+  }
+
   bool get _willPlayWhenReady => playWhenReady.value;
 
   RxBaseCore<Duration?> get currentItemDuration => _currentItemDuration;
@@ -124,8 +147,10 @@ class NamidaAudioVideoHandler<Q extends Playable> extends BasicAudioHandler<Q> w
       final ye = playWhenReady.value;
       CurrentColor.inst.switchColorPalettes(playWhenReady: ye);
       WakelockController.inst.updatePlayPauseStatus(ye);
-      _refreshPlatformStatusDependersIsPlaying(ye);
+      NowPlayingBroadcaster.inst.onPlayingChanged(ye, positionMS: currentPositionMS.value);
+      _displayPlaying.value = _forcedPlaying ?? ye;
     });
+    _displayPlaying.addListener(() => _refreshPlatformStatusDependersIsPlaying(_displayPlaying.value));
 
     YtVideoLikeManager.current.currentVideoLikeStatus.addListener(() {
       if (displayFavouriteButtonAsLikeInNotification) _refreshNotificationFavouriteStatus();
@@ -217,8 +242,8 @@ class NamidaAudioVideoHandler<Q extends Playable> extends BasicAudioHandler<Q> w
       currentItemDuration.addListener(taskbarListener);
     }
 
-    _refreshWindowsTaskbar(playWhenReady.value, null);
-    _refreshTrayService(playWhenReady.value, null);
+    _refreshWindowsTaskbar(_displayPlaying.value, null);
+    _refreshTrayService(_displayPlaying.value, null);
   }
 
   final currentVideoStream = Rxn<VideoStream>();
@@ -450,7 +475,7 @@ class NamidaAudioVideoHandler<Q extends Playable> extends BasicAudioHandler<Q> w
     mediaItem.add(publishedMedia);
     playbackState.add(_transformEvent(PlaybackEvent(currentIndex: currentIndex.value), item, isItemFavourite, itemIndex));
 
-    _refreshPlatformStatusDependers(media, playWhenReady.value, isItemFavourite);
+    _refreshPlatformStatusDependers(media, _displayPlaying.value, isItemFavourite);
   }
 
   void _notificationUpdateItemYoutubeID({
@@ -470,7 +495,7 @@ class NamidaAudioVideoHandler<Q extends Playable> extends BasicAudioHandler<Q> w
     final publishedMedia = LyricsIntegrations.prepareMediaItem(media);
     mediaItem.add(publishedMedia);
     playbackState.add(_transformEvent(PlaybackEvent(currentIndex: index), item, isItemFavourite, itemIndex));
-    _refreshPlatformStatusDependers(media, playWhenReady.value, isItemFavourite);
+    _refreshPlatformStatusDependers(media, _displayPlaying.value, isItemFavourite);
   }
 
   /// for extras arriving after [media] was published, ignored once another item took over.
@@ -490,12 +515,11 @@ class NamidaAudioVideoHandler<Q extends Playable> extends BasicAudioHandler<Q> w
     HomeWidgetController.instance?.updateIsPlaying(isPlaying);
     _refreshWindowsTaskbar(isPlaying, null);
     _refreshTrayService(isPlaying, null);
-    NowPlayingBroadcaster.inst.onPlayingChanged(isPlaying, positionMS: currentPositionMS.value);
   }
 
   void _refreshPlatformStatusDependers(MediaItem media, bool isPlaying, bool isFavourite) {
     SMTCController.instance?.updateMetadata(media);
-    NowPlayingBroadcaster.inst.onItemChanged(media, isPlaying: isPlaying, positionMS: currentPositionMS.value);
+    NowPlayingBroadcaster.inst.onItemChanged(media, isPlaying: playWhenReady.value, positionMS: currentPositionMS.value);
     HomeWidgetController.instance?.updateAll(
       title: media.displayTitle ?? media.title,
       message: media.displaySubtitle ?? media.artist ?? media.album,
@@ -2874,7 +2898,7 @@ class NamidaAudioVideoHandler<Q extends Playable> extends BasicAudioHandler<Q> w
     return pause(pauseFadeMillis: pauseFadeMillis);
   }
 
-  Future<void> userTogglePlayPause() => playWhenReady.value ? userPause() : userPlay();
+  Future<void> userTogglePlayPause() => _displayPlaying.value ? userPause() : userPlay();
 
   Future<void> userSeek(Duration position) {
     final liveWindow = currentLiveWindow.value;

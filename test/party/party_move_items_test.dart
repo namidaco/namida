@@ -125,8 +125,10 @@ class _Member implements PartyBinderDelegate {
   @override
   PartyMember? get me => state.members[n];
 
+  int now = 1000;
+
   @override
-  int nowMS() => 1000;
+  int nowMS() => now;
 
   @override
   void sendCommand(PartyMsg command) => outbox.add(command);
@@ -153,6 +155,11 @@ class _FakePlayer implements Player {
 
   /// holds the next assignment back until completed, keeping the binder chain busy.
   Completer<void>? assignBlocker;
+
+  bool? shownPlaying;
+  bool? assignedStartPlaying;
+  final seeks = <int>[];
+  int playCalls = 0;
 
   List<String> get queueYtIds => _queue.value.map((e) => (e as YoutubeID).id).toList();
 
@@ -197,6 +204,7 @@ class _FakePlayer implements Player {
 
   @override
   Future<void> partyAssignQueue(List<Playable> queue, int index, {required bool startPlaying, required String roomName}) async {
+    assignedStartPlaying = startPlaying;
     final blocker = assignBlocker;
     assignBlocker = null;
     if (blocker != null) await blocker.future;
@@ -221,13 +229,36 @@ class _FakePlayer implements Player {
   }
 
   @override
-  Future<void> partySeek(Duration position) async {}
+  Future<void> partySeek(Duration position) async {
+    seeks.add(position.inMilliseconds);
+    _position.value = position.inMilliseconds;
+  }
 
   @override
-  Future<void> partyPlay() async {}
+  Future<void> partyPlay() async {
+    playCalls++;
+    _playWhenReady.value = true;
+  }
 
   @override
-  Future<void> partyPause() async {}
+  Future<void> partyPause() async {
+    _playWhenReady.value = false;
+  }
+
+  @override
+  void partyShowPlayback({required bool isPlaying, required int positionMS}) {
+    shownPlaying = isPlaying;
+    _position.value = positionMS;
+  }
+
+  @override
+  void partyShowPosition(int positionMS) => _position.value = positionMS;
+
+  @override
+  void partyClearShownPlayback() {
+    shownPlaying = null;
+    _position.value = 0;
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -604,5 +635,92 @@ void main() {
 
     expect(player.queueYtIds, _ytIds(room.hostState));
     await guest.binder.unbind(restoreQueue: false);
+  });
+
+  group('remote control', () {
+    Future<(_Room, _Member, _FakePlayer)> bindRemote({int permBits = 15}) async {
+      final room = _Room();
+      final player = _FakePlayer();
+      final guest = _Member(room, 2, room.join(2), player: player);
+      guest.state.listener = guest.binder;
+      room.send(1, PartyMsg.perms(PartyPermissions.fromBits(permBits)));
+      room.send(1, PartyMsg.add(_drafts(3)));
+      await guest.binder.bind(listening: false);
+      await pumpEventQueue();
+      return (room, guest, player);
+    }
+
+    test('never starts the local player & shows the party state', () async {
+      final (_, guest, player) = await bindRemote();
+      expect(player.assignedStartPlaying, false);
+      expect(player.playCalls, 0);
+      expect(player.shownPlaying, true);
+
+      guest.now = 6000;
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+      expect(player.nowPlayingPosition.value, 5000);
+      expect(player.playCalls, 0);
+
+      await guest.binder.unbind(restoreQueue: false);
+      expect(player.shownPlaying, null);
+    });
+
+    test('play & pause only go to the party', () async {
+      final (_, guest, player) = await bindRemote();
+
+      expect(guest.binder.interceptPause(isUserInitiated: true), true);
+      expect(guest.outbox.single.type, PartyMsgType.pause);
+      guest.flush();
+      expect(player.shownPlaying, false);
+
+      expect(guest.binder.interceptPlay(), true);
+      expect(guest.outbox.single.type, PartyMsgType.play);
+      guest.flush();
+      await pumpEventQueue();
+      expect(player.shownPlaying, true);
+      expect(player.playCalls, 0);
+
+      await guest.binder.unbind(restoreQueue: false);
+    });
+
+    test('without control nothing is sent', () async {
+      final (_, guest, player) = await bindRemote(permBits: 0);
+
+      expect(guest.binder.interceptPause(isUserInitiated: true), true);
+      expect(guest.binder.interceptPlay(), true);
+      expect(guest.binder.interceptSeek(const Duration(seconds: 5)), true);
+      expect(guest.outbox, isEmpty);
+      expect(guest.deniedReasons, everyElement(PartyDenyReason.permission));
+      expect(player.playCalls, 0);
+
+      await guest.binder.unbind(restoreQueue: false);
+    });
+
+    test('seeking moves the timeline without seeking the local player', () async {
+      final (_, guest, player) = await bindRemote();
+
+      expect(guest.binder.interceptSeek(const Duration(seconds: 30)), true);
+      guest.flush();
+      await pumpEventQueue();
+      expect(player.seeks, isEmpty);
+      expect(player.nowPlayingPosition.value, 30000);
+
+      await guest.binder.unbind(restoreQueue: false);
+    });
+
+    test('listening again seeks the real player to the party position', () async {
+      final (_, guest, player) = await bindRemote();
+      guest.binder.interceptSeek(const Duration(seconds: 30));
+      guest.flush();
+      await pumpEventQueue();
+
+      guest.binder.setListening(true);
+      await pumpEventQueue();
+      expect(player.shownPlaying, null);
+      expect(player.seeks, [30000]);
+      expect(player.playCalls, 1);
+
+      await guest.binder.unbind(restoreQueue: false);
+    });
   });
 }

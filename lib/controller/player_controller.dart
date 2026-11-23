@@ -59,6 +59,7 @@ class Player {
   late NamidaAudioVideoHandler<Playable> _audioHandler;
 
   RxBaseCore<bool> get playWhenReady => _audioHandler.playWhenReady;
+  RxBaseCore<bool> get displayPlaying => _audioHandler.displayPlaying;
 
   Selectable? get currentTrack {
     final item = _audioHandler.currentItem.value;
@@ -981,8 +982,8 @@ class Player {
   /// previous replaying the item, skips jumping between chapters or a single item queue, the ui shouldn't animate towards another item.
   bool skipWillStayInItem({required bool forward, required bool jumpChapters}) => _audioHandler.skipWillStayInItem(forward: forward, jumpChapters: jumpChapters);
 
-  Future<void> skipToQueueItem(int index) async {
-    if (_audioHandler.partyGate == null) _audioHandler.setPlayWhenReady(true);
+  Future<void> skipToQueueItem(int index, {bool startPlaying = true}) async {
+    if (_audioHandler.partyGate == null) _audioHandler.setPlayWhenReady(startPlaying);
     await _audioHandler.userSkipToQueueItem(index);
   }
 
@@ -1290,6 +1291,10 @@ class Player {
     _audioHandler.setPlayWhenReady(startPlaying);
     return _audioHandler.skipToQueueItem(index, isManualSkip: false);
   }
+
+  void partyShowPlayback({required bool isPlaying, required int positionMS}) => _audioHandler.showForcedPlayback(isPlaying: isPlaying, positionMS: positionMS);
+  void partyShowPosition(int positionMS) => _audioHandler.currentPositionMS.value = positionMS;
+  void partyClearShownPlayback() => _audioHandler.clearForcedPlayback();
 
   Future<void> tryAddingMixPlaylist() async {
     final currentId = currentVideo?.id;

@@ -412,7 +412,7 @@ class YoutubeMiniPlayerState extends State<YoutubeMiniPlayer> {
             );
 
             final playPauseButtonChild = ObxO(
-              rx: Player.inst.playWhenReady,
+              rx: Player.inst.displayPlaying,
               builder: (context, playWhenReady) => Obx(
                 (context) {
                   final isLoading = Player.inst.shouldShowLoadingIndicatorR;

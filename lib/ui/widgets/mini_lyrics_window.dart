@@ -258,7 +258,7 @@ class _MiniLyricsControls extends StatelessWidget {
               onPressed: () => Player.inst.previous().ignoreError(),
             ),
             ObxO(
-              rx: Player.inst.playWhenReady,
+              rx: Player.inst.displayPlaying,
               builder: (context, playWhenReady) => NamidaIconButton(
                 horizontalPadding: 6.0,
                 iconSize: iconSize,

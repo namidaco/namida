@@ -817,6 +817,7 @@ class CustomMPVPlayer implements AVPlayer {
     _playRequested = true;
     await _syncAudioDeviceRelease();
     await _retryUnavailableAudioDevice();
+    if (!_playRequested) return; // -- paused while waiting for the device
     return _startPlayback();
   }
 

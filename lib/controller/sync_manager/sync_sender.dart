@@ -183,8 +183,10 @@ class SyncSender extends RxNotifier {
 
   /// both directions: requests [items] from the device first (so their sending
   /// overlaps ours), then sends our [items] to them.
+  /// playback only goes from us to them, applying each other's would swap the devices.
   Future<void> syncWithDevice(List<SyncDataItem> items, String deviceId, {required bool isManual}) async {
-    await requestItemsFromDevice(items, deviceId, isManual: isManual);
+    final itemsToRequest = items.where((e) => !e.isPlaybackTakeover).toFixedList();
+    await requestItemsFromDevice(itemsToRequest, deviceId, isManual: isManual);
     await sendItemsToDevice(items, deviceId, isManual: isManual);
   }
 
@@ -204,7 +206,7 @@ class SyncSender extends RxNotifier {
     final deviceIds = SyncDiscovery.getAllConnectedDeviceIdsSet();
     if (deviceIds.isEmpty) return;
     final syncItems = settings.sync.syncItems.value;
-    final items = SyncDataItem.values.where(syncItems.contains).toList();
+    final items = SyncDataItem.values.where((e) => !e.isPlaybackTakeover && syncItems.contains(e)).toList();
     if (items.isEmpty) return;
     for (final deviceId in deviceIds) {
       if (isSendingTo(deviceId)) continue; // -- a manual send is already running

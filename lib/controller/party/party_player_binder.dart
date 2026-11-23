@@ -45,6 +45,7 @@ class PartyPlayerBinder implements PartyStateListener, PartyPlayerGate {
   static const _naturalAdvanceWindowMS = 12000;
   static const _localSeekSettleMS = 1000;
   static const _reconcileInterval = Duration(seconds: 4);
+  static const _remotePositionInterval = Duration(milliseconds: 200);
   static const _entriesPerFrame = 30;
   static const _maxEntriesForNonHostRewrite = 900;
   static const _maxIdsPerFrame = 1500;
@@ -68,6 +69,7 @@ class PartyPlayerBinder implements PartyStateListener, PartyPlayerGate {
   bool _binding = false;
   Timer? _reconcileTimer;
   Timer? _deviationTimer;
+  Timer? _remotePositionTimer;
   Future<void> _chain = Future.value();
 
   _StashedPlayer? _stash;
@@ -121,6 +123,7 @@ class PartyPlayerBinder implements PartyStateListener, PartyPlayerGate {
     _player.currentItemDuration.addListener(_onLocalDurationChanged);
     _delegate.onForcesMixedQueueChanged(true);
     _reconcileTimer = Timer.periodic(_reconcileInterval, (_) => reconcile());
+    if (!_listening) _showRemotePlayback();
     onQueueSet();
   }
 
@@ -132,6 +135,7 @@ class PartyPlayerBinder implements PartyStateListener, PartyPlayerGate {
     _deviationTimer?.cancel();
     _player.currentItemDuration.removeListener(_onLocalDurationChanged);
     await _chain;
+    if (!_listening) _clearRemotePlayback();
     final stash = _stash;
     _stash = null;
     if (stash != null) _player.updateNumberOfRepeats(stash.numberOfRepeats);
@@ -287,7 +291,7 @@ class PartyPlayerBinder implements PartyStateListener, PartyPlayerGate {
       }
       // -- the player may already hold this exact queue (we seeded the room with it), reassigning would restart playback
       if (!_matchesPlayerQueue(playables)) {
-        final startPlaying = state.anchor.playing && !_locallyPaused && anchorIndex >= 0;
+        final startPlaying = _listening && state.anchor.playing && !_locallyPaused && anchorIndex >= 0;
         await _player.partyAssignQueue(playables, anchorIndex < 0 ? 0 : anchorIndex, startPlaying: startPlaying, roomName: state.roomName);
       }
       await _reconcileNow();
@@ -405,7 +409,10 @@ class PartyPlayerBinder implements PartyStateListener, PartyPlayerGate {
   }
 
   @override
-  void onAnchorChanged() => reconcile();
+  void onAnchorChanged() {
+    if (_bound && !_listening) _showRemotePlayback();
+    reconcile();
+  }
 
   @override
   void onRepeatChanged() {
@@ -441,7 +448,39 @@ class PartyPlayerBinder implements PartyStateListener, PartyPlayerGate {
     _listening = listening;
     // -- turning it on is a play command of its own, a stale local pause would swallow it
     if (listening) _locallyPaused = false;
+    if (_bound) listening ? _clearRemotePlayback() : _showRemotePlayback();
     reconcile();
+  }
+
+  /// a remote's player stays paused, its controls follow the party timeline instead.
+  void _showRemotePlayback() {
+    final isPartyPlaying = state.anchor.playing && state.currentEntry != null;
+    final positionMS = _getRemotePositionMS();
+    _player.partyShowPlayback(isPlaying: isPartyPlaying, positionMS: positionMS);
+    if (isPartyPlaying) {
+      _remotePositionTimer ??= Timer.periodic(_remotePositionInterval, (_) => _showRemotePosition());
+    } else {
+      _remotePositionTimer?.cancel();
+      _remotePositionTimer = null;
+    }
+  }
+
+  void _showRemotePosition() {
+    final positionMS = _getRemotePositionMS();
+    _player.partyShowPosition(positionMS);
+  }
+
+  void _clearRemotePlayback() {
+    _remotePositionTimer?.cancel();
+    _remotePositionTimer = null;
+    _player.partyClearShownPlayback();
+  }
+
+  int _getRemotePositionMS() {
+    if (_player.isCurrentItemLive || !_isPlayingAnchorItem()) return _player.nowPlayingPosition.value;
+    final positionMS = state.anchor.positionAt(_delegate.nowMS());
+    final durationMS = state.currentEntry?.durationMS ?? 0;
+    return durationMS > 0 ? positionMS.withMaximum(durationMS) : positionMS;
   }
 
   void _publishSyncState(PartySyncState state) {
@@ -461,6 +500,7 @@ class PartyPlayerBinder implements PartyStateListener, PartyPlayerGate {
       final remoteIndex = _playerIndexOf(state.anchor.entryId);
       if (remoteIndex >= 0 && _player.currentIndex.value != remoteIndex) await _player.partySkipTo(remoteIndex, startPlaying: false);
       _publishSyncState(.idle);
+      if (!_listening) _showRemotePlayback();
       return;
     }
     final anchor = state.anchor;
@@ -537,6 +577,10 @@ class PartyPlayerBinder implements PartyStateListener, PartyPlayerGate {
 
   @override
   bool interceptPlay() {
+    if (!_listening) {
+      if (_can(state.canControl)) _delegate.sendCommand(const PartyMsg.play());
+      return true;
+    }
     _locallyPaused = false;
     if (state.anchor.playing) {
       // -- resuming a local pause, catch up with the party
@@ -555,6 +599,10 @@ class PartyPlayerBinder implements PartyStateListener, PartyPlayerGate {
   @override
   bool interceptPause({required bool isUserInitiated}) {
     if (!isUserInitiated) return false;
+    if (!_listening) {
+      if (_can(state.canControl)) _delegate.sendCommand(const PartyMsg.pause());
+      return true;
+    }
     final me = _delegate.me;
     if (me != null && state.canControl(me)) {
       _delegate.sendCommand(const PartyMsg.pause());
@@ -569,9 +617,9 @@ class PartyPlayerBinder implements PartyStateListener, PartyPlayerGate {
     // -- live seeks stay local
     if (_player.isCurrentItemLive) return false;
     if (!_can(state.canControl)) return true;
-    _lastLocalSeekMS = DateTime.now().millisecondsSinceEpoch;
+    if (_listening) _lastLocalSeekMS = DateTime.now().millisecondsSinceEpoch;
     _delegate.sendCommand(PartyMsg.seek(position.inMilliseconds));
-    return false;
+    return !_listening;
   }
 
   @override

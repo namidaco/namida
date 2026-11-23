@@ -10,6 +10,8 @@ mixin _NotificationButtonsMixin<Q extends Playable> on BasicAudioHandler<Q> {
   void toggleItemFavourite(Q item);
   PlayerRepeatMode userCycleRepeatMode();
   bool _isItemFavourite(Q item);
+  RxBaseCore<bool> get displayPlaying;
+  bool? get _forcedPlaying;
 
   List<NotificationButton> _notificationButtons = const [];
 
@@ -74,7 +76,14 @@ mixin _NotificationButtonsMixin<Q extends Playable> on BasicAudioHandler<Q> {
     final isFavourite = _isItemFavourite(item);
     final built = _buildNotificationControls(item, isFavourite);
     final state = playbackState.value.copyWith(controls: built.controls, androidCompactActionIndices: built.compactIndices);
-    playbackState.add(state);
+    playbackState.add(_withForcedPlayback(state));
+  }
+
+  PlaybackState _withForcedPlayback(PlaybackState state) {
+    final forcedPlaying = _forcedPlaying;
+    if (forcedPlaying == null) return state;
+    final position = currentPositionMS.value.milliseconds;
+    return state.copyWith(playing: forcedPlaying, updatePosition: position);
   }
 
   void _onSeekDurationChanged() {
@@ -109,7 +118,8 @@ mixin _NotificationButtonsMixin<Q extends Playable> on BasicAudioHandler<Q> {
 
   PlaybackState _transformEvent(PlaybackEvent event, Playable? item, bool isFavourite, int itemIndex) {
     final built = _buildNotificationControls(item, isFavourite);
-    return transformEvent(event, itemIndex, built.controls, built.compactIndices);
+    final state = transformEvent(event, itemIndex, built.controls, built.compactIndices);
+    return _withForcedPlayback(state);
   }
 
   ({List<MediaControl> controls, List<int> compactIndices}) _buildNotificationControls(Playable? item, bool isFavourite) {
@@ -179,7 +189,7 @@ mixin _NotificationButtonsMixin<Q extends Playable> on BasicAudioHandler<Q> {
   }
 
   MediaControl _playPauseControl() {
-    if (playWhenReady.value) return MediaControl(androidIcon: 'drawable/pause', label: lang.pause, action: MediaAction.pause);
+    if (displayPlaying.value) return MediaControl(androidIcon: 'drawable/pause', label: lang.pause, action: MediaAction.pause);
     return MediaControl(androidIcon: 'drawable/play', label: lang.play, action: MediaAction.play);
   }
 
