@@ -308,6 +308,7 @@ hooks:
       ios: external/ffmpeg_build/ffmpegkit/bundle-namida-ios-universal-lgpl.xcframework.zip
       macos: external/ffmpeg_build/ffmpegkit/bundle-namida-macos-universal-lgpl.xcframework.zip
       linux: external/ffmpeg_build/ffmpegkit/bundle-namida-linux-x86_64-shared-lgpl.zip
+      linux_arm64: external/ffmpeg_build/ffmpegkit/bundle-namida-linux-aarch64-shared-lgpl.zip
       windows: external/ffmpeg_build/ffmpegkit/bundle-namida-windows-x86_64-shared-lgpl.zip
 
 flutter_native_splash:

@@ -7,7 +7,7 @@ name: release_beta
 
 # A toggle means "publish this asset", whatever it needs gets built implicitly:
 #   linux    -> build_linux (deb/rpm/tar.gz + AUR)
-#   appimage -> build_linux (build only) + build_appimage
+#   appimage -> build_linux (build only) + build_appimage, x86_64 + aarch64
 #   flatpak  -> build_linux_portable + build_flatpak
 #   macos    -> build_apple.yml (dmg + zip, beta only)
 #   ios      -> build_apple.yml (ipa for sideloading, beta only)
@@ -432,12 +432,17 @@ jobs:
             build_final/*
           token: ${{ inputs.is_beta && secrets.SNAPSHOTS_REPO_SECRET || secrets.GITHUB_TOKEN }}
 
+  # aarch64 only builds the tarball for its AppImage
   build_linux:
     if: ${{ (inputs.linux || inputs.appimage) && inputs.source_run_id == '' }}
     needs: [create_release, bundle_docs]
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: ${{ fromJSON(inputs.appimage && '["x86_64","aarch64"]' || '["x86_64"]') }}
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
     container:
-      image: archlinux:latest
+      image: ${{ matrix.arch == 'aarch64' && 'ghcr.io/pkgforge-dev/archlinux:latest' || 'archlinux:latest' }}
 
     steps:
       - name: Install base dependencies
@@ -451,7 +456,7 @@ jobs:
             clang cmake ninja pkgconf gcc gtk3 libstdc++ \
             alsa-lib libx11 libxrender libxext mesa libgl \
             libepoxy libdrm wayland libxkbcommon glibc binutils \
-            mpv webkit2gtk-4.1 dpkg rpm-tools
+            mpv webkit2gtk-4.1 ${{ matrix.arch == 'x86_64' && 'dpkg rpm-tools' || '' }}
           pacman -Scc --noconfirm
 
       - uses: actions/checkout@v5
@@ -492,6 +497,7 @@ jobs:
           install-flutter: false
 
       - name: Install fastforge
+        if: matrix.arch == 'x86_64'
         run: |
           dart pub global deactivate fastforge_workspace || true
           dart pub global deactivate fastforge || true
@@ -501,19 +507,19 @@ jobs:
 
       - name: Build Linux deb/rpm/tar.gz
         run: |
-          dart ./scripts/bundle.dart --no-aur
+          dart ./scripts/bundle.dart --no-aur ${{ matrix.arch == 'aarch64' && '-tar' || '' }}
           mkdir -p build_final
           mv ./scripts/bundle_output/* build_final/ || echo "No files to move"
 
       - name: Upload tarball artifact (input for the appimage job)
         uses: actions/upload-artifact@v6
         with:
-          name: namida-linux-arch
+          name: namida-linux-arch-${{ matrix.arch }}
           path: build_final/*.tar.gz
           retention-days: 3
 
       - name: Upload files to Snapshot Release
-        if: ${{ inputs.linux }}
+        if: ${{ inputs.linux && matrix.arch == 'x86_64' }}
         uses: softprops/action-gh-release@v3
         with:
           repository: ${{ needs.create_release.outputs.target_repo }}
@@ -526,7 +532,7 @@ jobs:
 
       # stable goes to AUR from aur.yml, once the draft is published
       - name: Install SSH key for AUR
-        if: ${{ inputs.linux && inputs.is_beta }}
+        if: ${{ inputs.linux && inputs.is_beta && matrix.arch == 'x86_64' }}
         uses: shimataro/ssh-key-action@v2
         with:
           key: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
@@ -534,7 +540,7 @@ jobs:
           name: id_ed25519
 
       - name: Publish to AUR
-        if: ${{ inputs.linux && inputs.is_beta }}
+        if: ${{ inputs.linux && inputs.is_beta && matrix.arch == 'x86_64' }}
         run: |
           TARBALL=$(find "$(pwd)/build_final" -name "*.linux.tar.gz" | head -1)
           if [ -z "$TARBALL" ]; then
@@ -549,10 +555,15 @@ jobs:
   # AppImage from the arch tarball, packaged with quick-sharun in the pkgforge archlinux container.
   # Bundles everything (glibc, gtk, webkit2gtk, mpv) so nothing is taken from the host.
   # Mirrors https://github.com/pkgforge-dev/Namida-AppImage
+  # -- not 'success', so a failed build_linux arch only fails its own appimage at the download
   build_appimage:
-    if: ${{ !cancelled() && inputs.appimage && (inputs.source_run_id != '' || needs.build_linux.result == 'success') }}
+    if: ${{ !cancelled() && inputs.appimage && (inputs.source_run_id != '' || needs.build_linux.result != 'skipped') }}
     needs: [create_release, build_linux]
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, aarch64]
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
     container: ghcr.io/pkgforge-dev/archlinux:latest
 
     steps:
@@ -585,7 +596,7 @@ jobs:
 
       - uses: actions/download-artifact@v7
         with:
-          name: namida-linux-arch
+          name: namida-linux-arch-${{ matrix.arch }}
           path: build_final
           run-id: ${{ inputs.source_run_id != '' && inputs.source_run_id || github.run_id }}
           github-token: ${{ secrets.PAT }}
@@ -597,7 +608,7 @@ jobs:
           rm -f build_final/*.tar.gz
           IFS=/ read -r REPO_OWNER REPO_NAME <<< "${{ needs.create_release.outputs.target_repo }}"
           # lets the self-updater hook / AppImageUpdate update from the latest release of the target repo
-          export UPINFO="gh-releases-zsync|${REPO_OWNER}|${REPO_NAME}|latest|Namida-x86_64-*.AppImage.zsync"
+          export UPINFO="gh-releases-zsync|${REPO_OWNER}|${REPO_NAME}|latest|Namida-${{ matrix.arch }}-*.AppImage.zsync"
           export VERSION="${{ needs.create_release.outputs.version_name }}"
           bash scripts/make_appimage.sh bundle build_final
 

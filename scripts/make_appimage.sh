@@ -72,6 +72,23 @@ quick-sharun \
 install -Dm644 "$BUNDLE_DIR/share/metainfo/$APP_ID.metainfo.xml" \
   "$APPDIR/share/metainfo/$APP_ID.appdata.xml"
 
+# -- asahi kernels use 16K pages, an ELF with smaller LOAD alignment fails to load there
+if [ "$ARCH_NAME" = "aarch64" ]; then
+  echo "==> Checking 16K page alignment"
+  MISALIGNED=()
+  while IFS= read -r -d '' FILE; do
+    MIN_ALIGN=$(readelf -lW "$FILE" 2>/dev/null | awk '$1 == "LOAD" { a = strtonum($NF); if (min == "" || a < min) min = a } END { print min }' || true)
+    if [ -n "$MIN_ALIGN" ] && [ "$MIN_ALIGN" -lt 16384 ]; then
+      MISALIGNED+=("$FILE ($MIN_ALIGN)")
+    fi
+  done < <(find "$APPDIR" -type f -print0)
+  if [ ${#MISALIGNED[@]} -gt 0 ]; then
+    echo "error: LOAD segments aligned below 16K:" >&2
+    printf '  %s\n' "${MISALIGNED[@]}" >&2
+    exit 1
+  fi
+fi
+
 echo "==> Building AppImage"
 quick-sharun --make-appimage
 

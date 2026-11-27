@@ -1,10 +1,14 @@
 // ignore_for_file: avoid_print
 
+import 'dart:ffi' show Abi;
 import 'dart:io';
 
 // ignore: depend_on_referenced_packages
 import 'package:yaml/yaml.dart';
 import 'package:yaml_edit/yaml_edit.dart';
+
+final _linuxBuildArch = Abi.current() == Abi.linuxArm64 ? 'arm64' : 'x64';
+final _linuxBundleDirPath = 'build/linux/$_linuxBuildArch/release/bundle';
 
 void main(List<String> args) async {
   args = List.from(args);
@@ -78,7 +82,7 @@ void main(List<String> args) async {
       "-czf",
       buildOutputPath('tar.gz'),
       "-C",
-      "build/linux/x64/release/bundle",
+      _linuxBundleDirPath,
       ".",
     ],
   );
@@ -139,10 +143,10 @@ void main(List<String> args) async {
 void _ensureAppImageConfigHasAllDeps() {
   final file = File('linux/packaging/appimage/make_config.yaml');
   if (file.existsSync()) {
-    final p = Process.runSync('ldd', ['build/linux/x64/release/bundle/namida']);
+    final p = Process.runSync('ldd', ['$_linuxBundleDirPath/namida']);
     final deps = (p.stdout as String).split('\n');
     final depsList = <String>[];
-    final blackListDeps = Directory('build/linux/x64/release/bundle/lib').listSync().map((e) => e.path.split('/').last.split('.').first).toList();
+    final blackListDeps = Directory('$_linuxBundleDirPath/lib').listSync().map((e) => e.path.split('/').last.split('.').first).toList();
     for (final d in deps) {
       final initialSplits = d.split(' =>');
       if (initialSplits.length < 2) {

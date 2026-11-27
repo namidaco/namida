@@ -74,7 +74,8 @@ row "Linux" "linux" \
   "${PREFIX}.linux.tar.gz|namida-${PREFIX}.linux.tar.gz" \
   "${PREFIX}.linux.deb|namida-${PREFIX}.linux.deb" \
   "${PREFIX}.linux.rpm|namida-${PREFIX}.linux.rpm" \
-  "${PREFIX}.AppImage|Namida-x86_64-${PREFIXRAW}.AppImage" \
+  "${PREFIX}-x86_64.AppImage|Namida-x86_64-${PREFIXRAW}.AppImage" \
+  "${PREFIX}-aarch64.AppImage|Namida-aarch64-${PREFIXRAW}.AppImage" \
   "${PREFIX}.flatpak|Namida-x86_64-${PREFIXRAW}.flatpak"
 
 if [ "$IS_BETA" = "true" ]; then
