@@ -585,9 +585,9 @@ class _NamidaMiniPlayerBaseState<E, S> extends State<NamidaMiniPlayerBase<E, S>>
         ),
         SoundControlButton(
           iconSize: 21.0,
-          builder: (child, tooltipCallback, onTap) => MPCustomIconButton(
+          builder: (child, onTap) => MPCustomIconButton(
             icon: child,
-            tooltipCallback: tooltipCallback,
+            tooltipCallback: null,
             onPressed: onTap,
           ),
         ),

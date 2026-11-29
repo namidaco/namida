@@ -814,8 +814,8 @@ class QueueChipHeaderRow extends StatelessWidget {
                             SoundControlButton(
                               iconSize: _ActionItem.iconSize,
                               color: playbackActionsIconColor,
-                              builder: (child, tooltipCallback, onTap) => _ActionItem(
-                                tooltip: tooltipCallback(),
+                              builder: (child, onTap) => _ActionItem(
+                                tooltip: null,
                                 onTap: onTap,
                                 iconWidget: child,
                               ),

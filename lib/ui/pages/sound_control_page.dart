@@ -12,6 +12,7 @@ import 'package:just_audio/just_audio.dart' show BitPerfectStatusMessage, BitPer
 import 'package:namida/base/setting_subpage_provider.dart';
 import 'package:namida/class/custom_mpv_player.dart';
 import 'package:namida/class/player_config_preset.dart';
+import 'package:namida/class/player_config_target.dart';
 import 'package:namida/class/track.dart';
 import 'package:namida/controller/audio_output_controller.dart';
 import 'package:namida/controller/current_color.dart';
@@ -59,33 +60,21 @@ class SoundControlMainSlidersColumn extends StatefulWidget {
 }
 
 class _SoundControlMainSlidersColumnState extends State<SoundControlMainSlidersColumn> {
-  final _slidersWidgetGlobalKey = GlobalKey<_SoundControlMainSlidersColumnBaseState>();
-  final _slidersWidgetPerItemKey = GlobalKey<_SoundControlMainSlidersColumnBaseState>();
+  final _globalConfig = _SoundControlMainSlidersColumnUpdateConfig.global();
 
-  // -- sort of a hack to prevent saving to db while restoring defaults
-  bool _saveToDbForCurrentItemConfig = true;
+  void _saveGlobalPreset() => _ConfigPresetSaveSheet.show(_globalConfig.target);
 
-  Future<void> _restoreGlobalDefaults() async {
-    await _slidersWidgetGlobalKey.currentState?.applyConfig(_ConfigPresetsRow.globalDefaultConfig);
-  }
-
-  Future<void> _restoreItemDefaults(Playable item) async {
-    _saveToDbForCurrentItemConfig = false;
-    final globalConfig = Player.inst.getDefaultPlayerConfig(item);
-    await _slidersWidgetPerItemKey.currentState?.applyConfig(globalConfig);
-    await Player.audioConfigs.delete(item.key);
-    _saveToDbForCurrentItemConfig = true;
+  void _saveItemPreset() {
+    final currentItem = Player.inst.currentItem.value;
+    if (currentItem == null) return;
+    final target = PlayerConfigTarget.item(currentItem);
+    _ConfigPresetSaveSheet.show(target);
   }
 
   @override
   Widget build(BuildContext context) {
-    var initialIndex = settings.extra.audioConfigPageIndex.value;
-    if (!settings.player.isPerTrackAudioConfigOverriden.value) {
-      final isCurrentItemModified = Player.audioConfigs.getForCurrentItem() != null;
-      if (isCurrentItemModified) {
-        initialIndex = 1;
-      }
-    }
+    final isCurrentItemModified = Player.audioConfigs.getForCurrentItem() != null;
+    final initialIndex = isCurrentItemModified ? 1 : settings.extra.audioConfigPageIndex.value;
 
     return SplitPage(
       expanded: false,
@@ -96,25 +85,19 @@ class _SoundControlMainSlidersColumnState extends State<SoundControlMainSlidersC
       pages: [
         SplitPageInfo(
           title: lang.global,
-          headerTrailing: _ConfigPresetSaveButton(
-            onTap: () => _slidersWidgetGlobalKey.currentState?.showSaveConfigPresetSheet(),
-          ),
+          headerTrailing: _ConfigPresetSaveButton(onTap: _saveGlobalPreset),
           page: _SoundControlMainSlidersColumnBase(
             currentItem: null,
             isInDialog: widget.isInDialog,
             isGlobal: true,
-            key: _slidersWidgetGlobalKey,
             verticalInBetweenPadding: widget.verticalInBetweenPadding,
             tapToUpdate: widget.tapToUpdate,
-            updateConfig: _SoundControlMainSlidersColumnUpdateConfig.global(),
-            onRestoreDefaults: _restoreGlobalDefaults,
+            updateConfig: _globalConfig,
           ),
         ),
         SplitPageInfo(
           title: lang.item,
-          headerTrailing: _ConfigPresetSaveButton(
-            onTap: () => _slidersWidgetPerItemKey.currentState?.showSaveConfigPresetSheet(),
-          ),
+          headerTrailing: _ConfigPresetSaveButton(onTap: _saveItemPreset),
           titleIconWidget: Obx(
             (context) {
               final currentConfig = Player.audioConfigs.map.valueR[Player.inst.currentItem.valueR?.key ?? ''];
@@ -139,48 +122,33 @@ class _SoundControlMainSlidersColumnState extends State<SoundControlMainSlidersC
                     key: ValueKey(currentItem),
                     getConfig: () => Player.audioConfigs.get(currentItem.key),
                     getConfigOrNullSync: () => Player.audioConfigs.getSyncOrNull(currentItem.key),
-                    builder: (skipSilenceEnabledRx, loudnessEnhancerEnabledRx, loudnessEnhancerRx, equalizerEnabledRx, equalizerRx, presetRx, volumeRx, speedRx, pitchRx) =>
-                        _SoundControlMainSlidersColumnBase(
-                          key: _slidersWidgetPerItemKey,
-                          currentItem: currentItem,
-                          isInDialog: widget.isInDialog,
-                          isGlobal: false,
-                          verticalInBetweenPadding: widget.verticalInBetweenPadding,
-                          tapToUpdate: widget.tapToUpdate,
-                          updateConfig: _SoundControlMainSlidersColumnUpdateConfig.forCurrentItem(
-                            currentItem,
-                            saveToDb: () => _saveToDbForCurrentItemConfig,
-                            skipSilenceEnabledRx: skipSilenceEnabledRx,
-                            loudnessEnhancerEnabledRx: loudnessEnhancerEnabledRx,
-                            loudnessEnhancerRx: loudnessEnhancerRx,
-                            equalizerEnabledRx: equalizerEnabledRx,
-                            equalizerRx: equalizerRx,
-                            presetRx: presetRx,
-                            volumeRx: volumeRx,
-                            speedRx: speedRx,
-                            pitchRx: pitchRx,
+                    builder: (itemConfig) => _SoundControlMainSlidersColumnBase(
+                      currentItem: currentItem,
+                      isInDialog: widget.isInDialog,
+                      isGlobal: false,
+                      verticalInBetweenPadding: widget.verticalInBetweenPadding,
+                      tapToUpdate: widget.tapToUpdate,
+                      updateConfig: itemConfig,
+                      forceUseGlobalConfigResetWidget: Obx((context) {
+                        final currentConfig = Player.audioConfigs.map.valueR[currentItem.key];
+                        final canReset = currentConfig != null;
+                        return AnimatedShow(
+                          isHorizontal: true,
+                          show: canReset,
+                          child: IconButton(
+                            padding: EdgeInsets.zero,
+                            visualDensity: VisualDensity.compact,
+                            style: const ButtonStyle(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                            tooltip: lang.restoreDefaults,
+                            icon: const Icon(
+                              Broken.refresh,
+                              size: 20.0,
+                            ),
+                            onPressed: itemConfig.restoreDefaults,
                           ),
-                          onRestoreDefaults: () => _restoreItemDefaults(currentItem),
-                          forceUseGlobalConfigResetWidget: Obx((context) {
-                            final currentConfig = Player.audioConfigs.map.valueR[currentItem.key];
-                            final canReset = currentConfig != null;
-                            return AnimatedShow(
-                              isHorizontal: true,
-                              show: canReset,
-                              child: IconButton(
-                                padding: EdgeInsets.zero,
-                                visualDensity: VisualDensity.compact,
-                                style: const ButtonStyle(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
-                                tooltip: lang.restoreDefaults,
-                                icon: const Icon(
-                                  Broken.refresh,
-                                  size: 20.0,
-                                ),
-                                onPressed: () => _restoreItemDefaults(currentItem),
-                              ),
-                            );
-                          }),
-                        ),
+                        );
+                      }),
+                    ),
                   ),
           ),
         ),
@@ -190,6 +158,11 @@ class _SoundControlMainSlidersColumnState extends State<SoundControlMainSlidersC
 }
 
 class _SoundControlMainSlidersColumnUpdateConfig {
+  final PlayerConfigTarget target;
+
+  /// the item rxs are copies of the stored config, the global ones are the settings themselves.
+  final void Function(PlayerConfig config)? setItemRxs;
+
   final RxBaseCore<bool> skipSilenceEnabledRx;
   final RxBaseCore<bool> loudnessEnhancerEnabledRx;
   final RxBaseCore<double> loudnessEnhancerRx;
@@ -217,6 +190,8 @@ class _SoundControlMainSlidersColumnUpdateConfig {
   final Future<void> Function(LoudnessEnhancerExtended? loudnessEnhancer) resetLoudnessEnhancer;
 
   const _SoundControlMainSlidersColumnUpdateConfig._({
+    required this.target,
+    this.setItemRxs,
     required this.skipSilenceEnabledRx,
     required this.loudnessEnhancerEnabledRx,
     required this.loudnessEnhancerRx,
@@ -239,6 +214,17 @@ class _SoundControlMainSlidersColumnUpdateConfig {
     required this.resetPitch,
     required this.resetLoudnessEnhancer,
   });
+
+  Future<void> applyConfig(PlayerConfig config) {
+    setItemRxs?.call(config);
+    return target.apply(config);
+  }
+
+  Future<void> restoreDefaults() {
+    final defaultConfig = target.getDefaultConfig();
+    setItemRxs?.call(defaultConfig);
+    return target.restoreDefaults();
+  }
 
   factory _SoundControlMainSlidersColumnUpdateConfig.global() {
     PlayerConfigOverrides? currentItemOverrides() => Player.audioConfigs.getForCurrentItem();
@@ -267,6 +253,7 @@ class _SoundControlMainSlidersColumnUpdateConfig {
     }
 
     return _SoundControlMainSlidersColumnUpdateConfig._(
+      target: const PlayerConfigTarget.global(),
       skipSilenceEnabledRx: settings.player.skipSilenceEnabled,
       loudnessEnhancerEnabledRx: settings.equalizer.loudnessEnhancerEnabled,
       loudnessEnhancerRx: settings.equalizer.loudnessEnhancer,
@@ -308,7 +295,7 @@ class _SoundControlMainSlidersColumnUpdateConfig {
 
   factory _SoundControlMainSlidersColumnUpdateConfig.forCurrentItem(
     Playable item, {
-    required bool Function() saveToDb,
+    required void Function(PlayerConfig config) setItemRxs,
     required Rx<bool> skipSilenceEnabledRx,
     required Rx<bool> loudnessEnhancerEnabledRx,
     required Rx<double> loudnessEnhancerRx,
@@ -319,6 +306,8 @@ class _SoundControlMainSlidersColumnUpdateConfig {
     required Rx<double> speedRx,
     required Rx<double> pitchRx,
   }) => _SoundControlMainSlidersColumnUpdateConfig._(
+    target: PlayerConfigTarget.item(item),
+    setItemRxs: setItemRxs,
     skipSilenceEnabledRx: skipSilenceEnabledRx,
     loudnessEnhancerEnabledRx: loudnessEnhancerEnabledRx,
     loudnessEnhancerRx: loudnessEnhancerRx,
@@ -331,67 +320,67 @@ class _SoundControlMainSlidersColumnUpdateConfig {
     setSkipSilenceEnabled: (enabled) async {
       skipSilenceEnabledRx.value = enabled;
       Player.inst.setSkipSilenceEnabled(enabled);
-      if (saveToDb()) await Player.audioConfigs.updateProperty(item.key, (current) => current.copyWith(skipSilence: enabled));
+      await Player.audioConfigs.updateProperty(item.key, (current) => current.copyWith(skipSilence: enabled));
     },
     setLoudnessEnhancerEnabled: (loudnessEnhancer, enabled) async {
       loudnessEnhancerEnabledRx.value = enabled;
       if (loudnessEnhancer != null) Player.inst.executeWithPausedOutput(() => loudnessEnhancer.setEnabledUser(enabled));
-      if (saveToDb()) await Player.audioConfigs.updateProperty(item.key, (current) => current.copyWith(loudnessEnhancerEnabled: enabled));
+      await Player.audioConfigs.updateProperty(item.key, (current) => current.copyWith(loudnessEnhancerEnabled: enabled));
     },
     setLoudnessEnhancer: (loudnessEnhancer, val) async {
       loudnessEnhancerRx.value = val;
       loudnessEnhancer?.setTargetGainUser(val);
-      if (saveToDb()) await Player.audioConfigs.updateProperty(item.key, (current) => current.copyWith(loudnessEnhancer: val));
+      await Player.audioConfigs.updateProperty(item.key, (current) => current.copyWith(loudnessEnhancer: val));
     },
     setEqualizerEnabled: (enabled) async {
       equalizerEnabledRx.value = enabled;
       await Player.inst.equalizerExtended?.apply(enabled, equalizerRx.value);
-      if (saveToDb()) await Player.audioConfigs.updateProperty(item.key, (current) => current.copyWith(equalizerEnabled: enabled));
+      await Player.audioConfigs.updateProperty(item.key, (current) => current.copyWith(equalizerEnabled: enabled));
     },
     setEqualizer: (equalizer, preset) async {
       equalizerRx.value = equalizer;
       presetRx.value = preset;
       await Player.inst.equalizerExtended?.apply(equalizerEnabledRx.value, equalizer);
-      if (saveToDb()) await Player.audioConfigs.updateProperty(item.key, (current) => current.copyWithEqualizer(equalizer, preset));
+      await Player.audioConfigs.updateProperty(item.key, (current) => current.copyWithEqualizer(equalizer, preset));
     },
     setVolume: (val) async {
       volumeRx.value = val;
       Player.inst.setVolume(val);
-      if (saveToDb()) await Player.audioConfigs.updateProperty(item.key, (current) => current.copyWith(volume: val));
+      await Player.audioConfigs.updateProperty(item.key, (current) => current.copyWith(volume: val));
     },
     setSpeed: (val) async {
       speedRx.value = val;
       Player.inst.setSpeed(val);
-      if (saveToDb()) await Player.audioConfigs.updateProperty(item.key, (current) => current.copyWith(speed: val));
+      await Player.audioConfigs.updateProperty(item.key, (current) => current.copyWith(speed: val));
     },
     setPitch: (val) async {
       pitchRx.value = val;
       Player.inst.setPitch(val);
-      if (saveToDb()) await Player.audioConfigs.updateProperty(item.key, (current) => current.copyWith(pitch: val));
+      await Player.audioConfigs.updateProperty(item.key, (current) => current.copyWith(pitch: val));
     },
     resetVolume: () async {
       final globalVolume = settings.player.volume.value;
       volumeRx.value = globalVolume;
       Player.inst.setVolume(globalVolume);
-      if (saveToDb()) await Player.audioConfigs.updateProperty(item.key, (current) => current.clear(volume: true));
+      await Player.audioConfigs.updateProperty(item.key, (current) => current.clear(volume: true));
     },
     resetSpeed: () async {
       final globalSpeed = settings.player.speed.value;
       speedRx.value = globalSpeed;
       Player.inst.setSpeed(globalSpeed);
-      if (saveToDb()) await Player.audioConfigs.updateProperty(item.key, (current) => current.clear(speed: true));
+      await Player.audioConfigs.updateProperty(item.key, (current) => current.clear(speed: true));
     },
     resetPitch: () async {
       final globalPitch = settings.player.pitch.value;
       pitchRx.value = globalPitch;
       Player.inst.setPitch(globalPitch);
-      if (saveToDb()) await Player.audioConfigs.updateProperty(item.key, (current) => current.clear(pitch: true));
+      await Player.audioConfigs.updateProperty(item.key, (current) => current.clear(pitch: true));
     },
     resetLoudnessEnhancer: (loudnessEnhancer) async {
       final globalGain = settings.equalizer.loudnessEnhancer.value;
       loudnessEnhancerRx.value = globalGain;
       loudnessEnhancer?.setTargetGainUser(globalGain);
-      if (saveToDb()) await Player.audioConfigs.updateProperty(item.key, (current) => current.clear(loudnessEnhancer: true));
+      await Player.audioConfigs.updateProperty(item.key, (current) => current.clear(loudnessEnhancer: true));
     },
   );
 }
@@ -404,10 +393,8 @@ class _SoundControlMainSlidersColumnBase extends StatefulWidget {
   final double verticalInBetweenPadding;
   final bool tapToUpdate;
   final _SoundControlMainSlidersColumnUpdateConfig updateConfig;
-  final Future<void> Function() onRestoreDefaults;
 
   const _SoundControlMainSlidersColumnBase({
-    required super.key,
     required this.currentItem,
     required this.isInDialog,
     required this.isGlobal,
@@ -415,7 +402,6 @@ class _SoundControlMainSlidersColumnBase extends StatefulWidget {
     required this.verticalInBetweenPadding,
     required this.tapToUpdate,
     required this.updateConfig,
-    required this.onRestoreDefaults,
   });
 
   @override
@@ -430,47 +416,12 @@ class _SoundControlMainSlidersColumnBaseState extends State<_SoundControlMainSli
   final speedKey = GlobalKey<_CuteSliderState>();
   final volumeKey = GlobalKey<_CuteSliderState>();
 
-  Future<void> applyConfig(PlayerConfig config) async {
-    speedKey.currentState?.updateValExternal(config.speed);
-    await widget.updateConfig.setSpeed(config.speed);
-    await _setPitch(config.pitch);
-    await _setVolume(config.volume);
-
-    await _setSkipSilence(config.skipSilence);
-    await _setLoudnessEnhancerEnabled(config.loudnessEnhancerEnabled);
-    await _setLoudnessEnhancer(config.loudnessEnhancer);
-
-    await widget.updateConfig.setEqualizerEnabled(config.equalizerEnabled);
-    await widget.updateConfig.setEqualizer(config.equalizer, config.preset);
-  }
-
-  void showSaveConfigPresetSheet() {
-    final current = widget.updateConfig.getCurrentConfig();
-    final activePreset = settings.equalizer.configPresets.value.firstWhereEff((p) => p.config == current);
-    _ConfigPresetSaveSheet.show(config: current, initialName: activePreset?.name);
-  }
-
-  Future<void> _setPitch(double value) async {
-    pitchKey.currentState?.updateValExternal(value);
-    await widget.updateConfig.setPitch(value);
-  }
-
-  Future<void> _setVolume(double value) async {
-    volumeKey.currentState?.updateValExternal(value);
-    await widget.updateConfig.setVolume(value);
-  }
-
   Future<void> _setSkipSilence(bool enabled) async {
     await widget.updateConfig.setSkipSilenceEnabled(enabled);
   }
 
   Future<void> _setLoudnessEnhancerEnabled(bool enabled) async {
     await widget.updateConfig.setLoudnessEnhancerEnabled(_loudnessEnhancerExtended, enabled);
-  }
-
-  Future<void> _setLoudnessEnhancer(double val) async {
-    _loudnessKey.currentState?.updateValExternal(val);
-    await widget.updateConfig.setLoudnessEnhancer(_loudnessEnhancerExtended, val);
   }
 
   Future<void> _resetSpeed() async {
@@ -601,12 +552,7 @@ class _SoundControlMainSlidersColumnBaseState extends State<_SoundControlMainSli
             child: Column(
               mainAxisSize: .min,
               children: [
-                _ConfigPresetsRow(
-                  config: widget.updateConfig,
-                  currentItem: widget.currentItem,
-                  onApply: applyConfig,
-                  onRestoreDefaults: widget.onRestoreDefaults,
-                ),
+                _ConfigPresetsRow(config: widget.updateConfig),
                 const _ForcedOffBanner(),
                 if (NamidaFeaturesVisibility.skipSilenceAvailable)
                   ObxO(
@@ -1000,6 +946,8 @@ class SoundControlPage extends StatefulWidget {
       builder: (context, bottomPadding, maxWidth, maxHeight) => _SignalPathSheet(maxHeight: maxHeight),
     );
   }
+
+  static void showPresetsMenu(BuildContext context) => _ConfigPresetsMenu.show(context);
 
   @override
   SoundControlPageState createState() => SoundControlPageState();
@@ -1618,18 +1566,7 @@ class _TempConfigRxProviders extends StatefulWidget {
   final Playable currentItem;
   final FutureOr<PlayerConfigOverrides?> Function() getConfig;
   final PlayerConfigOverrides? Function() getConfigOrNullSync;
-  final Widget Function(
-    Rx<bool> skipSilenceEnabledRx,
-    Rx<bool> loudnessEnhancerEnabledRx,
-    Rx<double> loudnessEnhancerRx,
-    Rx<bool> equalizerEnabledRx,
-    Rx<ParametricEqualizer> equalizerRx,
-    Rxn<EqualizerPreset> preset,
-    Rx<double> volumeRx,
-    Rx<double> speedRx,
-    Rx<double> pitchRx,
-  )
-  builder;
+  final Widget Function(_SoundControlMainSlidersColumnUpdateConfig itemConfig) builder;
   const _TempConfigRxProviders({required super.key, required this.currentItem, required this.getConfig, required this.getConfigOrNullSync, required this.builder});
 
   @override
@@ -1646,6 +1583,20 @@ class __TempConfigRxProvidersState extends State<_TempConfigRxProviders> {
   final volumeRx = Rx<double>(1.0);
   final speedRx = Rx<double>(1.0);
   final pitchRx = Rx<double>(1.0);
+
+  late final _itemConfig = _SoundControlMainSlidersColumnUpdateConfig.forCurrentItem(
+    widget.currentItem,
+    setItemRxs: _setRxs,
+    skipSilenceEnabledRx: skipSilenceEnabledRx,
+    loudnessEnhancerEnabledRx: loudnessEnhancerEnabledRx,
+    loudnessEnhancerRx: loudnessEnhancerRx,
+    equalizerEnabledRx: equalizerEnabledRx,
+    equalizerRx: equalizerRx,
+    presetRx: presetRx,
+    volumeRx: volumeRx,
+    speedRx: speedRx,
+    pitchRx: pitchRx,
+  );
 
   @override
   void initState() {
@@ -1671,6 +1622,10 @@ class __TempConfigRxProvidersState extends State<_TempConfigRxProviders> {
     final overrides = widget.getConfigOrNullSync() ?? await widget.getConfig();
     final defaultConfig = Player.inst.getDefaultPlayerConfig(widget.currentItem);
     final config = overrides?.resolve(defaultConfig) ?? defaultConfig;
+    _setRxs(config);
+  }
+
+  void _setRxs(PlayerConfig config) {
     skipSilenceEnabledRx.value = config.skipSilence;
     loudnessEnhancerEnabledRx.value = config.loudnessEnhancerEnabled;
     loudnessEnhancerRx.value = config.loudnessEnhancer;
@@ -1684,16 +1639,6 @@ class __TempConfigRxProvidersState extends State<_TempConfigRxProviders> {
 
   @override
   Widget build(BuildContext context) {
-    return widget.builder(
-      skipSilenceEnabledRx,
-      loudnessEnhancerEnabledRx,
-      loudnessEnhancerRx,
-      equalizerEnabledRx,
-      equalizerRx,
-      presetRx,
-      volumeRx,
-      speedRx,
-      pitchRx,
-    );
+    return widget.builder(_itemConfig);
   }
 }

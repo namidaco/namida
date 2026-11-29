@@ -1383,7 +1383,8 @@ class NamidaAudioVideoHandler<Q extends Playable> extends BasicAudioHandler<Q> w
 
     final overrides = await Player.audioConfigs.get(key);
     if (overrides == null) return null;
-    return overrides.resolve(getDefaultPlayerConfig(item));
+    final config = overrides.resolve(getDefaultPlayerConfig(item));
+    return supportsSkipSilence(item) ? config : config.copyWith(skipSilence: false);
   }
 
   Future<void> onItemPlayYoutubeIDSetQuality({

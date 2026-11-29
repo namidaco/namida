@@ -3,34 +3,8 @@ part of 'sound_control_page.dart';
 
 class _ConfigPresetsRow extends StatelessWidget {
   final _SoundControlMainSlidersColumnUpdateConfig config;
-  final Playable? currentItem;
-  final Future<void> Function(PlayerConfig config) onApply;
-  final Future<void> Function() onRestoreDefaults;
 
-  const _ConfigPresetsRow({
-    required this.config,
-    required this.currentItem,
-    required this.onApply,
-    required this.onRestoreDefaults,
-  });
-
-  static final globalDefaultConfig = PlayerConfig(
-    skipSilence: settings.player.skipSilenceEnabled.fallback,
-    loudnessEnhancerEnabled: settings.equalizer.loudnessEnhancerEnabled.fallback,
-    loudnessEnhancer: settings.equalizer.loudnessEnhancer.fallback,
-    equalizerEnabled: settings.equalizer.equalizerEnabled.fallback,
-    equalizer: settings.equalizer.equalizer.fallback,
-    preset: settings.equalizer.preset.fallback,
-    speed: settings.player.speed.fallback,
-    volume: settings.player.volume.fallback,
-    pitch: settings.player.pitch.fallback,
-  );
-
-  bool _isDefaultR(PlayerConfig current) {
-    final currentItem = this.currentItem;
-    if (currentItem == null) return current == globalDefaultConfig;
-    return Player.audioConfigs.map.valueR[currentItem.key] == null;
-  }
+  const _ConfigPresetsRow({required this.config});
 
   @override
   Widget build(BuildContext context) {
@@ -39,7 +13,7 @@ class _ConfigPresetsRow extends StatelessWidget {
         final presets = settings.equalizer.configPresets.valueR;
         if (presets.isEmpty) return const SizedBox();
         final current = config.getCurrentConfigR();
-        final isDefaultActive = _isDefaultR(current);
+        final isDefaultActive = config.target.isDefaultR(current);
         final activePreset = isDefaultActive ? null : presets.firstWhereEff((p) => p.config == current);
         return Align(
           alignment: AlignmentDirectional.centerStart,
@@ -52,14 +26,13 @@ class _ConfigPresetsRow extends StatelessWidget {
                   icon: Broken.refresh,
                   title: lang.defaultLabel,
                   isActive: isDefaultActive,
-                  onTap: onRestoreDefaults,
+                  onTap: config.restoreDefaults,
                 ),
                 ...presets.map(
                   (preset) => _ConfigPresetChip(
                     preset: preset,
                     isActive: preset == activePreset,
                     config: config,
-                    onTap: onApply,
                   ),
                 ),
               ],
@@ -75,17 +48,15 @@ class _ConfigPresetChip extends StatelessWidget {
   final PlayerConfigPreset preset;
   final bool isActive;
   final _SoundControlMainSlidersColumnUpdateConfig config;
-  final Future<void> Function(PlayerConfig config) onTap;
 
   const _ConfigPresetChip({
     required this.preset,
     required this.isActive,
     required this.config,
-    required this.onTap,
   });
 
   List<NamidaPopupItem> _getMenuItems() {
-    final current = config.getCurrentConfig();
+    final current = config.target.getConfig();
     final duplicate = settings.equalizer.findConfigPresetDuplicate(current, exceptName: preset.name);
     final duplicateText = duplicate == null ? '' : '${lang.alreadyExists}: ${duplicate.name}';
     return [
@@ -127,7 +98,7 @@ class _ConfigPresetChip extends StatelessWidget {
         icon: Broken.layer,
         title: preset.name,
         isActive: isActive,
-        onTap: () => onTap(preset.config),
+        onTap: () => config.applyConfig(preset.config),
       ),
     );
   }
@@ -198,12 +169,123 @@ class _ConfigPresetChipBox extends StatelessWidget {
   }
 }
 
+abstract final class _ConfigPresetsMenu {
+  static final _prefersItem = false.obs;
+
+  static void show(BuildContext context) {
+    final canTargetItem = Player.inst.currentItem.value != null && !settings.player.isPerTrackAudioConfigOverriden.value;
+    _prefersItem.value = Player.audioConfigs.getForCurrentItem() != null;
+    NamidaPopupWrapper(
+      childrenAfterChildrenDefault: false,
+      children: () => [
+        if (canTargetItem) const _ConfigPresetsTargetCards(),
+      ],
+      childrenDefault: _getItems,
+    ).showPopupMenu(context);
+  }
+
+  static PlayerConfigTarget _getTarget(Playable? currentItem, bool prefersItem) {
+    return prefersItem && currentItem != null ? PlayerConfigTarget.item(currentItem) : const PlayerConfigTarget.global();
+  }
+
+  static PlayerConfigTarget _getCurrentTarget() => _getTarget(Player.inst.currentItem.value, _prefersItem.value);
+
+  static PlayerConfigTarget _getCurrentTargetR() => _getTarget(Player.inst.currentItem.valueR, _prefersItem.valueR);
+
+  static List<NamidaPopupItem> _getItems() {
+    final presets = settings.equalizer.configPresets.value;
+    return [
+      NamidaPopupItem(
+        icon: Broken.refresh,
+        title: lang.defaultLabel,
+        trailing: const _ConfigPresetCheckMark(preset: null),
+        onTap: () => _getCurrentTarget().restoreDefaults(),
+      ),
+      ...presets.map(
+        (preset) => NamidaPopupItem(
+          icon: Broken.layer,
+          title: preset.name,
+          trailing: _ConfigPresetCheckMark(preset: preset),
+          onTap: () => _getCurrentTarget().apply(preset.config),
+        ),
+      ),
+      NamidaPopupItem(
+        hasDividerAbove: true,
+        icon: Broken.save_add,
+        title: lang.saveAsPreset,
+        onTap: () => _ConfigPresetSaveSheet.show(_getCurrentTarget()),
+      ),
+    ];
+  }
+}
+
+class _ConfigPresetsTargetCards extends StatelessWidget {
+  const _ConfigPresetsTargetCards();
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 4.0, right: 4.0, bottom: 4.0),
+      child: ObxO(
+        rx: _ConfigPresetsMenu._prefersItem,
+        builder: (context, prefersItem) => Row(
+          children: [
+            Expanded(
+              child: NamidaToggleCard(
+                title: lang.global,
+                dense: true,
+                active: !prefersItem,
+                onTap: () => _ConfigPresetsMenu._prefersItem.value = false,
+              ),
+            ),
+            const SizedBox(width: 4.0),
+            Expanded(
+              child: NamidaToggleCard(
+                title: lang.item,
+                dense: true,
+                active: prefersItem,
+                onTap: () => _ConfigPresetsMenu._prefersItem.value = true,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ConfigPresetCheckMark extends StatelessWidget {
+  /// null is the default config.
+  final PlayerConfigPreset? preset;
+
+  const _ConfigPresetCheckMark({required this.preset});
+
+  @override
+  Widget build(BuildContext context) {
+    final preset = this.preset;
+    return Obx(
+      (context) {
+        final target = _ConfigPresetsMenu._getCurrentTargetR();
+        final current = target.getConfigR();
+        final isDefaultActive = target.isDefaultR(current);
+        final isActive = preset == null ? isDefaultActive : !isDefaultActive && preset.config == current;
+        return NamidaCheckMark(
+          size: 14.0,
+          active: isActive,
+        );
+      },
+    );
+  }
+}
+
 abstract final class _ConfigPresetSaveSheet {
-  static void show({required PlayerConfig config, required String? initialName}) {
+  static void show(PlayerConfigTarget target) {
+    final config = target.getConfig();
+    final activePreset = settings.equalizer.configPresets.value.firstWhereEff((p) => p.config == config);
     showNamidaBottomSheetWithTextField(
       title: lang.saveAsPreset,
       textfieldConfig: BottomSheetTextFieldConfig(
-        initalControllerText: initialName,
+        initalControllerText: activePreset?.name,
         hintText: lang.name,
         labelText: lang.name,
         validator: (text) {
@@ -246,18 +328,6 @@ class _ConfigPresetSaveButton extends StatelessWidget {
 }
 
 extension _ConfigPresetValues on _SoundControlMainSlidersColumnUpdateConfig {
-  PlayerConfig getCurrentConfig() => PlayerConfig(
-    skipSilence: skipSilenceEnabledRx.value,
-    loudnessEnhancerEnabled: loudnessEnhancerEnabledRx.value,
-    loudnessEnhancer: loudnessEnhancerRx.value,
-    equalizerEnabled: equalizerEnabledRx.value,
-    equalizer: equalizerRx.value,
-    preset: presetRx.value,
-    speed: speedRx.value,
-    volume: volumeRx.value,
-    pitch: pitchRx.value,
-  );
-
   PlayerConfig getCurrentConfigR() => PlayerConfig(
     skipSilence: skipSilenceEnabledRx.valueR,
     loudnessEnhancerEnabled: loudnessEnhancerEnabledRx.valueR,

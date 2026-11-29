@@ -7149,7 +7149,7 @@ class SoundControlButton extends StatelessWidget {
   final NColors? color;
   final double iconSize;
   final VoidCallback? onPressed;
-  final Widget Function(Widget child, String Function() tooltipCallback, void Function() onTap)? builder;
+  final Widget Function(Widget child, void Function() onTap)? builder;
 
   const SoundControlButton({
     super.key,
@@ -7161,7 +7161,13 @@ class SoundControlButton extends StatelessWidget {
   });
 
   void _onTap() {
+    onPressed?.call();
     NamidaOnTaps.inst.openSoundControl();
+  }
+
+  void _onLongPress(BuildContext context) {
+    onPressed?.call();
+    NamidaOnTaps.inst.openSoundPresets(context);
   }
 
   String _buildTooltip() => lang.soundControl;
@@ -7169,42 +7175,42 @@ class SoundControlButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = NColorsData.of(context);
-    final tooltip = lang.soundControl;
     final iconColor = color?.resolve(colors) ?? colors.onSecondaryContainer;
     final child = SoundControlButtonRaw(
       iconSize: iconSize,
       iconColor: iconColor,
     );
 
-    if (builder != null) {
-      return builder!(child, _buildTooltip, _onTap);
-    }
-
-    return compact
+    final builder = this.builder;
+    final button = builder != null
+        ? builder(child, _onTap)
+        : compact
         ? NamidaIconButton(
-            tooltip: () => tooltip,
             icon: null,
             verticalPadding: 2.0,
             horizontalPadding: 4.0,
             padding: EdgeInsets.zero,
             iconSize: iconSize,
-            onPressed: () {
-              onPressed?.call();
-              _onTap();
-            },
+            onPressed: _onTap,
             child: child,
           )
         : IconButton(
             visualDensity: VisualDensity.compact,
             style: const ButtonStyle(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
             padding: const EdgeInsets.symmetric(vertical: 4.0, horizontal: 6.0),
-            tooltip: tooltip,
-            onPressed: () {
-              onPressed?.call();
-              _onTap();
-            },
+            onPressed: _onTap,
             icon: child,
           );
+
+    return LongPressDetector(
+      enableSecondaryTap: true,
+      onLongPress: () => _onLongPress(context),
+      child: NamidaTooltip(
+        message: _buildTooltip,
+        triggerMode: TooltipTriggerMode.manual,
+        child: button,
+      ),
+    );
   }
 }
 

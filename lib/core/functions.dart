@@ -752,6 +752,8 @@ class NamidaOnTaps {
 
   void openAudioPath() => SoundControlPage.showAudioPath();
 
+  void openSoundPresets(BuildContext context) => SoundControlPage.showPresetsMenu(context);
+
   static Map<int, int> _getQueuesSize(String dir) {
     final map = <int, int>{};
     final files = Directory(dir).listSync();

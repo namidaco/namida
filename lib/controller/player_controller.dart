@@ -1403,9 +1403,17 @@ class _AudioConfigsManager {
 
   bool itemHasCustomConfig(String? key) => key == null ? false : _mapRx.value[key] != null;
   PlayerConfigOverrides? getSyncOrNull(String key) => _mapRx.value[key];
+
+  /// the ones in effect, null when the global config overrides them.
   PlayerConfigOverrides? getForCurrentItem() {
+    if (settings.player.isPerTrackAudioConfigOverriden.value) return null;
     final key = Player.inst.currentItem.value?.key;
     return key == null ? null : _mapRx.value[key];
+  }
+
+  void put(String key, PlayerConfigOverrides config) {
+    _mapRx[key] = config.copyWith(modifiedDate: currentTimeMS);
+    _scheduleSave(key);
   }
 
   /// no overrides left means the item is removed
