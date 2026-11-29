@@ -66,7 +66,7 @@ class NamidaNavigator {
   bool isInWideScreenPlayerPage = false;
   bool isQueueSheetOpen = false;
 
-  final currentWidgetStack = <NamidaRoute>[].obs;
+  final currentWidgetStack = <NamidaRouteWidget>[].obs;
   NamidaRoute? get currentRoute => currentWidgetStack.value.lastOrNull;
   // ignore: avoid_rx_value_getter_outside_obx
   NamidaRoute? get currentRouteR => currentWidgetStack.valueR.lastOrNull;
@@ -341,9 +341,11 @@ class NamidaNavigator {
     W page, {
     Transition transition = Transition.cupertino,
     int durationInMs = _defaultRouteAnimationDurMS,
+    bool isReopening = false,
   }) async {
     _hideEverything();
     if (currentRoute != null && page.isSameRouteAs(currentRoute!)) return;
+    if (!isReopening) _reopenablePages.clear();
     currentWidgetStack.add(page);
 
     if (_shouldUpdateSubpagesColors) page.updateColorScheme();
@@ -626,6 +628,7 @@ class NamidaNavigator {
     int durationMs = 500,
   }) async {
     currentWidgetStack.assign(page);
+    _reopenablePages.clear();
     _hideEverything();
 
     if (_shouldUpdateSubpagesColors) page.updateColorScheme();
@@ -655,34 +658,19 @@ class NamidaNavigator {
     }
   }
 
-  Future<void> back({bool waitForAnimation = false}) async {
-    if (this.isInFullScreen) {
-      NamidaNavigator.inst.exitFullScreen();
-      return;
-    }
+  Future<void> back() async {
+    await _rootNav.currentState?.maybePop();
+  }
 
-    if (_openedNumbersManager._currentMenusNumber > 0) {
-      this.popMenu();
-    } else if (_openedNumbersManager._currentSheetNumber > 0) {
-      _rootNav.currentState?.maybePop();
-    } else if (_openedNumbersManager._currentDialogNumber > 0) {
-      _rootNav.currentState?.maybePop();
-    } else {
-      popPage();
-    }
+  final _reopenablePages = <NamidaRouteWidget>[];
+
+  void forward() {
+    if (rootNavHasOpenedPages || _reopenablePages.isEmpty) return;
+    final page = _reopenablePages.removeLast();
+    navigateTo(page, isReopening: true);
   }
 
   bool _tryPopNonMainPageLayer() {
-    if (isInSoundControlSubpage) {
-      popRoot();
-      isInSoundControlSubpage = false;
-      return true;
-    } else if (isInWideScreenPlayerPage) {
-      popRoot();
-      isInWideScreenPlayerPage = false;
-      return true;
-    }
-
     if (innerDrawerKey.currentState?.isOpened == true) {
       innerDrawerKey.currentState?.close();
       return true;
@@ -719,7 +707,7 @@ class NamidaNavigator {
     return false;
   }
 
-  Future<void> popPage({bool fromMainPage = false, bool waitForAnimation = false}) async {
+  Future<void> popPage({bool fromMainPage = false, bool waitForAnimation = false, bool canReopen = false}) async {
     if (!fromMainPage && _tryPopNonMainPageLayer()) return;
 
     if (ScrollSearchController.inst.isGlobalSearchMenuShown.value || SettingsSearchController.inst.canShowSearch.value) {
@@ -747,7 +735,12 @@ class NamidaNavigator {
 
     // pop only if not in root, otherwise show _doubleTapToExit().
     if (currentWidgetStack.length > 1) {
-      currentWidgetStack.removeLast();
+      final closedPage = currentWidgetStack.removeLast();
+      if (canReopen && isDesktop) {
+        _reopenablePages.add(closedPage);
+      } else {
+        _reopenablePages.clear();
+      }
       navKey.currentState?.pop();
 
       if (waitForAnimation) await Future.delayed(const Duration(milliseconds: _defaultRouteAnimationDurMS));

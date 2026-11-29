@@ -387,18 +387,40 @@ class _ShortcutsManagerDesktop extends ShortcutsManager {
     ),
     ShortcutKeyActivator(
       category: ShortcutCategory.others,
+      key: LogicalKeyboardKey.arrowLeft,
+      alt: true,
+      callback: _goBack,
+      title: () => lang.back,
+    ),
+    ShortcutKeyActivator(
+      category: ShortcutCategory.others,
+      key: LogicalKeyboardKey.browserBack,
+      callback: _goBack,
+      title: () => lang.back,
+    ),
+    ShortcutKeyActivator(
+      category: ShortcutCategory.others,
+      key: LogicalKeyboardKey.arrowRight,
+      alt: true,
+      callback: _goForward,
+      title: () => lang.forward,
+    ),
+    ShortcutKeyActivator(
+      category: ShortcutCategory.others,
+      key: LogicalKeyboardKey.browserForward,
+      callback: _goForward,
+      title: () => lang.forward,
+    ),
+    ShortcutKeyActivator(
+      category: ShortcutCategory.others,
       key: LogicalKeyboardKey.escape,
       callback: () {
-        if (NamidaWindowManager.isMiniLyricsMode.value) {
-          WindowController.instance?.exitMiniLyricsMode();
-          return;
-        }
-        final focusedItem = _getFocusedItem();
+        final focusedItem = NamidaWindowManager.isMiniLyricsMode.value ? null : _getFocusedItem();
         if (focusedItem != null && !ShortcutsManager.isTextFieldFocused()) {
           focusedItem.unfocus();
           return;
         }
-        NamidaNavigator.inst.back();
+        _goBack();
       },
       title: () => lang.exit,
     ),
@@ -522,6 +544,33 @@ class _ShortcutsManagerDesktop extends ShortcutsManager {
     _attachment?.detach();
     await Future.wait(_globalHotkeys.values.map((e) => e.dispose()));
     _globalHotkeys.clear();
+  }
+
+  @override
+  bool tryConsumeMouseButtons(int buttons) {
+    switch (buttons) {
+      case kBackMouseButton:
+        _goBack();
+        return true;
+      case kForwardMouseButton:
+        _goForward();
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  void _goBack() {
+    if (NamidaWindowManager.isMiniLyricsMode.value) {
+      WindowController.instance?.exitMiniLyricsMode();
+      return;
+    }
+    NamidaNavigator.inst.back();
+  }
+
+  void _goForward() {
+    if (NamidaWindowManager.isMiniLyricsMode.value) return;
+    NamidaNavigator.inst.forward();
   }
 
   @override

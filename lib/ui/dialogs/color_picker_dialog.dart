@@ -115,6 +115,7 @@ class _NamidaColorPickerDialogState extends State<NamidaColorPickerDialog> {
       }
       return KeyEventResult.ignored;
     }
+    if (keyboard.isAltPressed) return KeyEventResult.ignored;
     final step = keyboard.isShiftPressed ? 0.1 : 0.01;
     final nudge = switch (key) {
       LogicalKeyboardKey.arrowLeft => (saturation: -step, value: 0.0),

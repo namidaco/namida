@@ -334,12 +334,6 @@ class ScreenshotsDriver {
     if (navigator.isInFullScreen) await navigator.exitFullScreen();
     await navigator.closeAllDialogs();
     navigator.popAllMenus();
-    // -- these root layers keep a flag that only `back` resets
-    var layerPops = 0;
-    while ((navigator.isInSoundControlSubpage || navigator.isInWideScreenPlayerPage) && layerPops < _kMaxPopsPerReset) {
-      await navigator.back(waitForAnimation: true);
-      layerPops++;
-    }
     var rootPops = 0;
     while (navigator.rootNavHasOpenedPages && rootPops < _kMaxPopsPerReset) {
       await navigator.popRoot();

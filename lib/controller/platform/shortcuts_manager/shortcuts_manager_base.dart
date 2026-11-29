@@ -50,6 +50,8 @@ abstract class ShortcutsManager {
   Future<void> setUserShortcut({required HotkeyAction action, required ShortcutKeyData? data});
   Future<void> dispose();
 
+  bool tryConsumeMouseButtons(int buttons);
+
   void openPlayerQueue();
 }
 

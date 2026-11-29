@@ -781,6 +781,9 @@ class _LyricsEditorPageState extends State<LyricsEditorPage> with SingleTickerPr
       if (event is KeyDownEvent) _togglePlay();
       return KeyEventResult.handled;
     }
+    final isHorizontalArrow = key == LogicalKeyboardKey.arrowLeft || key == LogicalKeyboardKey.arrowRight;
+    if (isHorizontalArrow && keyboard.isAltPressed) return KeyEventResult.ignored;
+
     if (key == LogicalKeyboardKey.arrowLeft) {
       _seekBy(-_kSeekStepMS);
       return KeyEventResult.handled;

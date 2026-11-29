@@ -81,7 +81,7 @@ class MainPage extends StatelessWidget {
     final main = RepaintBoundary(
       child: NamidaPopScope(
         onWillPop: () async {
-          await NamidaNavigator.inst.popPage();
+          await NamidaNavigator.inst.popPage(canReopen: true);
           return false;
         },
         child: NamidaNavigatorWidget(
@@ -965,7 +965,7 @@ class _CustomAppBar extends StatelessWidget {
               child: isInnerPage
                   ? NamidaAppBarIcon(
                       icon: Broken.arrow_left_2,
-                      onPressed: () => NamidaNavigator.inst.popPage(fromMainPage: true),
+                      onPressed: () => NamidaNavigator.inst.popPage(fromMainPage: true, canReopen: true),
                     )
                   : NamidaAppBarIcon(
                       icon: Broken.menu_1,

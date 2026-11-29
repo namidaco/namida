@@ -107,7 +107,7 @@ import 'package:namida/youtube/pages/yt_playlist_subpage.dart';
 void main(List<String> args) {
   runZonedGuarded(
     () async {
-      final widgetsBinding = _NamidaWidgetsBinding();
+      final widgetsBinding = isDesktop ? _NamidaDesktopWidgetsBinding() : _NamidaWidgetsBinding();
       FlutterNativeSplash.preserve(widgetsBinding: widgetsBinding);
 
       final singleInstance = AppSingleInstanceBase.instance;
@@ -944,6 +944,18 @@ class _HttpCacheCustomCacheConfig extends GlobalCacheConfig {
 class _NamidaWidgetsBinding extends WidgetsFlutterBinding {
   @override
   bool get disableAnimations => settings.extra.reduceAnimations.value || super.disableAnimations;
+}
+
+/// raw pointer listeners run for any mouse button, back & forward shouldn't reach them.
+class _NamidaDesktopWidgetsBinding extends _NamidaWidgetsBinding {
+  @override
+  void handlePointerEvent(PointerEvent event) {
+    if (event is PointerDownEvent) {
+      final didConsume = ShortcutsController.instance?.tryConsumeMouseButtons(event.buttons) ?? false;
+      if (didConsume) return;
+    }
+    super.handlePointerEvent(event);
+  }
 }
 
 class ScrollBehaviorModified extends ScrollBehavior {
