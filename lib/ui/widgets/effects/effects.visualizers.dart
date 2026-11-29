@@ -1395,7 +1395,13 @@ abstract class _HaloSprite {
     final picture = recorder.endRecording();
     final image = picture.toImageSync(_size, _size);
     picture.dispose();
+    if (!GpuAccess.isAvailable) GpuAccess.whenRegained(_dropImage);
     return image;
+  }
+
+  static void _dropImage() {
+    _image?.dispose();
+    _image = null;
   }
 }
 

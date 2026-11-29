@@ -47,6 +47,8 @@ void main() {
     String genre = 'Rock',
     String style = '',
     String language = '',
+    int trackNo = 0,
+    int discNo = 0,
   }) {
     return TrackExtended.derive(
       splitConfig: splitConfig,
@@ -60,7 +62,7 @@ void main() {
       originalStyle: style,
       originalMood: '',
       composer: composer,
-      trackNo: 0,
+      trackNo: trackNo,
       trackTo: 0,
       durationMS: 0,
       year: 0,
@@ -78,7 +80,7 @@ void main() {
       isLossless: null,
       format: '',
       channels: '',
-      discNo: 0,
+      discNo: discNo,
       discTo: 0,
       language: language,
       lyrics: '',
@@ -243,11 +245,50 @@ void main() {
     expect(group.mainMapFoldersTracks.value[parentFolder], [addedTrack]);
   });
 
-  test('an untouched edit changes nothing', () {
+  test('an edit keeping every key keeps the lists and reports its keys to sort again', () {
     final t1 = trackOf(pathOf('m1${sep}t1.mp3'), album: 'A; B', artist: 'X & Y');
     final group = filled([t1]);
-    final changes = group.updateTracksSync({trackOf(t1.path, album: 'A; B', artist: 'X & Y'): t1}, albumIdentifiers);
-    expect(changes.changedMedias, isEmpty);
+    final t1Edited = trackOf(t1.path, album: 'A; B', artist: 'X & Y');
+    final changes = group.updateTracksSync({t1Edited: t1}, albumIdentifiers);
+    expect(changes.modifiedKeysOf(MediaType.album)?.length, 2);
+    expect(changes.modifiedKeysOf(MediaType.artist)?.length, 2);
+    expect(changes.modifiedKeysOf(MediaType.folderMusic)?.length, 1);
+    expect(changes.modifiedKeysOf(MediaType.folderVideo), isNull);
+    expectSameAsFreshFill(group, [t1Edited]);
+  });
+
+  test('a disc edit moves the track to its new disc in every list it stays in', () {
+    const trackCount = 40;
+    for (final editedCount in [1, 31, 32, trackCount]) {
+      final tracks = [for (int i = 0; i < trackCount; i++) trackOf(pathOf('m1$sep$i.mp3'), discNo: 1, trackNo: i + 1)];
+      final byPath = {for (final e in tracks) e.path: e};
+      Comparable<dynamic> discOf(Track tr) => byPath[tr.path]!.discNo;
+      Comparable<dynamic> trackNoOf(Track tr) => byPath[tr.path]!.trackNo;
+      final sorters = SortChainComparables<Track>([discOf, trackNoOf], const [false, false], reverse: false);
+      final group = filled(tracks);
+      group.sortAllSync({for (final e in MediaType.values) e: sorters}, tracks.map((e) => e.asTrack()).toList());
+
+      final edits = <TrackExtended, TrackExtended?>{};
+      for (final old in tracks.take(editedCount)) {
+        final edited = trackOf(old.path, discNo: 2, trackNo: old.trackNo);
+        edits[edited] = old;
+        byPath[old.path] = edited;
+      }
+      final added = trackOf(pathOf('m1${sep}added.mp3'), discNo: 1, trackNo: trackCount + 1);
+      edits[added] = null;
+      byPath[added.path] = added;
+      final changes = group.updateTracksSync(edits, albumIdentifiers);
+      group.sortChangedSync(changes, {for (final e in changes.changedMedias) e: sorters});
+
+      final expected = byPath.values.map((e) => e.asTrack()).toList()..sortByChain(sorters);
+      expect(expected.first.path, editedCount == trackCount ? added.path : tracks[editedCount].path);
+      final reason = '$editedCount edited';
+      expect(group.mainMapAlbums.value.values.single, expected, reason: reason);
+      expect(group.mainMapArtists.value.values.single, expected, reason: reason);
+      expect(group.mainMapGenres.value.values.single, expected, reason: reason);
+      expect(group.mainMapFoldersTracks.value.values.single, expected, reason: reason);
+      expect(group.mainMapFoldersTracksAndVideos.value.values.single, expected, reason: reason);
+    }
   });
 
   test('changed lists are sorted by their own media sorters', () {

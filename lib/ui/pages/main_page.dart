@@ -869,10 +869,14 @@ class AlbumCustomResultsPage extends StatefulWidget with NamidaRouteWidget {
   RouteType get route => RouteType.SEARCH_albumCustomResults;
 
   @override
+  String get name => title;
+
+  @override
   List<AlbumIdentifierWrapper> get routeData => albumIdentifiers;
 
+  final String title;
   final List<AlbumIdentifierWrapper> albumIdentifiers;
-  const AlbumCustomResultsPage({super.key, required this.albumIdentifiers});
+  const AlbumCustomResultsPage({super.key, required this.title, required this.albumIdentifiers});
 
   @override
   State<AlbumCustomResultsPage> createState() => _AlbumCustomResultsPageState();

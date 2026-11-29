@@ -14,7 +14,7 @@ class AppSingleInstanceWindows extends AppSingleInstanceBase {
   }
 
   void _onSecondWindow(List<String> args) {
-    NamidaReceiveIntentManager.executeReceivedItems(args, (p) => p, (p) => p);
+    NamidaReceiveIntentManager.executeLaunchArgs(args);
     NamidaTrayManager.showWindow();
   }
 

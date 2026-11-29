@@ -2259,10 +2259,10 @@ class _LyricsSwipeToSkipState extends State<_LyricsSwipeToSkip> with SingleTicke
   void _skip({required bool forward}) {
     if (forward && !Player.inst.canJumpToNext) return _settle();
     final isBlockedByParty = Player.inst.partyGate?.canSkip == false;
-    final staysInItem = isBlockedByParty || Player.inst.skipWillStayInItem(forward: forward, jumpChapters: false);
+    final staysInItem = isBlockedByParty || Player.inst.skipWillStayInItem(forward: forward, leaveItem: true);
     VibratorController.interfaceHapticOrNull?.verylight();
     widget.onSkip();
-    final skipFuture = forward ? Player.inst.next(jumpChapters: false) : Player.inst.previous(jumpChapters: false);
+    final skipFuture = forward ? Player.inst.next(leaveItem: true) : Player.inst.previous(leaveItem: true);
     skipFuture.ignoreError();
     if (staysInItem) return _settle();
     _slideAcross(forward ? -1.0 : 1.0);

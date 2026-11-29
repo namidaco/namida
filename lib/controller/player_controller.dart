@@ -626,7 +626,7 @@ class Player {
     return _audioHandler.removeDuplicatesFromQueue();
   }
 
-  /// returns true if tracks aren't empty.
+  /// returns true if tracks aren't empty and adding wasn't canceled.
   Future<bool> addToQueue(
     Iterable<Playable> tracks, {
     QueueInsertionType? insertionType,
@@ -647,7 +647,8 @@ class Player {
               snackyy(title: lang.note, message: emptyTracksMessage ?? lang.noTracksFound, top: false);
               return false;
             }
-            await _addToQueueGated(finalTracks, insertNext: shouldInsertNext, insertAfterLatest: insertAfterLatest);
+            final didAdd = await _addToQueueGated(finalTracks, insertNext: shouldInsertNext, insertAfterLatest: insertAfterLatest);
+            if (!didAdd) return false;
             if (showSnackBar) {
               final addins = shouldInsertNext ? lang.inserted : lang.added;
               final addinsCapitalized = addins.capitalizeFirst();
@@ -675,7 +676,8 @@ class Player {
               snackyy(title: lang.note, message: emptyTracksMessage ?? lang.noTracksFound, top: false);
               return false;
             }
-            await _addToQueueGated(finalVideos, insertNext: shouldInsertNext, insertAfterLatest: insertAfterLatest);
+            final didAdd = await _addToQueueGated(finalVideos, insertNext: shouldInsertNext, insertAfterLatest: insertAfterLatest);
+            if (!didAdd) return false;
             if (showSnackBar) {
               final addins = shouldInsertNext ? lang.inserted : lang.added;
               final addinsCapitalized = addins.capitalizeFirst();
@@ -699,13 +701,17 @@ class Player {
         false;
   }
 
-  FutureOr<void> _addToQueueGated(Iterable<Playable> items, {required bool insertNext, required bool insertAfterLatest}) {
-    if (_audioHandler.partyGate?.interceptAdd(items, insertNext: insertNext || insertAfterLatest) == true) return null;
-    return _audioHandler.addToQueue(items, insertNext: insertNext, insertAfterLatest: insertAfterLatest);
+  Future<bool> _addToQueueGated(Iterable<Playable> items, {required bool insertNext, required bool insertAfterLatest}) async {
+    if (_audioHandler.partyGate?.interceptAdd(items, insertNext: insertNext || insertAfterLatest) == true) return true;
+    final shouldAdd = await _askBeforeReplacingQueueByAdding(items);
+    if (shouldAdd) await _audioHandler.addToQueue(items, insertNext: insertNext, insertAfterLatest: insertAfterLatest);
+    return shouldAdd;
   }
 
   Future<void> insertInQueue(Iterable<Playable> tracks, int index) async {
     if (_audioHandler.partyGate?.interceptAdd(tracks, insertNext: false, atIndex: index) == true) return;
+    final shouldInsert = await _askBeforeReplacingQueueByAdding(tracks);
+    if (!shouldInsert) return;
     await _audioHandler.insertInQueue(tracks, index);
   }
 
@@ -970,17 +976,17 @@ class Player {
     await _audioHandler.userTogglePlayPause();
   }
 
-  /// [jumpChapters] false always leaves the item, ex: swipes.
-  Future<void> next({bool jumpChapters = true}) async {
-    await _audioHandler.userSkipToNext(jumpChapters: jumpChapters);
+  /// [leaveItem] always leaves the item, no chapter jumps or previous replaying, ex: swipes.
+  Future<void> next({bool leaveItem = false}) async {
+    await _audioHandler.userSkipToNext(leaveItem: leaveItem);
   }
 
-  Future<void> previous({bool jumpChapters = true}) async {
-    await _audioHandler.userSkipToPrevious(jumpChapters: jumpChapters);
+  Future<void> previous({bool leaveItem = false}) async {
+    await _audioHandler.userSkipToPrevious(leaveItem: leaveItem);
   }
 
   /// previous replaying the item, skips jumping between chapters or a single item queue, the ui shouldn't animate towards another item.
-  bool skipWillStayInItem({required bool forward, required bool jumpChapters}) => _audioHandler.skipWillStayInItem(forward: forward, jumpChapters: jumpChapters);
+  bool skipWillStayInItem({required bool forward, required bool leaveItem}) => _audioHandler.skipWillStayInItem(forward: forward, leaveItem: leaveItem);
 
   Future<void> skipToQueueItem(int index, {bool startPlaying = true}) async {
     if (_audioHandler.partyGate == null) _audioHandler.setPlayWhenReady(startPlaying);
@@ -1138,7 +1144,9 @@ class Player {
     /// false leaves the player as is when it already plays [queue] at [index], instead of toggling play/pause.
     bool shouldToggleIfSame = true,
   }) async {
-    if (gentlePlay) {
+    // -- the other kind (local/youtube) replaces the queue, so it plays like a tap
+    final canPlayGently = gentlePlay && _audioHandler.canJoinCurrentQueue(queue.firstOrNull);
+    if (canPlayGently) {
       if (index == 0 && queue.hasSingleItem()) {
         final isSameAsCurrent = queue.elementAt(index) == Player.inst.currentItem.value;
         if (isSameAsCurrent) {
@@ -1153,7 +1161,7 @@ class Player {
         showSnackBar: false,
       );
       if (startPosition != null) _audioHandler.requestStartPosition(queue.elementAt(index), startPosition);
-      // -- adding to an empty queue (or one cleared for switching local/youtube) already plays the first item
+      // -- adding to an empty queue already plays the first item
       final didStartFromEmptyQueue = _audioHandler.currentQueue.value.length == queue.length;
       if (didStartFromEmptyQueue) return;
       await next();
@@ -1169,6 +1177,7 @@ class Player {
       _audioHandler.togglePlayPause();
     }
 
+    final requestedItems = queue;
     if (source.supportResuming) {
       queue = queue.map(
         (queueItem) =>
@@ -1213,6 +1222,8 @@ class Player {
     Future<void> Function()? restoreLatestQueue;
     _audioHandler.latestQueueSource = source;
     if (startPosition != null) _audioHandler.requestStartPosition(queue.elementAt(index), startPosition);
+    final shuffleKeepingItem = source != QueueSource.playerQueue && _audioHandler.isQueueShuffled;
+    final shuffleOrder = shuffleKeepingItem && !shuffle ? QueueController.inst.getSavedShuffleOrder(source, requestedItems) : null;
     await _audioHandler.assignNewQueue(
       playAtIndex: index,
       queue: queue,
@@ -1237,7 +1248,8 @@ class Player {
       onQueueEmpty: togglePlayPauseExclusive,
       startPlaying: startPlaying,
       shuffle: shuffle,
-      shuffleKeepingItem: source != QueueSource.playerQueue && _audioHandler.isQueueShuffled,
+      shuffleKeepingItem: shuffleKeepingItem,
+      shuffleOrder: shuffleOrder,
       originalIndices: originalIndices,
       onAssigningCurrentItem: onAssigningCurrentItem,
       duplicateRemover: source == QueueSource.history || source == QueueSourceYoutubeID.ytHistory

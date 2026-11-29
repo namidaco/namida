@@ -276,6 +276,8 @@ Future<bool> _mainAppInitialization() async {
     TrayController.instance?.init(); // -- requires paths
 
     args = Zone.current['args'] as List<String>? ?? [];
+    // -- early so files forwarded by other instances join these
+    if (args.isNotEmpty) NamidaReceiveIntentManager.executeLaunchArgs(args);
 
     final ytInfoInitSyncItemsCompleter = Completer<void>();
 
@@ -340,8 +342,8 @@ Future<bool> _mainAppInitialization() async {
     logger.error('_mainAppInitialization 2', e: e, st: st);
   }
 
+  NamidaReceiveIntentManager._appReadyCompleter.complete();
   if (args != null && args.isNotEmpty) {
-    NamidaReceiveIntentManager.executeReceivedItems(args, (p) => p, (p) => p);
     Player.inst.play();
   }
   return shouldShowOnBoarding;
@@ -969,6 +971,28 @@ class ScrollBehaviorModified extends ScrollBehavior {
 }
 
 class NamidaReceiveIntentManager {
+  static final _appReadyCompleter = Completer<void>();
+
+  static var _pendingArgs = <String>[];
+  static Timer? _pendingArgsTimer;
+
+  // -- windows opens one process per selected file, the wait groups them
+  static final _kArgsGroupDelay = Platform.isWindows ? const Duration(milliseconds: 400) : Duration.zero;
+
+  static void executeLaunchArgs(List<String> launchArgs) {
+    _pendingArgs.addAll(launchArgs);
+    _pendingArgsTimer?.cancel();
+    _pendingArgsTimer = Timer(_kArgsGroupDelay, _executePendingArgs);
+  }
+
+  static Future<void> _executePendingArgs() async {
+    if (!_appReadyCompleter.isCompleted) await _appReadyCompleter.future;
+    if (_pendingArgs.isEmpty) return;
+    final args = _pendingArgs;
+    _pendingArgs = <String>[];
+    executeReceivedItems(args, (p) => p, (p) => p);
+  }
+
   static void executeReceivedItems<T>(List<T> files, String? Function(T f) valueCallback, String? Function(T f) realPathCallback) {
     _executeReceivedItems(files, valueCallback, realPathCallback, null);
   }
@@ -987,12 +1011,12 @@ class NamidaReceiveIntentManager {
         if (NowPlayingBroadcaster.inst.handleDiscordAuthRedirect(link)) return;
         if (PartyController.parseInvite(link) != null) {
           PartyController.inst.pendingInvite.value = link;
-          WidgetsBinding.instance.addPostFrameCallback((_) => const NamidaPartyPage().navigate());
+          _runAfterNextFrame(() => const NamidaPartyPage().navigate());
           return;
         }
       }
     }
-    WidgetsBinding.instance.addPostFrameCallback((timeStamp) async {
+    _runAfterNextFrame(() async {
       if (files.isNotEmpty) {
         final paths = <String>[];
         final m3uPaths = <String>{};
@@ -1157,10 +1181,17 @@ class NamidaReceiveIntentManager {
   }
 
   static void showErrorPlayingFileSnackbar({String? error}) {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    _runAfterNextFrame(() {
       final errorMessage = error != null ? '($error)' : '';
       snackyy(title: lang.error, message: '${lang.couldntPlayFile} $errorMessage');
     });
+  }
+
+  // -- items can arrive while the app is idle, without a frame coming
+  static void _runAfterNextFrame(void Function() callback) {
+    final binding = WidgetsBinding.instance;
+    binding.addPostFrameCallback((_) => callback());
+    binding.ensureVisualUpdate();
   }
 }
 

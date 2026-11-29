@@ -484,9 +484,9 @@ class MiniPlayerController {
     // used to actuate on fast flicks too
 
     if (speed > threshold || distance > _actuationOffset * _sActuationMulti) {
-      _snapToAdjacent(forward: false, jumpChapters: false);
+      _snapToAdjacent(forward: false, leaveItem: true);
     } else if (-speed > threshold || -distance > _actuationOffset * _sActuationMulti) {
-      _snapToAdjacent(forward: true, jumpChapters: false);
+      _snapToAdjacent(forward: true, leaveItem: true);
     } else {
       _snapToCurrent();
     }
@@ -629,7 +629,7 @@ class MiniPlayerController {
     if (haptic && (_prevOffset - _offset).abs() > _actuationOffset) VibratorController.interfaceHapticOrNull?.verylight();
   }
 
-  Future<void> snapToPrev() => _snapToAdjacent(forward: false, jumpChapters: true);
+  Future<void> snapToPrev() => _snapToAdjacent(forward: false, leaveItem: false);
 
   void _snapToCurrent() {
     // -- if a transition is in flight then "current" is the item it was heading to,
@@ -649,7 +649,7 @@ class MiniPlayerController {
     if ((_sPrevOffset - _sOffset).abs() > _actuationOffset) VibratorController.interfaceHapticOrNull?.verylight();
   }
 
-  Future<void> snapToNext() => _snapToAdjacent(forward: true, jumpChapters: true);
+  Future<void> snapToNext() => _snapToAdjacent(forward: true, leaveItem: false);
 
   MiniplayerDisplayIndices _indicesAround(int current) => (
     prev: Player.inst.previousIndexFor(current),
@@ -687,15 +687,15 @@ class MiniPlayerController {
     );
   }
 
-  Future<void> _snapToAdjacent({required bool forward, required bool jumpChapters}) async {
-    Future<void> skip() => forward ? Player.inst.next(jumpChapters: jumpChapters) : Player.inst.previous(jumpChapters: jumpChapters);
+  Future<void> _snapToAdjacent({required bool forward, required bool leaveItem}) async {
+    Future<void> skip() => forward ? Player.inst.next(leaveItem: leaveItem) : Player.inst.previous(leaveItem: leaveItem);
 
     if (Player.inst.partyGate?.canSkip == false) {
       // -- the party will refuse it, animating towards an item we never reach would only flash
       _snapToCurrent();
       return skip();
     }
-    if (Player.inst.skipWillStayInItem(forward: forward, jumpChapters: jumpChapters)) {
+    if (Player.inst.skipWillStayInItem(forward: forward, leaveItem: leaveItem)) {
       // -- the skip stays inside the current item, there is nothing to animate towards.
       _snapToCurrent();
       return skip();

@@ -279,7 +279,7 @@ class _ArtistAlbumsHeaderState extends State<_ArtistAlbumsHeader> {
         if (widget.albums.isNotEmpty) ...[
           _AlbumsRow(
             title: lang.albums,
-            icon: Broken.music_dashboard,
+            icon: AlbumType.normal.toIcon(),
             albums: widget.albums,
             initiallyExpanded: albumsInitiallyExpanded,
             onExpansionChanged: (value) => settings.extra.artistAlbumsExpanded.save(value),
@@ -289,7 +289,7 @@ class _ArtistAlbumsHeaderState extends State<_ArtistAlbumsHeader> {
           const SizedBox(height: 6.0),
           _AlbumsRow(
             title: '${lang.singles} & ${lang.eps}',
-            icon: Broken.music_square,
+            icon: AlbumType.single.toIcon(),
             albums: widget.singlesAndEps,
             initiallyExpanded: singlesAndEpsInitiallyExpanded,
             onExpansionChanged: (value) => settings.extra.artistSinglesExpanded.save(value),
@@ -383,6 +383,7 @@ class _AlbumsRow extends StatelessWidget {
                     onPressed: () {
                       final albumIdentifiers = albums.map((e) => e.key).toFixedList();
                       final page = AlbumCustomResultsPage(
+                        title: title,
                         albumIdentifiers: albumIdentifiers,
                       );
                       page.navigate();

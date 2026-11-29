@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import 'package:namida/controller/logs_controller.dart';
 import 'package:namida/controller/navigator_controller.dart';
 import 'package:namida/controller/settings_controller.dart';
 import 'package:namida/core/constants.dart';
@@ -104,16 +105,20 @@ class PermissionManager {
   }
 
   Future<bool> requestManageStoragePermission({bool request = true, bool showError = true, required String? directoryToCreate}) async {
-    Future<void> createDir() async {
-      if (directoryToCreate == null) return;
+    Future<bool> createDir() async {
+      if (directoryToCreate == null) return true;
       final dir = Directory(directoryToCreate);
-      if (!await dir.exists()) await dir.create(recursive: true);
+      try {
+        if (!await dir.exists()) await dir.create(recursive: true);
+        return true;
+      } on FileSystemException catch (e, st) {
+        logger.error(e.runtimeType, e: e, st: st);
+        if (showError) snackyy(title: lang.directoryDoesntExist, message: directoryToCreate.toDisplayPath(), isError: true);
+        return false;
+      }
     }
 
-    if (!_shouldRequestManageAllFilesPermission) {
-      await createDir();
-      return true;
-    }
+    if (!_shouldRequestManageAllFilesPermission) return createDir();
 
     if (request && !await Permission.manageExternalStorage.isGranted) {
       await Permission.manageExternalStorage.request();
@@ -123,7 +128,6 @@ class PermissionManager {
       if (showError) snackyy(title: lang.storagePermissionDenied, message: lang.storagePermissionDeniedSubtitle, isError: true);
       return false;
     }
-    await createDir();
-    return true;
+    return createDir();
   }
 }

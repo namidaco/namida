@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:namida/class/track.dart';
 import 'package:namida/class/video.dart';
 import 'package:namida/core/enums.dart';
@@ -12,12 +14,16 @@ class Queue {
   final bool isFav;
   final List<Track> tracks;
 
+  /// index in [tracks] of each track in the order it played shuffled, null when it wasn't shuffled.
+  final List<int>? shuffleOrder;
+
   const Queue({
     required this.source,
     required this.homePageItem,
     required this.date,
     required this.isFav,
     required this.tracks,
+    required this.shuffleOrder,
   });
 
   /// // Converts empty queue to AllTracksList.
@@ -36,12 +42,15 @@ class Queue {
 
   factory Queue.fromMeta(Map<String, dynamic> json, List<Track> tracks) {
     final homePageItemName = json['homePageItem'] ?? '';
+    final shuffleOrderJson = json['shuffleOrder'] as List?;
+    final shuffleOrder = shuffleOrderJson == null ? null : Int32List.fromList(shuffleOrderJson.cast<int>());
     return Queue(
       source: QueueSource.fromJson(json['source']) ?? QueueSourceYoutubeID.fromJson(json['source']) ?? QueueSource.others(null),
       homePageItem: HomePageItems.fromName(homePageItemName),
       date: json['date'] ?? DateTime(1970),
       isFav: json['isFav'] ?? false,
       tracks: tracks,
+      shuffleOrder: shuffleOrder,
     );
   }
 
@@ -51,6 +60,7 @@ class Queue {
       'homePageItem': homePageItem?.name,
       'date': date,
       'isFav': isFav,
+      'shuffleOrder': ?shuffleOrder,
     };
   }
 
@@ -76,14 +86,14 @@ class Queue {
     HomePageItems? homePageItem,
     int? date,
     bool? isFav,
-    List<Track>? tracks,
   }) {
     return Queue(
       source: source ?? this.source,
       homePageItem: homePageItem ?? this.homePageItem,
       date: date ?? this.date,
       isFav: isFav ?? this.isFav,
-      tracks: tracks ?? this.tracks,
+      tracks: tracks,
+      shuffleOrder: shuffleOrder,
     );
   }
 }

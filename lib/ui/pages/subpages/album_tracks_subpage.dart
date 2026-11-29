@@ -78,32 +78,12 @@ class _AlbumTracksPageState extends State<AlbumTracksPage> with PortsProvider<Tr
             return ObxO(
               rx: settings.mediaItemsTrackSorting,
               builder: (context, sortingModes) {
-                final sorting = sortingModes[MediaType.album];
-                final sortIsReverse = sorting?.reverse == true;
-                final firstSort = sorting?.firstType;
+                final firstSort = sortingModes[MediaType.album]?.firstType;
                 final shouldSplitToDiscSections = firstSort == SortType.discNo && searchResults == null;
-                Map<int, List<Track>>? tracksMappedWithDisc;
-                Map<int, int>? tracksIndicesIncrement;
-                if (shouldSplitToDiscSections) {
-                  tracksMappedWithDisc = <int, List<Track>>{};
-                  tracksIndicesIncrement = <int, int>{};
-                  for (final tr in tracks) {
-                    tracksMappedWithDisc.addForce(tr.discNo, tr);
-                  }
-                  if (sortIsReverse) {
-                    tracksMappedWithDisc.sortByReverse((e) => e.key);
-                  } else {
-                    tracksMappedWithDisc.sortBy((e) => e.key);
-                  }
-                  int countTillNow = 0;
-                  for (final e in tracksMappedWithDisc.entries) {
-                    tracksIndicesIncrement[e.key] = countTillNow;
-                    countTillNow += e.value.length;
-                  }
-                }
                 return Obx(
                   (context) {
                     Indexer.inst.mainMapAlbums.valueR; // to update after sorting
+                    final discSections = shouldSplitToDiscSections ? _DiscSection.ofTracksRuns(tracks) : null;
                     return NamidaListViewRaw(
                       infoBox: (maxWidth) => SubpageInfoContainer(
                         maxWidth: maxWidth,
@@ -190,11 +170,11 @@ class _AlbumTracksPageState extends State<AlbumTracksPage> with PortsProvider<Tr
                         pageTitle: widget.albumIdentifier.album,
                       ),
                       slivers: [
-                        if (tracksMappedWithDisc != null && tracksMappedWithDisc.keys.any((n) => n > 1))
-                          ...tracksMappedWithDisc.entries
+                        if (discSections != null && discSections.any((e) => e.discNo > 1))
+                          ...discSections
                               .map(
-                                (discEntry) {
-                                  final indicesToIncrement = tracksIndicesIncrement?[discEntry.key] ?? 0;
+                                (discSection) {
+                                  final sectionTracks = tracks.getRange(discSection.start, discSection.end);
                                   return SliverMainAxisGroup(
                                     slivers: [
                                       PinnedHeaderSliver(
@@ -224,7 +204,7 @@ class _AlbumTracksPageState extends State<AlbumTracksPage> with PortsProvider<Tr
                                                       const SizedBox(width: 4.0),
                                                       Flexible(
                                                         child: NamidaText(
-                                                          " ${discEntry.key}",
+                                                          " ${discSection.discNo}",
                                                           style: NText.medium,
                                                         ),
                                                       ),
@@ -251,8 +231,8 @@ class _AlbumTracksPageState extends State<AlbumTracksPage> with PortsProvider<Tr
                                                           const SizedBox(width: 8.0),
                                                           NamidaText(
                                                             [
-                                                              discEntry.value.displayTrackKeyword,
-                                                              discEntry.value.totalDurationFormatted,
+                                                              sectionTracks.displayTrackKeyword,
+                                                              sectionTracks.totalDurationFormatted,
                                                             ].join(' • '),
                                                             style: const NText(.small, weight: FontWeight.w500),
                                                           ),
@@ -268,11 +248,11 @@ class _AlbumTracksPageState extends State<AlbumTracksPage> with PortsProvider<Tr
                                         ),
                                       ),
                                       SliverFixedExtentList.builder(
-                                        itemCount: discEntry.value.length,
+                                        itemCount: discSection.length,
                                         itemExtent: Dimensions.inst.trackTileItemExtent,
                                         itemBuilder: (context, i) {
-                                          final track = discEntry.value[i];
-                                          final trackEffectiveIndex = i + indicesToIncrement;
+                                          final trackEffectiveIndex = i + discSection.start;
+                                          final track = tracks[trackEffectiveIndex];
                                           return AnimatingTile(
                                             key: ValueKey(i),
                                             position: trackEffectiveIndex,
@@ -324,5 +304,31 @@ class _AlbumTracksPageState extends State<AlbumTracksPage> with PortsProvider<Tr
         ),
       ),
     );
+  }
+}
+
+class _DiscSection {
+  final int discNo;
+  final int start;
+  int end;
+
+  _DiscSection(this.discNo, this.start, this.end);
+
+  int get length => end - start;
+
+  /// runs in list order, so a section index plus [start] stays the index in [tracks].
+  static List<_DiscSection> ofTracksRuns(List<Track> tracks) {
+    final sections = <_DiscSection>[];
+    _DiscSection? current;
+    for (int i = 0; i < tracks.length; i++) {
+      final discNo = tracks[i].discNo;
+      if (current != null && current.discNo == discNo) {
+        current.end = i + 1;
+      } else {
+        current = _DiscSection(discNo, i, i + 1);
+        sections.add(current);
+      }
+    }
+    return sections;
   }
 }

@@ -813,6 +813,7 @@ class NamidaAudioVideoHandler<Q extends Playable> extends BasicAudioHandler<Q> w
     required Iterable<Q> queue,
     bool shuffle = false,
     bool shuffleKeepingItem = false,
+    List<int>? shuffleOrder,
     List<int>? originalIndices,
     bool startPlaying = true,
     int? maximumItems,
@@ -833,6 +834,7 @@ class NamidaAudioVideoHandler<Q extends Playable> extends BasicAudioHandler<Q> w
       maximumItems: maximumItems,
       shuffle: shuffle,
       shuffleKeepingItem: shuffleKeepingItem,
+      shuffleOrder: shuffleOrder,
       originalIndices: originalIndices,
       onIndexAndQueueSame: () {
         // -- nothing new started, the current item keeps its play state
@@ -2868,11 +2870,12 @@ class NamidaAudioVideoHandler<Q extends Playable> extends BasicAudioHandler<Q> w
     return ChaptersController.inst.adjacentChapterStartMS(forward: forward);
   }
 
-  bool skipWillStayInItem({required bool forward, required bool jumpChapters}) {
+  bool skipWillStayInItem({required bool forward, required bool leaveItem}) {
     if (currentQueue.value.length == 1) return true;
-    if (jumpChapters && _skipChapterTargetMS(forward: forward) != null) return true;
-    if (forward) return false;
-    return previousButtonWillReplay || !_hasPreviousItem();
+    if (!forward && !_hasPreviousItem()) return true;
+    if (leaveItem) return false;
+    if (_skipChapterTargetMS(forward: forward) != null) return true;
+    return !forward && previousButtonWillReplay;
   }
 
   // ------------------------------------------------------------
@@ -2924,14 +2927,14 @@ class NamidaAudioVideoHandler<Q extends Playable> extends BasicAudioHandler<Q> w
     return super.seekToLiveEdge();
   }
 
-  Future<void> userSkipToNext({bool jumpChapters = true}) {
+  Future<void> userSkipToNext({bool leaveItem = false}) {
     if (partyGate?.interceptSkip(offset: 1) == true) return Future.value();
-    return skipToNext(jumpChapters: jumpChapters);
+    return skipToNext(leaveItem: leaveItem);
   }
 
-  Future<void> userSkipToPrevious({bool jumpChapters = true}) {
+  Future<void> userSkipToPrevious({bool leaveItem = false}) {
     if (partyGate?.interceptSkip(offset: -1) == true) return Future.value();
-    return skipToPrevious(jumpChapters: jumpChapters);
+    return skipToPrevious(leaveItem: leaveItem);
   }
 
   Future<void> userSkipToQueueItem(int index) {
@@ -2985,7 +2988,7 @@ class NamidaAudioVideoHandler<Q extends Playable> extends BasicAudioHandler<Q> w
           }
 
           // -- try putting cache version if it was cached
-          if (cachedVideoFile != null && cachedAudioFile != null) {
+          if (cachedVideoFile != null && cachedAudioFile != null && !_isAudioOnlyPlayback) {
             // -- both need to be set
             _nextSeekSetAudioCache = null;
             _nextSeekSetVideoCache = null;
@@ -2994,16 +2997,14 @@ class NamidaAudioVideoHandler<Q extends Playable> extends BasicAudioHandler<Q> w
               AudioVideoSource.file(cachedAudioFile.path),
               index: currentIndex.value,
               item: currentItem.value,
-              keepOldVideoSource: true,
+              keepOldVideoSource: false,
               initialPosition: position,
               cachedAudioPath: cachedAudioFile.path,
-              videoOptions: _isAudioOnlyPlayback
-                  ? null
-                  : VideoSourceOptions(
-                      source: AudioVideoSource.file(cachedVideoFile.path),
-                      videoOnly: false,
-                      loop: false,
-                    ),
+              videoOptions: VideoSourceOptions(
+                source: AudioVideoSource.file(cachedVideoFile.path),
+                videoOnly: false,
+                loop: false,
+              ),
             );
 
             _isCurrentAudioFromCache = true;
@@ -3040,8 +3041,8 @@ class NamidaAudioVideoHandler<Q extends Playable> extends BasicAudioHandler<Q> w
   }
 
   @override
-  Future<void> skipToNext({bool? andPlay, bool isManualSkip = true, bool jumpChapters = true}) async {
-    final chapterTargetMS = isManualSkip && jumpChapters ? _skipChapterTargetMS(forward: true) : null;
+  Future<void> skipToNext({bool? andPlay, bool isManualSkip = true, bool leaveItem = false}) async {
+    final chapterTargetMS = isManualSkip && !leaveItem ? _skipChapterTargetMS(forward: true) : null;
     if (chapterTargetMS != null) {
       await seek(Duration(milliseconds: chapterTargetMS));
       return;
@@ -3051,14 +3052,14 @@ class NamidaAudioVideoHandler<Q extends Playable> extends BasicAudioHandler<Q> w
   }
 
   @override
-  Future<void> skipToPrevious({bool isManualSkip = true, bool jumpChapters = true}) async {
-    final chapterTargetMS = isManualSkip && jumpChapters ? _skipChapterTargetMS(forward: false) : null;
+  Future<void> skipToPrevious({bool isManualSkip = true, bool leaveItem = false}) async {
+    final chapterTargetMS = isManualSkip && !leaveItem ? _skipChapterTargetMS(forward: false) : null;
     if (chapterTargetMS != null) {
       await seek(Duration(milliseconds: chapterTargetMS));
       return;
     }
 
-    if (previousButtonWillReplay) {
+    if (!leaveItem && previousButtonWillReplay) {
       await seekToItemStart();
       return;
     }

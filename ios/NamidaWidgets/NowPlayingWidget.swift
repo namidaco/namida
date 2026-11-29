@@ -118,6 +118,7 @@ struct NowPlayingArtwork: View {
       if let artwork {
         Image(uiImage: artwork)
           .resizable()
+          .fullColorWhenTinted()
           .scaledToFill()
       } else {
         Image(systemName: "music.note")
@@ -182,5 +183,17 @@ struct NowPlayingButton: View {
         .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
+  }
+}
+
+extension Image {
+  /// a tinted home screen draws unmarked images as a flat shape in the tint color.
+  @ViewBuilder
+  func fullColorWhenTinted() -> some View {
+    if #available(iOS 18.0, *) {
+      self.widgetAccentedRenderingMode(.fullColor)
+    } else {
+      self
+    }
   }
 }

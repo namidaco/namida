@@ -14,14 +14,17 @@ extension _QueueReplaceConfirmation on Player {
     final itemsCount = shuffle ? queueList.length : queueList.length - index;
     final itemsCountText = isTracks ? itemsCount.displayTrackKeyword : itemsCount.displayVideoKeyword;
     final subtitle = [itemsCountText, source.title].joinText();
-    final canKeepSingle = !shuffle && itemsCount > 1;
+    final canKeepQueue = _audioHandler.canJoinCurrentQueue(queueList[index]);
+    final canKeepSingle = canKeepQueue && !shuffle && itemsCount > 1;
     final keepSingleSubtitle = canKeepSingle ? _getQueueItemTitle(queueList[index]) : null;
     final keepSubtitle = canKeepSingle ? itemsCountText : null;
+    final canShowMore = canKeepQueue && isTracks;
     final action = await _pickQueueReplaceAction(
       subtitle: subtitle,
       keepSubtitle: keepSubtitle,
       keepSingleSubtitle: keepSingleSubtitle,
-      canShowMore: isTracks,
+      canKeepQueue: canKeepQueue,
+      canShowMore: canShowMore,
     );
 
     Iterable<Playable> getItems() {
@@ -39,18 +42,14 @@ extension _QueueReplaceConfirmation on Player {
       await _audioHandler.userSkipToQueueItem(currentIndex);
     }
 
-    final canKeepQueue = _audioHandler.canJoinCurrentQueue(queueList[index]);
-
     switch (action) {
       case null:
         return false;
       case _QueueReplaceAction.replace:
         return true;
       case _QueueReplaceAction.keep:
-        if (!canKeepQueue) return true;
         await playKeepingQueue(getItems());
       case _QueueReplaceAction.keepSingle:
-        if (!canKeepQueue) return true;
         await playKeepingQueue([queueList[index]]);
       case _QueueReplaceAction.playNext:
         await addToQueue(getItems(), insertNext: true);
@@ -69,6 +68,22 @@ extension _QueueReplaceConfirmation on Player {
         }
     }
     return false;
+  }
+
+  Future<bool> _askBeforeReplacingQueueByAdding(Iterable<Playable> items) async {
+    if (!settings.askBeforeReplacingQueue.value) return true;
+    final firstItem = items.firstOrNull;
+    if (_audioHandler.canJoinCurrentQueue(firstItem)) return true;
+    final itemsCount = items.length;
+    final subtitle = firstItem is Selectable ? itemsCount.displayTrackKeyword : itemsCount.displayVideoKeyword;
+    final action = await _pickQueueReplaceAction(
+      subtitle: subtitle,
+      keepSubtitle: null,
+      keepSingleSubtitle: null,
+      canKeepQueue: false,
+      canShowMore: false,
+    );
+    return action == _QueueReplaceAction.replace;
   }
 
   void _showQueueRestructuredSnackbar(
@@ -111,13 +126,14 @@ extension _QueueReplaceConfirmation on Player {
     required String subtitle,
     required String? keepSubtitle,
     required String? keepSingleSubtitle,
+    required bool canKeepQueue,
     required bool canShowMore,
   }) async {
     final latestInsertedIndex = this.latestInsertedIndex;
     final playAfterCount = latestInsertedIndex - currentIndex.value;
     String? playAfterTitle;
     String? playAfterSubtitle;
-    if (playAfterCount > 0) {
+    if (canKeepQueue && playAfterCount > 0) {
       final playAfterItem = currentQueue.value[latestInsertedIndex];
       final playAfterCountText = playAfterItem is YoutubeID ? playAfterCount.displayVideoKeyword : playAfterCount.displayTrackKeyword;
       playAfterTitle = '${lang.playAfter}: $playAfterCountText';
@@ -138,6 +154,7 @@ extension _QueueReplaceConfirmation on Player {
         keepSingleSubtitle: keepSingleSubtitle,
         playAfterTitle: playAfterTitle,
         playAfterSubtitle: playAfterSubtitle,
+        canKeepQueue: canKeepQueue,
         canShowMore: canShowMore,
         onPick: onPick,
       ),
@@ -152,6 +169,7 @@ class _QueueReplaceDialog extends StatelessWidget {
   final String? keepSingleSubtitle;
   final String? playAfterTitle;
   final String? playAfterSubtitle;
+  final bool canKeepQueue;
   final bool canShowMore;
   final void Function(_QueueReplaceAction action) onPick;
 
@@ -161,6 +179,7 @@ class _QueueReplaceDialog extends StatelessWidget {
     required this.keepSingleSubtitle,
     required this.playAfterTitle,
     required this.playAfterSubtitle,
+    required this.canKeepQueue,
     required this.canShowMore,
     required this.onPick,
   });
@@ -199,12 +218,13 @@ class _QueueReplaceDialog extends StatelessWidget {
       child: Column(
         children: [
           const SizedBox(height: 12.0),
-          CustomListTile(
-            icon: Broken.additem,
-            title: '${lang.play} (${lang.keepQueue})',
-            subtitle: keepSubtitle,
-            onTap: () => onPick(_QueueReplaceAction.keep),
-          ),
+          if (canKeepQueue)
+            CustomListTile(
+              icon: Broken.additem,
+              title: '${lang.play} (${lang.keepQueue})',
+              subtitle: keepSubtitle,
+              onTap: () => onPick(_QueueReplaceAction.keep),
+            ),
           if (keepSingleSubtitle != null)
             CustomListTile(
               icon: Broken.music_square_add,
@@ -218,11 +238,12 @@ class _QueueReplaceDialog extends StatelessWidget {
             subtitle: lang.defaultLabel,
             onTap: () => onPick(_QueueReplaceAction.replace),
           ),
-          CustomListTile(
-            icon: Broken.next,
-            title: lang.playNext,
-            onTap: () => onPick(_QueueReplaceAction.playNext),
-          ),
+          if (canKeepQueue)
+            CustomListTile(
+              icon: Broken.next,
+              title: lang.playNext,
+              onTap: () => onPick(_QueueReplaceAction.playNext),
+            ),
           if (playAfterTitle != null)
             CustomListTile(
               icon: Broken.hierarchy_square,
@@ -230,11 +251,12 @@ class _QueueReplaceDialog extends StatelessWidget {
               subtitle: playAfterSubtitle,
               onTap: () => onPick(_QueueReplaceAction.playAfter),
             ),
-          CustomListTile(
-            icon: Broken.play_cricle,
-            title: lang.playLast,
-            onTap: () => onPick(_QueueReplaceAction.playLast),
-          ),
+          if (canKeepQueue)
+            CustomListTile(
+              icon: Broken.play_cricle,
+              title: lang.playLast,
+              onTap: () => onPick(_QueueReplaceAction.playLast),
+            ),
           if (canShowMore)
             CustomListTile(
               icon: Broken.more_2,

@@ -599,6 +599,8 @@ abstract final class _ColorPainting {
 
   static Paint _getCheckerPaint() => _checkerPaint ??= _buildCheckerPaint();
 
+  static void _dropCheckerPaint() => _checkerPaint = null;
+
   /// a tiny tile image repeated by the gpu, instead of drawing every cell.
   static Paint _buildCheckerPaint() {
     const cell = _kCheckerCellExtent;
@@ -613,6 +615,7 @@ abstract final class _ColorPainting {
     final picture = recorder.endRecording();
     final image = picture.toImageSync(tileExtent.toInt(), tileExtent.toInt());
     picture.dispose();
+    if (!GpuAccess.isAvailable) GpuAccess.whenRegained(_dropCheckerPaint);
     final shader = ImageShader(image, TileMode.repeated, TileMode.repeated, Matrix4.identity().storage, filterQuality: FilterQuality.none);
     return Paint()..shader = shader;
   }

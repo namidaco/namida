@@ -98,6 +98,7 @@ class QueueController {
     int? date,
     int? dateComparison,
     List<Track> tracks = const <Track>[],
+    List<int>? shuffleOrder,
   }) async {
     date ??= currentTimeMS;
 
@@ -114,7 +115,14 @@ class QueueController {
       }
     }
 
-    final q = Queue(source: source, homePageItem: homePageItem, date: date, isFav: false, tracks: tracks);
+    final q = Queue(
+      source: source,
+      homePageItem: homePageItem,
+      date: date,
+      isFav: false,
+      tracks: tracks,
+      shuffleOrder: shuffleOrder,
+    );
     _updateMap(q);
     _latestAddedQueueDate = q.date;
     _bindSessionQueueDate(q.date);
@@ -194,7 +202,8 @@ class QueueController {
         _saveLatestQueueToStorage(items, originalIndices),
         if (await _allowSavingQueue(items.length))
           _updateLatestQueueInsideMap(
-            originalIndices == null ? items : _toOriginalOrder(items, originalIndices),
+            items,
+            originalIndices,
             source: source,
             homePageItem: homePageItem,
           ),
@@ -202,7 +211,7 @@ class QueueController {
     );
   }
 
-  Future<void> _updateLatestQueueInsideMap(List<Playable> items, {required QueueSourceBase<Enum> source, HomePageItems? homePageItem}) async {
+  Future<void> _updateLatestQueueInsideMap(List<Playable> items, List<int>? originalIndices, {required QueueSourceBase<Enum> source, HomePageItems? homePageItem}) async {
     try {
       final firstItem = items.firstOrNull;
       if (firstItem is Selectable) {
@@ -215,18 +224,28 @@ class QueueController {
           }
         }
 
-        final tracks = items.map((e) => (e as Selectable).track).toList();
+        var itemsInOriginalOrder = items;
+        Int32List? shuffleOrder;
+        if (originalIndices != null) {
+          final originalOrder = _toOriginalOrder(items, originalIndices);
+          itemsInOriginalOrder = originalOrder.items;
+          // -- copied since the player keeps editing its list
+          if (originalOrder.isPermutation) shuffleOrder = Int32List.fromList(originalIndices);
+        }
+
+        final tracks = itemsInOriginalOrder.map((e) => (e as Selectable).track).toList();
         final latestQueueInsideMap = _latestQueueInMap;
         final shouldUpdateLatestQueueInsteadOfAdding = latestQueueInsideMap != null && latestQueueInsideMap.source == source;
         if (shouldUpdateLatestQueueInsteadOfAdding) {
-          await this.updateQueue(
-            latestQueueInsideMap,
-            latestQueueInsideMap.copyWith(
-              tracks: tracks,
-              source: source is QueueSource ? source : null,
-              homePageItem: homePageItem,
-            ),
+          final newQueue = Queue(
+            source: source,
+            homePageItem: homePageItem ?? latestQueueInsideMap.homePageItem,
+            date: latestQueueInsideMap.date,
+            isFav: latestQueueInsideMap.isFav,
+            tracks: tracks,
+            shuffleOrder: shuffleOrder,
           );
+          await this.updateQueue(latestQueueInsideMap, newQueue);
           _bindSessionQueueDate(latestQueueInsideMap.date);
         } else {
           await this.addNewQueue(
@@ -234,12 +253,36 @@ class QueueController {
             dateComparison: queueDate,
             homePageItem: homePageItem,
             tracks: tracks,
+            shuffleOrder: shuffleOrder,
           );
         }
       }
     } catch (_) {
       // -- is mixed queue
     }
+  }
+
+  /// [Queue.shuffleOrder] of the queues page [source] points to, when [items] are its tracks.
+  List<int>? getSavedShuffleOrder(QueueSourceBase source, Iterable<Playable> items) {
+    if (source.s != QueueSourceEnum.queuePage) return null;
+    final dateText = source.title;
+    if (dateText == null) return null;
+    final date = int.tryParse(dateText);
+    if (date == null) return null;
+    final queue = queuesMap.value[date];
+    if (queue == null) return null;
+    final shuffleOrder = queue.shuffleOrder;
+    if (shuffleOrder == null) return null;
+
+    final tracks = queue.tracks;
+    if (identical(items, tracks)) return shuffleOrder;
+    if (items.length != tracks.length) return null;
+    int i = 0;
+    for (final item in items) {
+      if (item is! Selectable || item.track != tracks[i]) return null;
+      i++;
+    }
+    return shuffleOrder;
   }
 
   Future<void> insertTracksQueue(Queue queue, List<Track> tracks, int index) async {
@@ -507,8 +550,9 @@ class QueueController {
     // -- shuffle was toggled off but the app was killed before the queue file was rewritten.
     // -- 0.67% chance..
     if (originalIndices != null && !settings.player.shuffleQueue.value) {
-      if (_isValidOriginalIndices(originalIndices, latestQueue.length)) {
-        latestQueue = _toOriginalOrder(latestQueue, originalIndices);
+      final originalOrder = _toOriginalOrder(latestQueue, originalIndices);
+      if (originalOrder.isPermutation) {
+        latestQueue = originalOrder.items;
         index = originalIndices[index];
       }
       originalIndices = null;
@@ -525,20 +569,9 @@ class QueueController {
     );
   }
 
-  /// a partially decodable queue file could hand us indices of a longer original list
-  static bool _isValidOriginalIndices(List<int> originalIndices, int length) {
-    if (originalIndices.length != length) return false;
-    final seen = List<bool>.filled(length, false);
-    for (int i = 0; i < length; i++) {
-      final index = originalIndices[i];
-      if (index < 0 || index >= length || seen[index]) return false;
-      seen[index] = true;
-    }
-    return true;
-  }
-
   /// [originalIndices] can be stale (live player list), items without a valid unique index go to the end.
-  static List<Playable> _toOriginalOrder(List<Playable> items, List<int> originalIndices) {
+  /// isPermutation is false then, and for indices of a longer list (a partially decodable queue file).
+  static ({List<Playable> items, bool isPermutation}) _toOriginalOrder(List<Playable> items, List<int> originalIndices) {
     final length = items.length;
     final indicesLength = originalIndices.length;
     final ordered = List<Playable>.of(items);
@@ -553,14 +586,14 @@ class QueueController {
         (misplaced ??= <Playable>[]).add(items[i]);
       }
     }
-    if (misplaced == null) return ordered;
+    if (misplaced == null) return (items: ordered, isPermutation: indicesLength == length);
 
     int writeIndex = 0;
     for (int i = 0; i < length; i++) {
       if (placed[i] == 1) ordered[writeIndex++] = ordered[i];
     }
     ordered.setAll(writeIndex, misplaced);
-    return ordered;
+    return (items: ordered, isPermutation: false);
   }
 
   static (List<Playable>, List<int>?) _prepareLatestQueueSync(String filePath) {

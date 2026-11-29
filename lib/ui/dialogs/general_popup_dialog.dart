@@ -1204,7 +1204,7 @@ Future<void> showGeneralPopupDialog(
                                       onTap: () {
                                         cancelSkipTimer();
                                         NamidaNavigator.inst.closeDialog();
-                                        Player.inst.next(jumpChapters: false);
+                                        Player.inst.next(leaveItem: true);
                                       },
                                     ),
                                   ),

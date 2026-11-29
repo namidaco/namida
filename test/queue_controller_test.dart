@@ -1,6 +1,7 @@
 // by claude
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_test/flutter_test.dart';
@@ -246,7 +247,97 @@ void main() {
       await waitUntil(() => queues().isNotEmpty);
       final savedQueue = queues().values.single;
       expect(savedQueue.tracks, [track('c'), track('a'), track('b'), track('d')]);
+      expect(savedQueue.shuffleOrder, isNull);
       await waitForQueueFile(savedQueue.date, 4);
+    });
+  });
+
+  group('shuffle order of saved queues', () {
+    final shuffledItems = [track('a'), track('b'), track('c'), track('d')];
+    const originalIndices = [2, 0, 3, 1];
+    final tracksInOriginalOrder = [track('b'), track('d'), track('a'), track('c')];
+
+    Future<Queue> saveShuffled(QueueSourceBase source) async {
+      await QueueController.inst.updateLatestQueue(shuffledItems, originalIndices: originalIndices, source: source);
+      await waitUntil(() => queues().isNotEmpty);
+      final savedQueue = queues().values.single;
+      await waitForQueueFile(savedQueue.date, shuffledItems.length);
+      return savedQueue;
+    }
+
+    test('a shuffled queue keeps its tracks in original order and its shuffle order, also after a reload', () async {
+      final savedQueue = await saveShuffled(QueueSource.playlist('mix'));
+      expect(savedQueue.tracks, tracksInOriginalOrder);
+      expect(savedQueue.shuffleOrder, originalIndices);
+
+      await QueueController.inst.prepareAllQueuesFile();
+      final reloaded = queues()[savedQueue.date]!;
+      expect(reloaded.tracks, tracksInOriginalOrder);
+      expect(reloaded.shuffleOrder, originalIndices);
+    });
+
+    test('the saved order is a copy, later edits of the player list dont reach it', () async {
+      final liveIndices = List.of(originalIndices);
+      await QueueController.inst.updateLatestQueue(shuffledItems, originalIndices: liveIndices, source: QueueSource.playlist('mix'));
+      await waitUntil(() => queues().isNotEmpty);
+      liveIndices[0] = 99;
+      expect(queues().values.single.shuffleOrder, originalIndices);
+      await waitForQueueFile(queues().keys.single, shuffledItems.length);
+    });
+
+    test('unshuffling the same queue drops the order, the file has no trace of it', () async {
+      final savedQueue = await saveShuffled(QueueSource.playlist('mix'));
+      await QueueController.inst.updateLatestQueue(tracksInOriginalOrder, originalIndices: null, source: QueueSource.playlist('mix'));
+      await waitUntil(() => queues()[savedQueue.date]!.shuffleOrder == null);
+      expect(queues().keys, [savedQueue.date]);
+      await waitUntil(() => !utf8.decode(readBytes(queuePath(savedQueue.date))!, allowMalformed: true).contains('shuffleOrder'));
+      expect(utf8.decode(readBytes(queuePath(savedQueue.date))!, allowMalformed: true), isNot(contains('shuffleOrder')));
+    });
+
+    test('favoriting keeps the order', () async {
+      final savedQueue = await saveShuffled(QueueSource.playlist('mix'));
+      await QueueController.inst.toggleFavButton(savedQueue);
+      expect(queues()[savedQueue.date]!.isFav, isTrue);
+      expect(queues()[savedQueue.date]!.shuffleOrder, originalIndices);
+    });
+
+    test('found only for its own queues page and its own tracks', () async {
+      final savedQueue = await saveShuffled(QueueSource.playlist('mix'));
+      final pageSource = QueueSource.queuePage(savedQueue);
+      final controller = QueueController.inst;
+      expect(controller.getSavedShuffleOrder(pageSource, savedQueue.tracks), originalIndices);
+
+      final tracksWithDate = savedQueue.tracks.map((e) => TrackWithDate(dateAdded: 0, track: e, queueSource: pageSource, source: null));
+      expect(controller.getSavedShuffleOrder(pageSource, tracksWithDate), originalIndices);
+      expect(controller.getSavedShuffleOrder(pageSource, List.of(savedQueue.tracks)), originalIndices);
+
+      expect(controller.getSavedShuffleOrder(pageSource, savedQueue.tracks.reversed), isNull);
+      expect(controller.getSavedShuffleOrder(pageSource, savedQueue.tracks.take(3)), isNull);
+      expect(controller.getSavedShuffleOrder(QueueSource.playlist('mix'), savedQueue.tracks), isNull);
+      expect(controller.getSavedShuffleOrder(QueueSource.queuePageByName('1'), savedQueue.tracks), isNull);
+      expect(controller.getSavedShuffleOrder(QueueSource.queuePageByName(null), savedQueue.tracks), isNull);
+    });
+
+    test('renamed tracks and files from another device keep the order', () async {
+      final savedQueue = await saveShuffled(QueueSource.playlist('mix'));
+      await QueueController.inst.replaceTrackInAllQueues({track('a'): track('renamed')});
+      await QueueController.inst.prepareAllQueuesFile();
+      expect(queues()[savedQueue.date]!.tracks, [track('b'), track('d'), track('renamed'), track('c')]);
+      expect(queues()[savedQueue.date]!.shuffleOrder, originalIndices);
+
+      final bytes = readBytes(queuePath(savedQueue.date))!;
+      final resolvedBytes = QueueController.resolveQueueFileBytes(Uint8List.fromList(bytes), (tr) => tr == track('b') ? track('local_b') : null);
+      File(queuePath(savedQueue.date)).writeAsBytesSync(resolvedBytes);
+      await QueueController.inst.prepareAllQueuesFile();
+      expect(queues()[savedQueue.date]!.tracks.first, track('local_b'));
+      expect(queues()[savedQueue.date]!.shuffleOrder, originalIndices);
+    });
+
+    test('a queue saved unshuffled has no order to find', () async {
+      await addQueue(QueueSource.playlist('mix'), 1000, tracksInOriginalOrder);
+      final savedQueue = queues()[1000]!;
+      expect(savedQueue.shuffleOrder, isNull);
+      expect(QueueController.inst.getSavedShuffleOrder(QueueSource.queuePage(savedQueue), savedQueue.tracks), isNull);
     });
   });
 

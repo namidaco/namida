@@ -1547,7 +1547,10 @@ extension RouteUtils on NamidaRoute {
         );
         break;
       case RouteType.SEARCH_albumCustomResults:
-        if (routeData is List<AlbumIdentifierWrapper>) finalWidget = getTextWidget("${lang.albums} • ${routeData.length}");
+        if (routeData is List<AlbumIdentifierWrapper>) {
+          final title = name ?? lang.albums;
+          finalWidget = getTextWidget("$title • ${routeData.length}");
+        }
         break;
       case RouteType.SEARCH_artistResults:
         if (routeData is RxList<String>) {
@@ -2204,6 +2207,20 @@ extension MediaTypeL10n on MediaType {
     MediaType.rating => Broken.grammerly,
     MediaType.folderMusic => Broken.folder_2,
     MediaType.folderVideo => Broken.video_play,
+  };
+}
+
+extension AlbumTypeL10n on AlbumType {
+  String toText() => switch (this) {
+    AlbumType.single => lang.singles,
+    AlbumType.ep => lang.eps,
+    AlbumType.normal => lang.albums,
+  };
+
+  IconData toIcon() => switch (this) {
+    AlbumType.single => Broken.music_square,
+    AlbumType.ep => Broken.music_playlist,
+    AlbumType.normal => MediaType.album.toIcon(),
   };
 }
 

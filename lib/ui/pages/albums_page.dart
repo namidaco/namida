@@ -15,7 +15,6 @@ import 'package:namida/controller/settings_controller.dart';
 import 'package:namida/core/dimensions.dart';
 import 'package:namida/core/enums.dart';
 import 'package:namida/core/extensions.dart';
-import 'package:namida/core/icon_fonts/broken_icons.dart';
 import 'package:namida/core/namida_converter_ext.dart';
 import 'package:namida/core/translations/language.dart';
 import 'package:namida/core/utils.dart';
@@ -195,6 +194,10 @@ class AlbumsPage extends StatelessWidget with NamidaRouteWidget {
                   final totalAlbumsLength = Indexer.inst.mainMapAlbums.valueR.length;
                   final leftText = finalAlbumsLength != totalAlbumsLength ? '$finalAlbumsLength/${totalAlbumsLength.displayAlbumKeyword}' : finalAlbumsLength.displayAlbumKeyword;
 
+                  final activeAlbumTypes = settings.activeAlbumTypes.valueR;
+                  final shownAlbumTypes = AlbumType.values.where((e) => activeAlbumTypes[e] != false).toFixedList();
+                  final chipIcon = shownAlbumTypes.length == 1 ? shownAlbumTypes.first.toIcon() : MediaType.album.toIcon();
+
                   return ExpandableBox(
                     enableHero: enableHero,
                     gridWidget: ChangeGridCountWidget(
@@ -208,7 +211,7 @@ class AlbumsPage extends StatelessWidget with NamidaRouteWidget {
                       NamidaPopupWrapper(
                         childrenDefault: _getSinglesAndAlbumsToggles,
                         childBuilder: (openMenu) => ExpandableBoxChip(
-                          icon: MediaType.album.toIcon(),
+                          icon: chipIcon,
                           label: leftText,
                           showArrow: true,
                           onTap: openMenu,
@@ -234,7 +237,7 @@ class AlbumsPage extends StatelessWidget with NamidaRouteWidget {
 
   List<NamidaPopupItem> _getSinglesAndAlbumsToggles() {
     final activeAlbumTypes = settings.activeAlbumTypes.value;
-    NamidaPopupItem buildItem(AlbumType type, IconData icon, String title) {
+    NamidaPopupItem buildItem(AlbumType type) {
       final isActive = activeAlbumTypes[type] ?? true;
       void onTap() {
         settings.activeAlbumTypes.update((types) => types[type] = !isActive);
@@ -242,8 +245,8 @@ class AlbumsPage extends StatelessWidget with NamidaRouteWidget {
       }
 
       return NamidaPopupItem(
-        icon: icon,
-        title: title,
+        icon: type.toIcon(),
+        title: type.toText(),
         selected: isActive,
         onTap: onTap,
         trailing: NamidaCheckMark(
@@ -253,10 +256,6 @@ class AlbumsPage extends StatelessWidget with NamidaRouteWidget {
       );
     }
 
-    return [
-      buildItem(AlbumType.single, Broken.music_square, lang.singles),
-      buildItem(AlbumType.ep, Broken.music_playlist, lang.eps),
-      buildItem(AlbumType.normal, Broken.music_dashboard, lang.albums),
-    ];
+    return AlbumType.values.map(buildItem).toFixedList();
   }
 }

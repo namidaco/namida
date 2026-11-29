@@ -232,9 +232,14 @@ class LibraryGroup<T extends Track> {
         final list = map[key];
         if (list == null) continue;
         final appendedCount = changes._appendedCounts[list] ?? 0;
-        if (appendedCount == 0) continue;
-        if (appendedCount <= _kMaxAppendedToInsert) {
-          _insertAppendedSorted(list, appendedCount, sorters);
+        final keptTracks = changes._keptTracks[list];
+        final keptCount = keptTracks?.length ?? 0;
+        final changedCount = appendedCount + keptCount;
+        if (changedCount == 0) continue;
+        if (changedCount <= _kMaxAppendedToInsert) {
+          int tailCount = appendedCount;
+          if (keptTracks != null) tailCount += _moveToEnd(list, keptTracks);
+          _insertAppendedSorted(list, tailCount, sorters);
           continue;
         }
         lists.add(list);
@@ -251,6 +256,18 @@ class LibraryGroup<T extends Track> {
         _sortByPrecomputedKeys(list, trackIndex, precomputedKeys, sorters);
       }
     }
+  }
+
+  static int _moveToEnd(List<Track> list, Set<Track> tracks) {
+    int movedCount = 0;
+    for (final track in tracks) {
+      final index = list.indexOf(track);
+      if (index == -1) continue;
+      final movedTrack = list.removeAt(index);
+      list.add(movedTrack);
+      movedCount++;
+    }
+    return movedCount;
   }
 
   static void _insertAppendedSorted(List<Track> list, int appendedCount, SortChainComparables<Track> sorters) {
@@ -444,6 +461,7 @@ class LibraryGroupChanges {
   final _longListsSets = Map<List<Object?>, Set<Object?>>.identity();
 
   final _appendedCounts = Map<List<Object?>, int>.identity();
+  final _keptTracks = Map<List<Object?>, Set<Track>>.identity();
 
   LibraryGroupChanges._();
 
@@ -454,7 +472,7 @@ class LibraryGroupChanges {
   bool hasNewKeys(MediaType media) => _mediasWithNewKeys.contains(media);
 
   /// removals go first, so a case only rename isn't skipped by the case insensitive maps.
-  void _updateKeys<K, E>(MediaType type, Map<K, List<E>> map, List<K> newKeys, List<K>? oldKeys, E newTrack, E? oldTrack, bool isSameTrack) {
+  void _updateKeys<K, E extends Track>(MediaType type, Map<K, List<E>> map, List<K> newKeys, List<K>? oldKeys, E newTrack, E? oldTrack, bool isSameTrack) {
     if (oldKeys == null || oldTrack == null) {
       for (final key in newKeys) {
         _addNew(type, map, key, newTrack);
@@ -467,13 +485,19 @@ class LibraryGroupChanges {
       _remove(type, map, key, oldTrack);
     }
     for (final key in newKeys) {
-      if (keptKeys != null && keptKeys.contains(key)) continue;
+      if (keptKeys != null && keptKeys.contains(key)) {
+        _onKept(type, map, key, newTrack);
+        continue;
+      }
       _add(type, map, key, newTrack);
     }
   }
 
-  void _updateKey<K, E>(MediaType type, Map<K, List<E>> map, K? newKey, K? oldKey, E? newTrack, E? oldTrack, bool isSameTrack) {
-    if (isSameTrack && newKey == oldKey) return;
+  void _updateKey<K, E extends Track>(MediaType type, Map<K, List<E>> map, K? newKey, K? oldKey, E? newTrack, E? oldTrack, bool isSameTrack) {
+    if (isSameTrack && newKey == oldKey) {
+      if (newKey != null && newTrack != null) _onKept(type, map, newKey, newTrack);
+      return;
+    }
     if (oldKey != null && oldTrack != null) _remove(type, map, oldKey, oldTrack);
     if (newKey == null || newTrack == null) return;
     if (oldTrack == null) {
@@ -534,4 +558,12 @@ class LibraryGroupChanges {
   }
 
   void _onAppended(List<Object?> list) => _appendedCounts.update(list, (count) => count + 1, ifAbsent: () => 1);
+
+  /// an edit can sort a track elsewhere without changing its keys.
+  void _onKept<K, E extends Track>(MediaType type, Map<K, List<E>> map, K key, E track) {
+    final list = map[key];
+    if (list == null) return;
+    (_keptTracks[list] ??= <Track>{}).add(track);
+    (_modifiedKeys[type] ??= <Object?>{}).add(key);
+  }
 }

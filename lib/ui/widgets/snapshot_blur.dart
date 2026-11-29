@@ -5,6 +5,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
+import 'package:namida/core/gpu_access.dart';
+
 /// [ImageFiltered] blur that draws an image of its result once [child] stops changing, until anything inside repaints.
 /// a parent transforming it every frame (the artwork bounce, a pulsing backdrop) then re-composites one image instead of re-running the blur.
 /// content that can change without a repaint here (textures, repaint boundaries inside) always blurs live.
@@ -178,6 +180,10 @@ class _RenderSnapshotBlur extends RenderProxyBox {
     _stableTimer = null;
     final layer = this.layer;
     if (!attached || layer is! OffsetLayer || _hasLiveOnlyContent()) return;
+    if (!GpuAccess.isAvailable) {
+      GpuAccess.whenRegained(_repaintIfAttached);
+      return;
+    }
     final paintRect = (Offset.zero & size).inflate(_overflow);
     double pixelRatio = _viewPixelRatio;
     Rect rect = paintRect;
@@ -196,6 +202,10 @@ class _RenderSnapshotBlur extends RenderProxyBox {
     _isShowingNewSnapshot = true;
     markNeedsPaint();
     _isShowingNewSnapshot = false;
+  }
+
+  void _repaintIfAttached() {
+    if (attached) markNeedsPaint();
   }
 
   bool _hasLiveOnlyContent() {

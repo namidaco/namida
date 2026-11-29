@@ -431,6 +431,7 @@ class _TagLibFieldsFallback {
   ];
   static const List<_TagProperty> lyrics = [
     _TagProperty.key(TagLibField.sylt), // sylt cuz lyrics is usually auto mapped to uslt in taglib
+    _TagProperty.key(TagLibField.syncedLyrics),
     _TagProperty.key(TagLibField.lyrics),
     _TagProperty.key(TagLibField.uslt),
     _TagProperty.key(TagLibField.unsyncedLyrics),
@@ -514,6 +515,7 @@ class TagLibField {
   static const uslt = 'USLT'; // -- raw TXXX frame written by ffmpeg/yt-dlp
   static const unsyncedLyrics = 'UNSYNCEDLYRICS';
   static const sylt = 'SYLT';
+  static const syncedLyrics = 'SYNCEDLYRICS';
   static const lyricsXXX = 'LYRICS-XXX';
   static const comment = 'COMMENT';
   static const pUrl = 'PURL'; // -- source webpage url, written by yt-dlp

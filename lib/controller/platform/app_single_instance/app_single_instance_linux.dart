@@ -70,7 +70,7 @@ class AppSingleInstanceLinux extends AppSingleInstanceBase {
 
   /// Callback when args are received from a new instance
   void _onArgsReceived(List<String> args, {bool bringToFront = true}) {
-    NamidaReceiveIntentManager.executeReceivedItems(args, (p) => p, (p) => p);
+    NamidaReceiveIntentManager.executeLaunchArgs(args);
     if (bringToFront) _bringWindowToFront();
   }
 

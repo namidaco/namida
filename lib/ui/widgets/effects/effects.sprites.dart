@@ -65,7 +65,13 @@ abstract class _SpriteAtlas {
     final picture = recorder.endRecording();
     final image = picture.toImageSync(_width, _height);
     picture.dispose();
+    if (!GpuAccess.isAvailable) GpuAccess.whenRegained(_dropImage);
     return image;
+  }
+
+  static void _dropImage() {
+    _image?.dispose();
+    _image = null;
   }
 
   static const _white = Color(0xFFFFFFFF);

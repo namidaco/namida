@@ -9,6 +9,8 @@ import 'package:flutter/widgets.dart';
 
 import 'package:dart_extensions/dart_extensions.dart';
 
+import 'package:namida/core/gpu_access.dart';
+
 /// glow behind [child], and a blur source for [ArtworkBackdropBlur]s inside the nearest [ArtworkBlurScope].
 /// [child] must be the box the artwork [image] is painted in, using [fit] and [alignment].
 class BakedBlurArtwork extends StatefulWidget {
@@ -344,7 +346,17 @@ class _RenderBakedBlurArtwork extends RenderProxyBox {
       key: key,
     );
     bakes[key] = bake;
+    if (!GpuAccess.isAvailable) GpuAccess.whenRegained(() => _dropTemporaryBake(bakes, key, bake));
     return bake;
+  }
+
+  void _dropTemporaryBake(Map<_BakeKey, _Bake> bakes, _BakeKey key, _Bake bake) {
+    if (!identical(bakes[key], bake)) return;
+    bakes.remove(key);
+    bake.dispose();
+    if (!attached) return;
+    markNeedsPaint();
+    _sources?._notifyChanged();
   }
 
   static _Bake _createBake({required ui.Image image, required double imageScale, required Size boxSize, required _BakeKey key}) {
