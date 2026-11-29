@@ -81,76 +81,83 @@ class _YoutubeHistoryPageState extends State<YoutubeHistoryPage> with HistoryDay
                 slivers: [
                   ObxO(
                     rx: YoutubeHistoryController.inst.historyMap,
-                    builder: (context, history) => ObxO(
-                      rx: YoutubeHistoryController.inst.highlightedItem,
-                      builder: (context, highlightedItem) => HistoryDaysSliver(
-                        daysCount: daysLength,
-                        dayItemsCount: (dayIndex) {
-                          final day = historyDays[dayIndex];
-                          return history[day]?.length ?? 0;
-                        },
-                        itemExtent: cardExtent,
-                        headerExtent: dayHeaderHeight,
-                        itemsTopPadding: kYoutubeHistoryDayListTopPadding,
-                        itemsBottomPadding: kYoutubeHistoryDayListBottomPadding,
-                        headerBuilder: (context, dayIndex) {
-                          final day = historyDays[dayIndex];
-                          final dayInMs = super.dayToMillis(day);
-                          final videos = history[day] ?? [];
-                          final dayTitle = [
-                            dayInMs.dateFormattedOriginal,
-                            videos.length.displayVideoKeyword,
-                          ].join('  •  ');
-                          final dayMenu = NamidaPopupWrapper(
-                            openOnLongPress: false,
-                            childrenDefault: () => YTUtils.getVideosMenuItems(
-                              queueSource: QueueSourceYoutubeID.ytHistory,
-                              context: context,
-                              playlistName: k_PLAYLIST_NAME_HISTORY,
-                              videos: videos,
-                            ),
-                            child: const Padding(
-                              padding: EdgeInsets.symmetric(horizontal: 8.0),
-                              child: Icon(
-                                Broken.more,
-                                size: 22.0,
+                    builder: (context, history) {
+                      final dayRows = YoutubeHistoryController.inst.dayRows;
+                      return ObxO(
+                        rx: YoutubeHistoryController.inst.highlightedItem,
+                        builder: (context, highlightedItem) => HistoryDaysSliver(
+                          daysCount: daysLength,
+                          dayItemsCount: (dayIndex) {
+                            final day = historyDays[dayIndex];
+                            final videos = history[day];
+                            return videos == null ? 0 : dayRows.countOf(day, videos);
+                          },
+                          itemExtent: cardExtent,
+                          headerExtent: dayHeaderHeight,
+                          itemsTopPadding: kYoutubeHistoryDayListTopPadding,
+                          itemsBottomPadding: kYoutubeHistoryDayListBottomPadding,
+                          headerBuilder: (context, dayIndex) {
+                            final day = historyDays[dayIndex];
+                            final dayInMs = super.dayToMillis(day);
+                            final videos = history[day] ?? [];
+                            final dayTitle = [
+                              dayInMs.dateFormattedOriginal,
+                              videos.length.displayVideoKeyword,
+                            ].join('  •  ');
+                            final dayMenu = NamidaPopupWrapper(
+                              openOnLongPress: false,
+                              childrenDefault: () => YTUtils.getVideosMenuItems(
+                                queueSource: QueueSourceYoutubeID.ytHistory,
+                                context: context,
+                                playlistName: k_PLAYLIST_NAME_HISTORY,
+                                videos: videos,
                               ),
-                            ),
-                          );
+                              child: const Padding(
+                                padding: EdgeInsets.symmetric(horizontal: 8.0),
+                                child: Icon(
+                                  Broken.more,
+                                  size: 22.0,
+                                ),
+                              ),
+                            );
 
-                          return NBuilder(
-                            builder: (context, colors) {
-                              final dayHeaderBgColor = Color.alphaBlend(colors.card.withOpacityExt(0.39), colors.scaffold);
-                              final dayHeaderShadowColor = Color.alphaBlend(colors.shadow.withOpacityExt(0.63), colors.scaffold).withOpacityExt(0.4);
-                              return NamidaHistoryDayHeaderBox(
-                                height: dayHeaderHeight,
-                                title: dayTitle,
-                                sideColor: CurrentColor.inst.color,
-                                bgColor: dayHeaderBgColor,
-                                shadowColor: dayHeaderShadowColor,
-                                menu: dayMenu,
-                              );
-                            },
-                          );
-                        },
-                        itemBuilder: (context, dayIndex, itemIndex) {
-                          final day = historyDays[dayIndex];
-                          final videos = history[day]!;
-                          final watch = videos[itemIndex];
-                          final topRightWidget = listenOrderWidget(watch, watch.id, smallTextStyle, topRightRadius: YTHistoryVideoCardBase.kDefaultBorderRadius);
-                          final isHighlighted = highlightedItem != null && day == highlightedItem.dayToHighLight && itemIndex == highlightedItem.indexOfSmallList;
-                          return YTHistoryVideoCard(
-                            properties: properties,
-                            videos: videos,
-                            index: itemIndex,
-                            day: day,
-                            isJumpHighlighted: isHighlighted,
-                            isImportantInCache: false, // long old history is lowkey useless
-                            topRightWidget: topRightWidget,
-                          );
-                        },
-                      ),
-                    ),
+                            return NBuilder(
+                              builder: (context, colors) {
+                                final dayHeaderBgColor = Color.alphaBlend(colors.card.withOpacityExt(0.39), colors.scaffold);
+                                final dayHeaderShadowColor = Color.alphaBlend(colors.shadow.withOpacityExt(0.63), colors.scaffold).withOpacityExt(0.4);
+                                return NamidaHistoryDayHeaderBox(
+                                  height: dayHeaderHeight,
+                                  title: dayTitle,
+                                  sideColor: CurrentColor.inst.color,
+                                  bgColor: dayHeaderBgColor,
+                                  shadowColor: dayHeaderShadowColor,
+                                  menu: dayMenu,
+                                );
+                              },
+                            );
+                          },
+                          itemBuilder: (context, dayIndex, itemIndex) {
+                            final day = historyDays[dayIndex];
+                            final videos = history[day]!;
+                            final videoIndex = dayRows.itemIndexOf(day, videos, itemIndex);
+                            final thumbnailCornerText = groupedListensText(dayRows, day, videos, itemIndex);
+                            final watch = videos[videoIndex];
+                            final topRightWidget = listenOrderWidget(watch, watch.id, smallTextStyle, topRightRadius: YTHistoryVideoCardBase.kDefaultBorderRadius);
+                            final isHighlighted = highlightedItem != null && day == highlightedItem.dayToHighLight && itemIndex == highlightedItem.indexOfSmallList;
+                            return YTHistoryVideoCard(
+                              properties: properties,
+                              videos: videos,
+                              index: videoIndex,
+                              day: day,
+                              isJumpHighlighted: isHighlighted,
+                              thumbnailCornerText: thumbnailCornerText,
+                              isImportantInCache: false, // long old history is lowkey useless
+                              topRightWidget: topRightWidget,
+                            );
+                          },
+                        ),
+                      );
+                    },
                   ),
                   kBottomPaddingWidgetSliver,
                 ],

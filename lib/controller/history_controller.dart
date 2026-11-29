@@ -29,6 +29,9 @@ class HistoryController with HistoryManager<TrackWithDate, Track> {
   ScrollController createScrollController() => NamidaScrollController.create();
 
   @override
+  Rx<bool> get groupSuccessiveItems => settings.groupSuccessiveListens;
+
+  @override
   double daysToSectionExtent(List<int> days) {
     final trackTileExtent = Dimensions.inst.trackTileItemExtent;
     const dayHeaderExtent = kHistoryDayHeaderHeightWithPadding;

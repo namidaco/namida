@@ -386,6 +386,7 @@ class _SettingsController extends _SettingsKeysWriter {
   late final gradientTiles = _key('gradientTiles', true);
   late final preferredSearchType = _keyEnum('preferredSearchType', SearchType.auto, SearchType.values);
   late final resumeUIEnabled = _key('resumeUIEnabled', true);
+  late final groupSuccessiveListens = _key('groupSuccessiveListens', isKuru ? true : false);
   late final ytStyleButtonSwitcher = _key('ytStyleButtonSwitcher', false);
   late final keepVideoFrameOnSwitch = _key('keepVideoFrameOnSwitch', false, sync: false);
   late final scrollbarThumbLabel = _key('scrollbarThumbLabel', false, sync: false);

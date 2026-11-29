@@ -399,6 +399,7 @@ extension SettingsControllerDebugKeys on _SettingsController {
     gradientTiles,
     preferredSearchType,
     resumeUIEnabled,
+    groupSuccessiveListens,
     ytStyleButtonSwitcher,
     keepVideoFrameOnSwitch,
     scrollbarThumbLabel,

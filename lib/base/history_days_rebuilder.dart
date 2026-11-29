@@ -140,6 +140,11 @@ mixin HistoryDaysRebuilderMixin<T extends StatefulWidget, E extends ItemWithDate
     );
   }
 
+  String? groupedListensText(HistoryDayRows<E> dayRows, int day, List<E> dayItems, int rowIndex) {
+    final listensCount = dayRows.itemsCountOf(day, dayItems, rowIndex);
+    return listensCount > 1 ? '×$listensCount' : null;
+  }
+
   Widget? listenOrderWidget(ItemWithDate watch, S subitem, TextStyle? smallTextStyle, {double topRightRadius = 0.0}) {
     final listens = historyManager.topTracksMapListens.value[subitem];
     Widget? topRightWidget;

@@ -194,6 +194,7 @@ class YTHistoryVideoCard extends YTHistoryVideoCardBase {
     super.bgColor,
     super.isJumpHighlighted,
     super.topRightWidget,
+    super.thumbnailCornerText,
     super.downloadIndex,
     super.downloadTotalLength,
     super.preferFetchNewInfo,
@@ -229,6 +230,7 @@ class YTHistoryVideoCardBase<T> extends StatefulWidget {
   final bool isJumpHighlighted;
   final StreamInfoItem? Function(T item)? info;
   final Widget? topRightWidget;
+  final String? thumbnailCornerText;
   final int? downloadIndex;
   final int? downloadTotalLength;
   final bool playSingle;
@@ -259,6 +261,7 @@ class YTHistoryVideoCardBase<T> extends StatefulWidget {
     this.isJumpHighlighted = false,
     required this.info,
     this.topRightWidget,
+    this.thumbnailCornerText,
     this.downloadIndex,
     this.downloadTotalLength,
     this.playSingle = false,
@@ -470,6 +473,18 @@ class _YTHistoryVideoCardBaseState<T> extends State<YTHistoryVideoCardBase<T>> w
           threeLines = properties.threeLines;
         }
 
+        final thumbnailCornerText = widget.thumbnailCornerText;
+        final thumbnailCornerWidget = thumbnailCornerText == null
+            ? null
+            : Positioned(
+                bottom: 0.0,
+                left: 0.0,
+                child: YtThumbnailOverlayBox(
+                  text: thumbnailCornerText,
+                  icon: null,
+                ),
+              );
+
         Widget thumbnail = YoutubeThumbnail(
           type: ThumbnailType.video,
           key: Key(videoId),
@@ -487,6 +502,7 @@ class _YTHistoryVideoCardBaseState<T> extends State<YTHistoryVideoCardBase<T>> w
               ? Broken.danger
               : null,
           forceSquared: true, // -- if false, low quality images with black bars would appear
+          onTopWidgets: thumbnailCornerWidget == null ? null : (_) => [thumbnailCornerWidget],
         );
         if (!widget.minimalCard) {
           final thumbnailTapAction = properties.thumbnailTapAction;

@@ -65,6 +65,8 @@ class _HistoryTracksPageState extends State<HistoryTracksPage>
   @override
   HistoryManager<TrackWithDate, Track> get historyManager => HistoryController.inst;
 
+  static final _ungroupedDayRows = HistoryDayRows<TrackWithDate>();
+
   /// searching unique listened tracks, then taking their listens, is much cheaper than going through the whole history.
   List<Track> _searchableTracks = const [];
 
@@ -312,6 +314,8 @@ class _HistoryTracksPageState extends State<HistoryTracksPage>
                 ObxO(
                   rx: HistoryController.inst.historyMap,
                   builder: (context, history) {
+                    final dayRows = isFiltering ? _ungroupedDayRows : HistoryController.inst.dayRows;
+
                     List<TrackWithDate>? dayItemsAt(int dayPosition) {
                       final day = shownDays[dayPosition];
                       return filteredHistory?.dayItems[day] ?? history[day];
@@ -322,7 +326,10 @@ class _HistoryTracksPageState extends State<HistoryTracksPage>
                       rx: HistoryController.inst.highlightedItem,
                       builder: (context, highlightedItem) => HistoryDaysSliver(
                         daysCount: shownDaysLength,
-                        dayItemsCount: (dayIndex) => dayItemsAt(dayIndex)?.length ?? 0,
+                        dayItemsCount: (dayIndex) {
+                          final tracks = dayItemsAt(dayIndex);
+                          return tracks == null ? 0 : dayRows.countOf(shownDays[dayIndex], tracks);
+                        },
                         itemExtent: trackTileExtent,
                         headerExtent: dayHeaderHeight,
                         itemsTopPadding: kHistoryDayListTopPadding,
@@ -370,18 +377,21 @@ class _HistoryTracksPageState extends State<HistoryTracksPage>
                         itemBuilder: (context, dayIndex, itemIndex) {
                           final day = shownDays[dayIndex];
                           final tracks = dayItemsAt(dayIndex)!;
-                          final tr = tracks[itemIndex];
+                          final trackIndex = dayRows.itemIndexOf(day, tracks, itemIndex);
+                          final thumbnailCornerText = groupedListensText(dayRows, day, tracks, itemIndex);
+                          final tr = tracks[trackIndex];
                           final rangeOrder = SectionedRangeOrder(dayIndex, shownDaysLength, dayItemsAt);
                           final isHighlightedDay = !isFiltering && highlightedItem != null && day == highlightedItem.dayToHighLight;
                           final topRightWidget = listenOrderWidget(tr, tr.track, smallTextStyle);
                           return TrackTile(
                             properties: properties,
                             trackOrTwd: tr,
-                            index: itemIndex,
+                            index: trackIndex,
                             tracks: tracks,
                             rangeOrder: rangeOrder,
                             isJumpHighlighted: isHighlightedDay && itemIndex == highlightedItem.indexOfSmallList,
                             thirdLineText: tr.dateAdded.dateAndClockFormattedOriginal,
+                            thumbnailCornerText: thumbnailCornerText,
                             topRightWidget: topRightWidget,
                           );
                         },

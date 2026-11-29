@@ -24,6 +24,9 @@ class YoutubeHistoryController with HistoryManager<YoutubeID, String> {
   ScrollController createScrollController() => NamidaScrollController.create();
 
   @override
+  Rx<bool> get groupSuccessiveItems => settings.groupSuccessiveListens;
+
+  @override
   double daysToSectionExtent(List<int> days) {
     const trackTileExtent = Dimensions.youtubeCardItemExtent;
     const dayHeaderExtent = kHistoryDayHeaderHeightWithPadding;

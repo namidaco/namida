@@ -741,6 +741,16 @@ class _ExtrasFlagsOptions extends StatelessWidget {
                 ),
               ),
               ObxO(
+                rx: settings.groupSuccessiveListens,
+                builder: (context, groupSuccessiveListens) => CustomSwitchListTile(
+                  icon: Broken.layer,
+                  value: groupSuccessiveListens,
+                  onChanged: (isTrue) => settings.groupSuccessiveListens.save(!isTrue),
+                  title: 'group_history_successive_listens'.toUpperCase(),
+                  subtitle: 'shows repetitive listens as 1 item in history pages',
+                ),
+              ),
+              ObxO(
                 rx: settings.extra.recentSearchesEnabled,
                 builder: (context, recentSearchesEnabled) => CustomSwitchListTile(
                   icon: Broken.search_status,

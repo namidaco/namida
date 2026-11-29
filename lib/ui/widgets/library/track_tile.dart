@@ -201,6 +201,7 @@ class TrackTile extends StatelessWidget {
   final Widget? trailingWidget;
   final Widget? topRightWidget;
   final String? thirdLineText;
+  final String? thumbnailCornerText;
 
   const TrackTile({
     super.key,
@@ -220,6 +221,7 @@ class TrackTile extends StatelessWidget {
     this.trailingWidget,
     this.topRightWidget,
     this.thirdLineText,
+    this.thumbnailCornerText,
   });
 
   static String obtainHeroTag(TrackWithDate? trackWithDate, Track track, int index, bool isFromPlayerQueue) {
@@ -462,6 +464,8 @@ class TrackTile extends StatelessWidget {
           );
         }
 
+        final thumbnailCornerText = this.thumbnailCornerText ?? (properties.configs.displayTrackNumber ? track.trackNo.toString() : null);
+
         Widget thumbnail = AnimatedScale(
           duration: const Duration(milliseconds: 400),
           scale: isTrackCurrentlyPlaying ? 0.96 : 1.0,
@@ -487,7 +491,7 @@ class TrackTile extends StatelessWidget {
                         track: track,
                       ),
                     ),
-                  if (properties.configs.displayTrackNumber)
+                  if (thumbnailCornerText != null)
                     Positioned(
                       bottom: 0,
                       right: 0,
@@ -495,7 +499,7 @@ class TrackTile extends StatelessWidget {
                         padding: const EdgeInsets.symmetric(horizontal: 4.0, vertical: 1.0),
                         borderRadius: BorderRadius.only(topLeft: Radius.circular(4.0.multipliedRadius)),
                         child: NamidaText(
-                          track.trackNo.toString(),
+                          thumbnailCornerText,
                           style: NText.small,
                         ),
                       ),
