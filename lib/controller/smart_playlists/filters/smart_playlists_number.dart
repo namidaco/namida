@@ -509,7 +509,7 @@ enum SmartPlaylistNumberScope {
     return switch (this) {
       SmartPlaylistNumberScope.track => [tr],
       SmartPlaylistNumberScope.album => trExt.hasUnknownAlbum ? const [] : trExt.albumsIdentifiersModified,
-      SmartPlaylistNumberScope.artist => trExt.hasUnknownArtist ? const [] : trExt.artistsList,
+      SmartPlaylistNumberScope.artist => trExt.getKnownArtists(),
       SmartPlaylistNumberScope.albumArtist => trExt.hasUnknownAlbumArtist ? const [] : [trExt.albumArtist],
       SmartPlaylistNumberScope.composer => trExt.hasUnknownComposer ? const [] : trExt.composersList,
       SmartPlaylistNumberScope.genre => trExt.hasUnknownGenre ? const [] : trExt.genresList,

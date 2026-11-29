@@ -921,6 +921,13 @@ extension TrackExtUtils on TrackExtended {
   bool get hasUnknownStyle => stylesList.isEmpty || stylesList.first == UnknownTags.STYLE;
   static bool hasUnknownMoods(List<String> moods) => moods.isEmpty || moods.first == UnknownTags.MOOD || moods.first == UnknownTags.GENRE; // cuz moods get parsed like genres
 
+  List<String> getKnownArtists() {
+    final artists = artistsList;
+    if (!hasUnknownArtist) return artists;
+    // -- the unknown one is always first, title feats come after it
+    return artists.length > 1 ? artists.sublist(1) : const [];
+  }
+
   bool get isPhysical => !isNetwork;
   bool get isNetwork => path.startsWith('http');
 

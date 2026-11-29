@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:namida/class/lang.dart';
 import 'package:namida/class/sort_chain.dart';
+import 'package:namida/class/split_config.dart';
 import 'package:namida/class/track.dart';
 import 'package:namida/controller/history_controller.dart';
 import 'package:namida/controller/indexer_controller.dart';
@@ -555,6 +556,67 @@ void main() {
       expect(albumArtists(.isSame, 'Alpha; Beta'), {'aa_multi'});
       expect(albumArtists(.isNotSame, 'beta'), {'aa_single', 'aa_none'});
       expect(albumArtists(.missing), {'aa_none'});
+    });
+
+    group('values missing from the tags', () {
+      final splitConfig = SplitArtistGenreConfigsWrapper(
+        dbPath: '',
+        artistsConfig: ArtistsSplitConfig(addFeatArtist: true, separators: const [';'], separatorsBlacklist: const []),
+        genresConfig: GenresSplitConfig(separators: const [';'], separatorsBlacklist: const []),
+        albumConfig: AlbumsSplitConfig(separators: const [';'], separatorsBlacklist: const []),
+        generalConfig: GeneralSplitConfig(),
+      );
+
+      Track addStored(String name, Map<String, dynamic> json) {
+        final path = '${dir.path}${Platform.pathSeparator}$name.mp3';
+        final track = Track.explicit(path);
+        namesByTrack[track] = name;
+        Indexer.inst.allTracksMappedByPath[path] = TrackExtended.fromJson(path, json, splitConfig: splitConfig);
+        return track;
+      }
+
+      const sources = <(SmartPlaylistRuleFilterTextSource source, String jsonKey, String unknown)>[
+        (.album, 'originalAlbum', UnknownTags.ALBUM),
+        (.artist, 'originalArtist', UnknownTags.ARTIST),
+        (.albumArtist, 'albumArtist', UnknownTags.ALBUMARTIST),
+        (.composer, 'composer', UnknownTags.COMPOSER),
+        (.genre, 'originalGenre', UnknownTags.GENRE),
+        (.style, 'originalStyle', UnknownTags.STYLE),
+      ];
+
+      for (final (source, jsonKey, unknown) in sources) {
+        for (final enableCleanup in const [true, false]) {
+          test('${source.name}, cleanup: $enableCleanup', () {
+            final prefix = '${source.name}_$enableCleanup';
+            final tracks = [
+              addStored('${prefix}_placeholder', {'title': 'T', jsonKey: unknown}),
+              addStored('${prefix}_empty', {'title': 'T', jsonKey: ''}),
+              addStored('${prefix}_absent', {'title': 'T'}),
+              addStored('${prefix}_single', {'title': 'T', jsonKey: 'One'}),
+              addStored('${prefix}_multi', {'title': 'T', jsonKey: 'One;Two'}),
+              addStored('${prefix}_mixed', {'title': 'T', jsonKey: ['One', if (unknown.isNotEmpty) unknown].join(';')}),
+            ];
+            Set<String> matches(SmartPlaylistRuleFilterText filter, [String? data]) {
+              final rule = textRule(filter, data, source: source, enableCleanup: enableCleanup);
+              final names = resolveAmong(rule, tracks);
+              return names.map((e) => e.substring(prefix.length + 1)).toSet();
+            }
+
+            expect(matches(.missing), {'placeholder', 'empty', 'absent'});
+            expect(matches(.exists), {'single', 'multi', 'mixed'});
+            expect(matches(.isSame, 'One'), containsAll(['single', 'multi', 'mixed']));
+            if (unknown.isNotEmpty) expect(matches(.isSame, unknown), contains('placeholder'));
+          });
+        }
+      }
+
+      test('an artist found only in the title is still a missing artist', () {
+        final track = addStored('feat_only', {'title': 'T (feat. C)', 'originalArtist': UnknownTags.ARTIST});
+        expect(track.artistsList, [UnknownTags.ARTIST, 'C']);
+        expect(resolveAmong(textRule(.missing, null, source: .artist), [track]), {'feat_only'});
+        expect(resolveAmong(textRule(.exists, null, source: .artist), [track]), isEmpty);
+        expect(resolveAmong(textRule(.isSame, 'C', source: .artist), [track]), {'feat_only'});
+      });
     });
 
     test('musical key as text', () {

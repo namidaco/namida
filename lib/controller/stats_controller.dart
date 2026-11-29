@@ -163,24 +163,30 @@ class _TrackStatsResolver extends HistoryStatsResolver<Track> {
   int durationSeconds(Track item) => (item.toTrackExtOrNull()?.durationMS ?? 0) ~/ 1000;
 
   @override
-  List<String> artists(Track item) => item.toTrackExtOrNull()?.artistsList ?? const [];
+  List<String> artists(Track item) => item.toTrackExtOrNull()?.getKnownArtists() ?? const [];
 
   @override
-  List<String> genres(Track item) => item.toTrackExtOrNull()?.genresList ?? const [];
+  List<String> genres(Track item) {
+    final ext = item.toTrackExtOrNull();
+    return ext == null || ext.hasUnknownGenre ? const [] : ext.genresList;
+  }
 
   @override
-  String? album(Track item) => item.toTrackExtOrNull()?.originalAlbum;
+  String? album(Track item) {
+    final ext = item.toTrackExtOrNull();
+    return ext == null || ext.hasUnknownAlbum ? null : ext.originalAlbum;
+  }
 
   @override
   List<String> categoryKeys(Track item, MediaType type) {
     final ext = item.toTrackExtOrNull();
     if (ext == null) return const [];
     return switch (type) {
-      MediaType.artist => ext.artistsList,
+      MediaType.artist => ext.getKnownArtists(),
       MediaType.albumArtist => [ext.albumArtist],
-      MediaType.composer => ext.composersList,
-      MediaType.album => [ext.originalAlbum],
-      MediaType.genre => ext.genresList,
+      MediaType.composer => ext.hasUnknownComposer ? const [] : ext.composersList,
+      MediaType.album => ext.hasUnknownAlbum ? const [] : [ext.originalAlbum],
+      MediaType.genre => ext.hasUnknownGenre ? const [] : ext.genresList,
       MediaType.style => ext.stylesList,
       MediaType.language => ext.languagesList,
       MediaType.mood => ext.moodList,
@@ -207,7 +213,10 @@ class _TrackStatsResolver extends HistoryStatsResolver<Track> {
   bool? isLossless(Track item) => item.toTrackExtOrNull()?.isLossless;
 
   @override
-  List<Object> albumKeys(Track item) => item.toTrackExtOrNull()?.albumsIdentifiersModified ?? const [];
+  List<Object> albumKeys(Track item) {
+    final ext = item.toTrackExtOrNull();
+    return ext == null || ext.hasUnknownAlbum ? const [] : ext.albumsIdentifiersModified;
+  }
 
   @override
   int albumTracksCount(Object albumKey) => Indexer.inst.mainMapAlbums.value[albumKey as AlbumIdentifierWrapper]?.length ?? 0;

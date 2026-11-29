@@ -3383,7 +3383,7 @@ extension TrackToAudioSourceMediaItem on Selectable {
       artist: artist,
       albumArtist: tr.hasUnknownAlbumArtist ? null : tr.albumArtist,
       album: tr.hasUnknownAlbum ? '' : tr.originalAlbum,
-      genre: tr.originalGenre,
+      genre: tr.hasUnknownGenre ? null : tr.originalGenre,
       duration: duration ?? Duration(milliseconds: tr.durationMS),
       artUri: _fileToContentUri(imagePathToUse ?? AppPaths.NAMIDA_LOGO_LAYER),
       rating: _heartRatingOf(isFavourite),

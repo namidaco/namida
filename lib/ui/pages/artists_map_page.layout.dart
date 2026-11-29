@@ -278,7 +278,7 @@ Future<_ArtistsMapInput?> _extractArtistsMapInput({
 
       for (final wrapper in track.albumsIdentifiersWrappers) {
         final album = wrapper.modifiedOnly();
-        if (album.album.isEmpty) continue;
+        if (album.album.isEmpty || album.album == UnknownTags.ALBUM) continue;
         var id = albumIdOf[album];
         if (id == null) {
           id = albumLastOwner.length;

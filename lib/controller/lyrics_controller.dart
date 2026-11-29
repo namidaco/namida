@@ -793,6 +793,7 @@ class _LRCProvidersSearcher {
   }) async {
     if (customQuery == '' && details == null) return [];
     if (session.cancelled) return [];
+    if (_isStrictSearch(session, details) && _targetDurationMS(details) <= 0) return [];
     try {
       return switch (provider) {
         LyricsProvider.lrclib => await _fetchLRCLIB(session, details: details, customQuery: customQuery),
@@ -817,6 +818,13 @@ class _LRCProvidersSearcher {
     return maxIndex <= 0 ? artist : artist.substring(0, maxIndex);
   }
 
+  /// same-titled songs by others are common, auto search only takes one of the same length.
+  static bool _isStrictSearch(_LRCSearchSession session, LRCSearchDetails? details) {
+    return details != null && details.isTitleOnly && !session.request.allProviders;
+  }
+
+  static const _strictMaxDurationDiffMS = 2000;
+
   static int _targetDurationMS(LRCSearchDetails? details) {
     if (details == null || details.isDurationModified) return 0;
     return details.durationMS;
@@ -825,6 +833,7 @@ class _LRCProvidersSearcher {
   static void _rankCandidates(
     List<dynamic> items, {
     required _LyricsMatchScorer? scorer,
+    required bool isStrict,
     required int targetMS,
     required String? Function(dynamic item) title,
     required String? Function(dynamic item) artist,
@@ -839,6 +848,7 @@ class _LRCProvidersSearcher {
       if (score < _LyricsMatchScorer.acceptThreshold) continue;
       final d = durationMS(item);
       final diff = targetMS <= 0 || d == null || d <= 0 ? unknownDiff : (targetMS - d).abs();
+      if (isStrict && diff > _strictMaxDurationDiffMS) continue;
       ranked.add((index: i, score: score, diff: diff));
     }
     ranked.sort((a, b) {
@@ -891,10 +901,12 @@ class _LRCProvidersSearcher {
     if (jsonLists.isEmpty) return [];
 
     final targetMS = _targetDurationMS(details);
-    final scorer = details == null ? null : _LyricsMatchScorer(details);
+    final isStrict = _isStrictSearch(session, details);
+    final scorer = details == null ? null : _LyricsMatchScorer(details, isStrict: isStrict);
     _rankCandidates(
       jsonLists,
       scorer: scorer,
+      isStrict: isStrict,
       targetMS: targetMS,
       title: (r) => r['trackName'] as String?,
       artist: (r) => r['artistName'] as String?,
@@ -902,7 +914,7 @@ class _LRCProvidersSearcher {
     );
 
     final isAutoSearch = !session.request.allProviders;
-    if (scorer != null && isAutoSearch) {
+    if (scorer != null && isAutoSearch && !isStrict) {
       final isInstrumental = _isBestLRCLIBMatchInstrumental(jsonLists, scorer);
       if (isInstrumental) {
         session.markInstrumental();
@@ -957,6 +969,7 @@ class _LRCProvidersSearcher {
     }
     if (keyword == '') return [];
 
+    final isStrict = _isStrictSearch(session, details);
     final targetMS = _targetDurationMS(details);
     final searchUri = Uri.https('lyrics.kugou.com', '/search', {
       'ver': '1',
@@ -972,7 +985,8 @@ class _LRCProvidersSearcher {
 
     _rankCandidates(
       candidates,
-      scorer: details == null ? null : _LyricsMatchScorer(details),
+      scorer: details == null ? null : _LyricsMatchScorer(details, isStrict: isStrict),
+      isStrict: isStrict,
       targetMS: targetMS,
       title: (c) => c['song'] as String?,
       artist: (c) => c['singer'] as String?,
@@ -1025,21 +1039,24 @@ class _LyricsMatchScorer {
   final List<_MatchToken> _titleTokens;
   final List<_MatchToken> _artistTokens;
   final List<_MatchToken> _allTokens;
+  final bool _isStrict;
 
   /// catches different word splitting, ex: "Nightcall" vs "Night Call".
   late final _MatchToken _joinedTitle = _MatchToken(_titleTokens.map((t) => t.text).join());
 
-  _LyricsMatchScorer._(this._titleTokens, this._artistTokens) : _allTokens = [..._titleTokens, ..._artistTokens];
+  _LyricsMatchScorer._(this._titleTokens, this._artistTokens, this._isStrict) : _allTokens = [..._titleTokens, ..._artistTokens];
 
-  factory _LyricsMatchScorer(LRCSearchDetails details) {
+  factory _LyricsMatchScorer(LRCSearchDetails details, {required bool isStrict}) {
     return _LyricsMatchScorer._(
       _MatchToken.tokenize(details.title, ignore: _kTitleNoiseTokens),
       _MatchToken.tokenize(_LRCProvidersSearcher._substringArtist(details.artist)),
+      isStrict,
     );
   }
 
   double score(String? title, String? artist) {
     final titleParts = _split(title);
+    if (_isStrict && titleParts.length > _titleTokens.length) return 0.0;
     final artistParts = _split(artist);
     final allParts = artistParts.isEmpty ? titleParts : [...titleParts, ...artistParts];
 

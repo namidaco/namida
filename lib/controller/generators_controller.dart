@@ -216,15 +216,15 @@ class _SimilarTracksScorer {
     for (final source in sources) {
       switch (source) {
         case SimilarTracksSource.genre:
-          _addFromGroups(indexer.mainMapGenres, seedExt.genresList, source.weight);
+          if (!seedExt.hasUnknownGenre) _addFromGroups(indexer.mainMapGenres, seedExt.genresList, source.weight);
         case SimilarTracksSource.style:
-          _addFromGroups(indexer.mainMapStyles, seedExt.stylesList, source.weight);
+          if (!seedExt.hasUnknownStyle) _addFromGroups(indexer.mainMapStyles, seedExt.stylesList, source.weight);
         case SimilarTracksSource.artist:
-          _addFromGroups(indexer.mainMapArtists, seedExt.artistsList, source.weight);
+          _addFromGroups(indexer.mainMapArtists, seedExt.getKnownArtists(), source.weight);
         case SimilarTracksSource.albumArtist:
-          _addFromGroups(indexer.mainMapAlbumArtists, seedExt.albumArtistsList, source.weight);
+          if (!seedExt.hasUnknownAlbumArtist) _addFromGroups(indexer.mainMapAlbumArtists, seedExt.albumArtistsList, source.weight);
         case SimilarTracksSource.composer:
-          _addFromGroups(indexer.mainMapComposer, seedExt.composersList, source.weight);
+          if (!seedExt.hasUnknownComposer) _addFromGroups(indexer.mainMapComposer, seedExt.composersList, source.weight);
         case SimilarTracksSource.language:
           _addFromGroups(indexer.mainMapLanguages, seedExt.languagesList, source.weight);
         case SimilarTracksSource.history:
@@ -337,9 +337,9 @@ class _SimilarTracksScorer {
       if (pool.length >= poolSize) break;
       final score = e.value;
       final tr = e.key;
-      final album = tr.originalAlbum;
-      if (album.isNotEmpty) {
-        final albumCount = albumCounts.update(album, (value) => value + 1, ifAbsent: () => 1);
+      final trExt = tr.toTrackExt();
+      if (!trExt.hasUnknownAlbum) {
+        final albumCount = albumCounts.update(trExt.originalAlbum, (value) => value + 1, ifAbsent: () => 1);
         if (albumCount > _maxPerAlbum) continue;
       }
       final randomValue = _random.nextDouble();

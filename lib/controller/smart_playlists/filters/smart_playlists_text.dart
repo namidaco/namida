@@ -175,6 +175,18 @@ final class SmartPlaylistRuleText
     return false;
   }
 
+  bool _hasUnknownValue(Track track) {
+    final trExt = track.toTrackExt();
+    return switch (source) {
+      SmartPlaylistRuleFilterTextSource.album => trExt.hasUnknownAlbum,
+      SmartPlaylistRuleFilterTextSource.artist => trExt.hasUnknownArtist,
+      SmartPlaylistRuleFilterTextSource.composer => trExt.hasUnknownComposer,
+      SmartPlaylistRuleFilterTextSource.genre => trExt.hasUnknownGenre,
+      SmartPlaylistRuleFilterTextSource.style => trExt.hasUnknownStyle,
+      _ => false,
+    };
+  }
+
   @override
   bool _matches(Track track, _SmartPlaylistResolveContext context) {
     final isStatic = _staticData != null;
@@ -214,8 +226,8 @@ final class SmartPlaylistRuleText
       SmartPlaylistRuleFilterText.isAfter => dataOrCleaned != null && list.any((e) => _isAfter(e, dataOrCleaned)),
       SmartPlaylistRuleFilterText.isInBetween => bounds != null && list.any((e) => _isInRange(e, bounds)),
       SmartPlaylistRuleFilterText.isOutside => bounds != null && list.any((e) => _isOutsideRange(e, bounds)),
-      SmartPlaylistRuleFilterText.exists => list.isNotEmpty,
-      SmartPlaylistRuleFilterText.missing => list.isEmpty,
+      SmartPlaylistRuleFilterText.exists => list.isNotEmpty && !_hasUnknownValue(track),
+      SmartPlaylistRuleFilterText.missing => list.isEmpty || _hasUnknownValue(track),
     };
 
     bool textFn(String t) => _shouldCleanTrackText ? textFnRaw(t.cleanUpForComparison) : textFnRaw(t);

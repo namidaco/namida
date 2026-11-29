@@ -25,7 +25,7 @@ class LrcSearchUtilsSelectable extends LrcSearchUtils {
   String? get pickFileInitialDirectory => track.isNetwork ? null : track.path.getDirectoryPath;
 
   @override
-  String get initialSearchTextHint => '${trackExt.originalArtist} - ${trackExt.title}';
+  String get initialSearchTextHint => trackExt.hasUnknownArtist ? trackExt.title : '${trackExt.originalArtist} - ${trackExt.title}';
 
   @override
   String get embeddedLyrics => trackExt.lyrics;
@@ -394,36 +394,46 @@ class LrcSearchUtilsSelectable extends LrcSearchUtils {
 
   @override
   List<LRCSearchDetails> searchDetailsQueries() {
+    final title = trackExt.title;
     final durMS = trackExt.durationMS;
-    final isDurationModified = _checkIsDurationModified(trackExt.originalGenre) || _checkIsDurationModified(trackExt.title) || _checkIsDurationModified(trackExt.originalArtist);
+    final isTitleOnly = trackExt.hasUnknownArtist;
+    final artist = isTitleOnly ? '' : trackExt.originalArtist;
+    final firstArtist = isTitleOnly ? '' : trackExt.artistsList.first;
+    final album = trackExt.originalAlbum;
+    final hasAlbum = !trackExt.hasUnknownAlbum;
+    final hasMoreArtists = firstArtist != artist;
+    final isDurationModified = _checkIsDurationModified(trackExt.originalGenre) || _checkIsDurationModified(title) || _checkIsDurationModified(artist);
     return [
       LRCSearchDetails(
-        title: trackExt.title,
-        artist: trackExt.originalArtist,
+        title: title,
+        artist: artist,
         album: '',
         durationMS: durMS,
         isDurationModified: isDurationModified,
+        isTitleOnly: isTitleOnly,
       ),
-      LRCSearchDetails(
-        title: trackExt.title,
-        artist: trackExt.originalArtist,
-        album: trackExt.originalAlbum,
-        durationMS: durMS,
-        isDurationModified: isDurationModified,
-      ),
-      if (trackExt.artistsList.isNotEmpty)
+      if (hasAlbum)
         LRCSearchDetails(
-          title: trackExt.title,
-          artist: trackExt.artistsList.first,
+          title: title,
+          artist: artist,
+          album: album,
+          durationMS: durMS,
+          isDurationModified: isDurationModified,
+          isTitleOnly: isTitleOnly,
+        ),
+      if (hasMoreArtists)
+        LRCSearchDetails(
+          title: title,
+          artist: firstArtist,
           album: '',
           durationMS: durMS,
           isDurationModified: isDurationModified,
         ),
-      if (trackExt.artistsList.isNotEmpty)
+      if (hasMoreArtists && hasAlbum)
         LRCSearchDetails(
-          title: trackExt.title,
-          artist: trackExt.artistsList.first,
-          album: trackExt.originalAlbum,
+          title: title,
+          artist: firstArtist,
+          album: album,
           durationMS: durMS,
           isDurationModified: isDurationModified,
         ),
@@ -433,11 +443,12 @@ class LrcSearchUtilsSelectable extends LrcSearchUtils {
   @override
   List<String> searchQueriesGoogle() {
     final title = trackExt.title;
-    final artist = trackExt.originalArtist;
+    final titleStart = title.splitFirst("-");
+    final byArtist = trackExt.hasUnknownArtist ? '' : ' by ${trackExt.originalArtist}';
     return <String>[
-      '$title by $artist lyrics',
-      '${title.splitFirst("-")} by $artist lyrics',
-      '$title by $artist song lyrics',
+      '$title$byArtist lyrics',
+      if (titleStart.length != title.length) '$titleStart$byArtist lyrics',
+      '$title$byArtist song lyrics',
     ];
   }
 }

@@ -113,8 +113,8 @@ class _DiscoverPageState extends State<DiscoverPage> {
       final genres = <String>{};
 
       for (int t = 0; t < scanCount; t++) {
-        final track = tracks[t];
-        track.albumsIdentifiersModified.forEach(albums.add);
+        final track = tracks[t].toTrackExt();
+        if (!track.hasUnknownAlbum) track.albumsIdentifiersModified.forEach(albums.add);
         for (final genre in track.genresList) {
           if (genre.isEmpty || genre == UnknownTags.GENRE) continue;
           genres.add(genre.toLowerCase());
