@@ -527,12 +527,12 @@ void main() {
   );
 
   group('lastfm csv', () {
-    addLastFm(List<String> lines, List<_Track> tracks, {SplayTreeMap<int, List<TrackWithDate>>? localHistory, bool matchAll = false}) {
+    addLastFm(List<String> lines, List<_Track> tracks, {SplayTreeMap<int, List<TrackWithDate>>? localHistory, bool matchAll = false, int? onlyDay}) {
       final file = writeFile('csv', lines.join('\n'));
       return JsonToHistoryParser.debugAddLastFmSource((
         tracks: tracks,
-        oldestDay: null,
-        newestDay: null,
+        oldestDay: onlyDay,
+        newestDay: onlyDay,
         files: [file],
         favouriteFiles: const [],
         lookupFiles: const [],
@@ -574,6 +574,68 @@ void main() {
       expect(missing.key.artistOrChannel, 'Say "Hi"');
       expect(missing.key.title, 'Song, Pt. 2');
       expect(missing.value, [utcMS(2026, 10, 5, 12, 40)]);
+    });
+
+    test('dates are read with and without a comma, loosely written ones too', () async {
+      final res = await addLastFm([
+        '\uFEFFArtist,Album,Comma,"05 Oct 2026, 12:34"',
+        'Artist,Album,Plain,05 Oct 2026 12:35',
+        'Artist,Album,Short day,"5 Oct 2026, 12:36"',
+        'Artist,Album,Short day plain,5 Oct 2026 12:37',
+        'Artist,Album,Lowercase,05 oct 2026 12:38',
+      ], []);
+
+      final missing = res!.missingEntriesSorted;
+      expect(missing.keys.map((e) => e.artistOrChannel).toSet(), {'Artist'});
+      expect(
+        {for (final e in missing.entries) e.key.title: e.value.single},
+        {
+          'Comma': utcMS(2026, 10, 5, 12, 34),
+          'Plain': utcMS(2026, 10, 5, 12, 35),
+          'Short day': utcMS(2026, 10, 5, 12, 36),
+          'Short day plain': utcMS(2026, 10, 5, 12, 37),
+          'Lowercase': utcMS(2026, 10, 5, 12, 38),
+        },
+      );
+    });
+
+    test('every month reads the same with and without a comma', () async {
+      const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      for (int i = 0; i < months.length; i++) {
+        final res = await addLastFm([
+          'Artist,Album,Comma,"28 ${months[i]} 2024, 00:05"',
+          'Artist,Album,Plain,28 ${months[i]} 2024 00:05',
+        ], []);
+        final date = utcMS(2024, i + 1, 28, 0, 5);
+        expect(res!.missingEntriesSorted.values, [
+          [date],
+          [date],
+        ]);
+      }
+    });
+
+    test('history is unreadable only when no line could be read', () async {
+      final tr = track('Song', 'Artist');
+      const readable = 'Artist,Album,Song,05 Oct 2026 12:34';
+      const unreadable = 'Artist,Album,Song,2026-10-05';
+
+      final unreadableRes = await addLastFm([unreadable, unreadable], [tr]);
+      expect(unreadableRes!.isHistoryUnreadable, true);
+
+      final matchedRes = await addLastFm([unreadable, readable], [tr]);
+      expect(matchedRes!.isHistoryUnreadable, false);
+
+      final missingRes = await addLastFm([readable], []);
+      expect(missingRes!.isHistoryUnreadable, false);
+
+      final importedAgainRes = await addLastFm([unreadable, readable], [tr], localHistory: matchedRes.localHistory);
+      expect(importedAgainRes!.addedHistoryCount, 0);
+      expect(importedAgainRes.isHistoryUnreadable, false);
+
+      final laterDay = utcMS(2026, 11, 1, 0, 0).toDaysSince1970();
+      final outOfRangeRes = await addLastFm([readable], [tr], onlyDay: laterDay);
+      expect(outOfRangeRes!.addedHistoryCount, 0);
+      expect(outOfRangeRes.isHistoryUnreadable, false);
     });
 
     test('an unparsable date takes the previous one minus 30 seconds', () async {

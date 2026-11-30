@@ -573,6 +573,7 @@ class JsonToHistoryParser {
         datesAdded.addAll(res.historyDays);
         addedHistoryCount += res.addedHistoryCount;
         favourites.addAll(res.favourites);
+        if (res.isHistoryUnreadable) snackyy(title: lang.error, message: lang.historyImportUnreadable, isError: true);
       }
 
       switch (source) {
@@ -1494,7 +1495,16 @@ class JsonToHistoryParser {
   }
 
   /// Returns [daysToSave] to be used by [sortHistoryTracks] && [saveHistoryToStorage].
-  Future<({List<int> historyDays, int addedHistoryCount, Map<_MissingListenEntry, List<int>> missingEntriesSorted, List<TrackWithDate> favourites})?> _addGeneralSource({
+  Future<
+    ({
+      List<int> historyDays,
+      int addedHistoryCount,
+      Map<_MissingListenEntry, List<int>> missingEntriesSorted,
+      List<TrackWithDate> favourites,
+      bool isHistoryUnreadable,
+    })?
+  >
+  _addGeneralSource({
     required List<File> files,
     required List<File> favouriteFiles,
     required List<File> lookupFiles,
@@ -1574,6 +1584,7 @@ class JsonToHistoryParser {
         addedHistoryCount: res.addedHistoryCount,
         missingEntriesSorted: res.missingEntriesSorted,
         favourites: res.favourites,
+        isHistoryUnreadable: res.isHistoryUnreadable,
       );
     } finally {
       portProgressParsed.close();
@@ -1592,7 +1603,7 @@ class JsonToHistoryParser {
     // used for cases where date couldnt be parsed, so it uses this one as a reference
     int? lastDate;
     // -- hoisted, `itemToInfoFn` runs once per line & lastfm exports go well into 6 figures.
-    final dateFormat = DateFormat('dd MMM yyyy HH:mm');
+    late final dateFormat = DateFormat('dd MMM yyyy, HH:mm');
     return _addGeneralSourceIsolate(
       params,
       trackSource: TrackSource.lastfm,
@@ -1604,9 +1615,10 @@ class JsonToHistoryParser {
         // success means: date == trueDate && lastDate is updated.
         // failure means: date == lastDate - 30 seconds, or skipped if no date was parsed yet
         // this is used for cases where date couldn't be parsed, so it'll add the track with (date == lastDate - 30 seconds)
+        final dateText = pieces.last;
         int date;
         try {
-          date = dateFormat.parseLoose(pieces.last, true).millisecondsSinceEpoch;
+          date = _lastFmDateMS(dateText) ?? dateFormat.parseLoose(dateText, true).millisecondsSinceEpoch;
         } catch (e) {
           final previousDate = lastDate;
           if (previousDate == null) return null;
@@ -1621,6 +1633,20 @@ class JsonToHistoryParser {
         );
       },
     );
+  }
+
+  /// `dd MMM yyyy HH:mm` or `dd MMM yyyy, HH:mm` (utc), null for any other shape.
+  static int? _lastFmDateMS(String text) {
+    final length = text.length;
+    if (length != 17 && length != 18) return null;
+    final timeStart = length - 5;
+    final month = _YTTakeoutHtmlParser._months[text.substring(3, 6)];
+    final day = int.tryParse(text.substring(0, 2));
+    final year = int.tryParse(text.substring(7, 11));
+    final hour = int.tryParse(text.substring(timeStart, timeStart + 2));
+    final minute = int.tryParse(text.substring(timeStart + 3));
+    if (month == null || day == null || year == null || hour == null || minute == null) return null;
+    return DateTime.utc(year, month, day, hour, minute).millisecondsSinceEpoch;
   }
 
   static List<String> _splitCsvLine(String line) {
@@ -2027,6 +2053,17 @@ class JsonToHistoryParser {
       }
     }
 
+    bool isReadableItem(E item) {
+      try {
+        return itemToInfoFn(item) != null;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    final hasNoHistoryResults = addHistory && addedHistoryCount == 0 && missingEntries.isEmpty && files.isNotEmpty;
+    final isHistoryUnreadable = hasNoHistoryResults && !files.any((file) => fileToItemsFn(file).any(isReadableItem));
+
     if (favouritesParser != null) {
       for (final item in favouriteItems) {
         totalParsed++;
@@ -2071,6 +2108,7 @@ class JsonToHistoryParser {
       localHistory: localHistory,
       missingEntriesSorted: missingEntries,
       favourites: favourites,
+      isHistoryUnreadable: isHistoryUnreadable,
     );
   }
 
@@ -2526,6 +2564,7 @@ class _GeneralSourceResult {
   final SplayTreeMap<int, List<TrackWithDate>> localHistory;
   final Map<_MissingListenEntry, List<int>> missingEntriesSorted;
   final List<TrackWithDate> favourites;
+  final bool isHistoryUnreadable;
 
   const _GeneralSourceResult({
     required this.daysToSaveLocal,
@@ -2533,6 +2572,7 @@ class _GeneralSourceResult {
     required this.localHistory,
     required this.missingEntriesSorted,
     required this.favourites,
+    required this.isHistoryUnreadable,
   });
 }
 
