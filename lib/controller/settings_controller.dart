@@ -91,6 +91,18 @@ class _SettingsController extends _SettingsKeysWriter {
   @override
   bool get syncable => true;
 
+  /// scan folders of both sides stay when a backup is applied.
+  @override
+  Object? _backupJsonFor(String name, Object? backupJson) {
+    if (name != directoriesToScan.name || backupJson is! List) return backupJson;
+    final backupDirs = backupJson.map(const _DirectoryIndexCodec().decode).toSet();
+    return [
+      ...backupJson,
+      for (final dir in directoriesToScan.value)
+        if (!backupDirs.contains(dir)) dir.toMap(),
+    ];
+  }
+
   final equalizer = _EqualizerSettings._internal();
   final player = _PlayerSettings._internal();
   final youtube = _YoutubeSettings._internal();

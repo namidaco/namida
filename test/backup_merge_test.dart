@@ -146,6 +146,35 @@ void main() {
       expect(settings.tutorial.lyricsFullscreenTipSeen.value, true);
     });
 
+    test('scan folders of both sides are kept', () async {
+      await load(settings, {
+        '_v': 2,
+        'directoriesToScan': [
+          {'source': '/home/user/Music'},
+          {'source': '/shared'},
+          {'source': 'http://host', 'type': 'jellyfin', 'u': 'user'},
+        ],
+      });
+      settings.applyBackupJson({
+        '_v': 2,
+        'directoriesToScan': [
+          {'source': '/var/mobile/Documents'},
+          '/shared', // -- the older format
+          {'source': 'http://host', 'type': 'jellyfin', 'u': 'other'},
+        ],
+      });
+      expect(settings.directoriesToScan.value.map((e) => (e.sourceRaw, e.username)), [
+        ('/var/mobile/Documents', null),
+        ('/shared', null),
+        ('http://host', 'other'),
+        ('/home/user/Music', null),
+        ('http://host', 'user'),
+      ]);
+
+      settings.applyBackupJson({'_v': 2, 'pitchBlack': true});
+      expect(settings.directoriesToScan.value.length, 5);
+    });
+
     test('sync identity stays local, known devices of both sides are kept', () async {
       await load(settings.sync, {
         '_v': 2,
