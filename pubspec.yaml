@@ -379,6 +379,6 @@ inno_bundle:
     # audio extensions
     - m4a,mp3,wav,flac,ogg,oga,ogx,aac,opus,weba,m4b,alac,ac3,mp2,m4p,mpa
     - amr,ape,aa,aax,act,dss,dts,dvf,dct,dff,dsf,mmf,mid,mpc,msv,mogg
-    - raw,ra,voc,wma,caf,aiff,wv,aif,aifc,m4r,mac,mka,mlp,mpp,uax
+    - raw,ra,voc,wma,caf,aiff,wv,aif,aifc,m4r,mac,mka,mlp,mpp,uax,tta
     # video extensions
     - mp4,mkv,avi,wmv,flv,mov,3gp,ogv,webm,mpg,mpeg,m4v,ts,vob,asf,rm,f4v,divx,m2ts,mts,mpv,mpe,mxf,m2v,mpeg1,mpeg2,mpeg4
