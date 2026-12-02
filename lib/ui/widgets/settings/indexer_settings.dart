@@ -356,6 +356,7 @@ class IndexerSettings extends SettingSubpageProvider {
     final possibleErrorRx = Rxn<MusicWebServerError>();
     final selectedTypeRx = initialType.obs;
     final legacyAuthRx = initialType.check(.legacyAuthOnly) ? null : false.obs;
+    final plexSignIn = initialType.check(.signsInWithBrowser) ? PlexSignIn() : null;
     final urlOrHostController = TextEditingController(text: initialSource);
     final usernameController = TextEditingController(text: initialDir?.username);
     final passwordController = TextEditingController(text: null);
@@ -475,14 +476,25 @@ class IndexerSettings extends SettingSubpageProvider {
     Future<void> authenticateRaw() async {
       if (formKey.currentState!.validate()) {
         final urlOrHost = urlOrHostController.text;
-        final username = usernameController.text;
-        final password = passwordController.text;
+        String username = usernameController.text;
+        String password = passwordController.text;
         final share = shareNameController?.text;
         final subdir = subdirController?.text;
         final libraryId = libraryIdController?.text;
         final port = portController?.text;
         final selectedType = selectedTypeRx.value;
         final legacyAuth = legacyAuthRx?.value ?? initialType.check(.legacyAuthOnly);
+
+        if (plexSignIn != null) {
+          final signInResult = await plexSignIn.signIn(
+            urlOrHost,
+            onError: (error) => possibleErrorRx.value = error,
+          );
+          if (signInResult == null) return;
+          // -- same username keeps the same tracks when signing in again
+          username = initialDir?.username ?? signInResult.username;
+          password = signInResult.token;
+        }
 
         final dir = isURLHost
             ? DirectoryIndexServer.fromHost(
@@ -543,6 +555,7 @@ class IndexerSettings extends SettingSubpageProvider {
 
     NamidaNavigator.inst.navigateDialog(
       onDisposing: () {
+        plexSignIn?.cancel();
         isAuthenticatingRx.close();
         possibleErrorRx.close();
         selectedTypeRx.close();
@@ -565,13 +578,15 @@ class IndexerSettings extends SettingSubpageProvider {
             normalTitleStyle: true,
             title: lang.configure,
             actions: [
-              CancelButtonDisabled(
-                disabledRx: isAuthenticatingRx,
-              ),
+              plexSignIn != null
+                  ? const CancelButton()
+                  : CancelButtonDisabled(
+                      disabledRx: isAuthenticatingRx,
+                    ),
               ObxO(
                 rx: isAuthenticatingRx,
                 builder: (context, isAuthenticating) => NamidaButton(
-                  text: lang.add,
+                  text: plexSignIn != null ? lang.signIn : lang.add,
                   onTap: authenticate,
                   enabled: !isAuthenticating,
                   isLoading: isAuthenticating,
@@ -762,21 +777,23 @@ class IndexerSettings extends SettingSubpageProvider {
                       ),
                       const SizedBox(height: 12.0),
                     ],
-                    CustomTagTextField(
-                      controller: usernameController,
-                      hintText: initialDir?.username ?? demoInfo?.username ?? '',
-                      labelText: lang.login,
-                    ),
-                    const SizedBox(height: 12.0),
-                    CustomTagTextField(
-                      controller: passwordController,
-                      hintText: initialDir != null ? '' : demoInfo?.password ?? '',
-                      labelText: lang.password,
-                      obscureText: true,
-                      maxLines: 1,
-                      keyboardType: TextInputType.visiblePassword,
-                    ),
-                    const SizedBox(height: 8.0),
+                    if (plexSignIn == null) ...[
+                      CustomTagTextField(
+                        controller: usernameController,
+                        hintText: initialDir?.username ?? demoInfo?.username ?? '',
+                        labelText: lang.login,
+                      ),
+                      const SizedBox(height: 12.0),
+                      CustomTagTextField(
+                        controller: passwordController,
+                        hintText: initialDir != null ? '' : demoInfo?.password ?? '',
+                        labelText: lang.password,
+                        obscureText: true,
+                        maxLines: 1,
+                        keyboardType: TextInputType.visiblePassword,
+                      ),
+                      const SizedBox(height: 8.0),
+                    ],
                     ObxO(
                       rx: possibleErrorRx,
                       builder: (context, err) => err == null
@@ -819,6 +836,7 @@ class IndexerSettings extends SettingSubpageProvider {
       const [DirectoryIndexType.local],
       const [DirectoryIndexType.subsonic],
       const [DirectoryIndexType.jellyfin],
+      const [DirectoryIndexType.plex],
       const [DirectoryIndexType.webdav],
       const [DirectoryIndexType.smb],
       const [DirectoryIndexType.ftp, DirectoryIndexType.sftp],

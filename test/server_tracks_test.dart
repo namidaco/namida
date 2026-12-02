@@ -7,6 +7,8 @@ import 'package:opensubsonic_api/opensubsonic_api.dart';
 
 import 'package:namida/class/split_config.dart';
 import 'package:namida/class/track.dart';
+import 'package:namida/controller/directory_index.dart';
+import 'package:namida/controller/indexer_controller.dart';
 import 'package:namida/controller/music_web_server/music_web_server_base.dart';
 import 'package:namida/core/constants.dart';
 import 'package:namida/core/extensions.dart';
@@ -80,6 +82,316 @@ void main() {
       }
     }
     expect(MusicWebServer.baseUrlToFilename('https://music.example.com?namida_t=smb'), isNull);
+  });
+
+  group('plex', () {
+    Map<String, dynamic> itemJson({Map<String, dynamic> extra = const {}, Map<String, dynamic> streamExtra = const {}}) => {
+      'ratingKey': '18',
+      'parentRatingKey': '2',
+      'grandparentRatingKey': '1',
+      'grandparentGuid': 'mbid://89ad4ac3-39f7-470e-963a-56509c546377',
+      'type': 'track',
+      'title': 'For Life feat. Sidney Blair (RØEM Remix)',
+      'titleSort': 'For Life feat. Sidney Blair (R0EM Remix)',
+      'grandparentTitle': 'Various Artists',
+      'parentTitle': 'Syrex',
+      'originalTitle': 'Medii, Sydney Blair, RØEM',
+      'summary': '',
+      'index': 16,
+      'parentIndex': 1,
+      'parentYear': 2023,
+      'duration': 185504,
+      'addedAt': 1736817830,
+      'Media': [
+        {
+          'id': 16,
+          'bitrate': 128,
+          'audioChannels': 2,
+          'audioCodec': 'aac',
+          'container': 'mp4',
+          'Part': [
+            {
+              'id': 16,
+              'key': '/library/parts/16/1736817999/file.m4a',
+              'file': r'E:\Music\[Youtube]\Title [(Astyles Music)].m4a',
+              'size': 3057443,
+              'container': 'mp4',
+              'hasThumbnail': '1',
+              'Stream': [
+                {
+                  'id': 18,
+                  'streamType': 2,
+                  'codec': 'aac',
+                  'channels': 2,
+                  'languageCode': 'eng',
+                  'samplingRate': 44100,
+                  ...streamExtra,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      ...extra,
+    };
+
+    TrackExtended trackOf(Map<String, dynamic> json, {Map<String, dynamic>? album}) => debugPlexItemToTrack(json, albumJson: album, splitConfig: splitConfig, server: server);
+
+    test('a listed track keeps its tags and its file info', () {
+      final track = trackOf(
+        itemJson(),
+        album: {
+          'ratingKey': '2',
+          'title': 'Syrex',
+          'studio': 'Magic Records',
+          'year': 2023,
+          'originallyAvailableAt': '2023-05-19',
+          'Genre': [
+            {'tag': 'Nightcore'},
+            {'tag': 'Electronic'},
+          ],
+        },
+      );
+      expect(track.title, 'For Life feat. Sidney Blair (RØEM Remix)');
+      expect(track.artistsList, containsAll(['Medii', 'Sydney Blair', 'RØEM']));
+      expect(track.albumArtist, 'Various Artists');
+      expect(track.originalAlbum, 'Syrex');
+      expect(track.genresList, ['Nightcore', 'Electronic']);
+      expect(track.label, 'Magic Records');
+      expect(track.year, 2023);
+      expect(track.yearText, '2023-05-19');
+      expect(track.trackNo, 16);
+      expect(track.discNo, 1);
+      expect(track.durationMS, 185504);
+      expect(track.size, 3057443);
+      expect(track.bitrate, 128);
+      expect(track.sampleRate, 44100);
+      expect(track.channels, 'stereo');
+      expect(track.format, 'mp4');
+      expect(track.language, 'eng');
+      expect(track.dateAdded, 1736817830000);
+      expect(track.dateModified, 1736817999000);
+      expect(track.serverFolder, 'E:/Music/[Youtube]');
+      expect(track.sortInfo?.title, 'For Life feat. Sidney Blair (R0EM Remix)');
+      expect(MusicWebServer.baseUrlToId(track.path), '15fa7128/18');
+      expect(track.hashKey, '15fa7128_18');
+      expect(track.youtubeLink, '');
+      expect(everythingOf(reload(track)), everythingOf(track));
+    });
+
+    test('numbers sent as texts read the same', () {
+      final track = trackOf(
+        itemJson(
+          extra: {'index': '7', 'duration': '1000', 'userRating': '8'},
+          streamExtra: {'samplingRate': '96000', 'bitDepth': '24', 'gain': '-9.47', 'albumGain': '-12.10', 'peak': '0.977'},
+        ),
+      );
+      expect(track.trackNo, 7);
+      expect(track.durationMS, 1000);
+      expect(track.rating, 0.8);
+      expect(track.sampleRate, 96000);
+      expect(track.bits, 24);
+      expect(track.gainData?.trackGain, -9.47);
+      expect(track.gainData?.albumGain, -12.10);
+      expect(track.gainData?.trackPeak, 0.977);
+    });
+
+    test('an album with just a year has no day', () {
+      final track = trackOf(itemJson(), album: {'ratingKey': '2', 'year': 2023, 'originallyAvailableAt': '2023-01-01'});
+      expect(track.yearText, '2023');
+      final otherYear = trackOf(itemJson(), album: {'ratingKey': '2', 'year': 2020, 'originallyAvailableAt': '2020-04-05'});
+      expect(otherYear.yearText, '2023');
+    });
+
+    test('a track plex could not read takes its filename and album artist', () {
+      final track = trackOf({
+        'ratingKey': '130',
+        'type': 'track',
+        'title': '',
+        'grandparentTitle': 'Various Artists',
+        'addedAt': 1736818548,
+        'Media': [
+          {
+            'Part': [
+              {'key': '/library/parts/128/1736818548/file.m4a', 'file': '/music/Drenchill - Paradise.m4a'},
+            ],
+          },
+        ],
+      });
+      expect(track.title, 'Drenchill - Paradise');
+      expect(track.originalArtist, 'Various Artists');
+      expect(track.serverFolder, 'music');
+      expect(track.gainData, isNull);
+      expect(track.sampleRate, 0);
+    });
+
+    test('raw lyrics stay as they are, online ones become lrc', () {
+      expect(debugPlexLyricsToText('[00:01.00]hi\n'), '[00:01.00]hi\n');
+      final synced = debugPlexLyricsToText(
+        jsonEncode({
+          'MediaContainer': {
+            'Lyrics': [
+              {
+                'Line': [
+                  {
+                    'startOffset': 1320,
+                    'Span': [
+                      {'text': 'Hey this', 'startOffset': 1320},
+                      {'text': ' your boy'},
+                    ],
+                  },
+                  {'startOffset': 63490},
+                ],
+              },
+            ],
+          },
+        }),
+      );
+      expect(synced, '[00:01.32]Hey this your boy\n[01:03.49]\n');
+      expect(debugPlexLyricsToText('{"MediaContainer":{"size":0}}'), '');
+    });
+
+    group('requests', () {
+      late HttpServer fakeServer;
+      final requests = <Uri>[];
+      final tokens = <String?>{};
+      late void Function(HttpRequest request) onRequest;
+
+      setUp(() async {
+        requests.clear();
+        tokens.clear();
+        fakeServer = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+        fakeServer.listen((request) {
+          requests.add(request.uri);
+          tokens.add(request.headers.value('X-Plex-Token'));
+          onRequest(request);
+          request.response.close();
+        });
+      });
+      tearDown(() => fakeServer.close(force: true));
+
+      void replyJson(HttpRequest request, Object data) {
+        request.response.headers.contentType = ContentType.json;
+        request.response.write(jsonEncode(data));
+      }
+
+      MusicWebServer serverOf() {
+        final dir = DirectoryIndexServer.withLibraryId('http://127.0.0.1:${fakeServer.port}/', '1', DirectoryIndexType.plex, 'user');
+        return debugCreateServer(dir, 'TOKEN')!;
+      }
+
+      test('pages shorter than asked do not end the listing', () async {
+        const total = 1000;
+        onRequest = (request) {
+          final query = request.uri.queryParameters;
+          final start = int.parse(query['X-Plex-Container-Start']!);
+          final size = int.parse(query['X-Plex-Container-Size']!);
+          final keys = [for (int i = start; i < start + size && i < total; i++) i];
+          // -- unreadable ones are dropped from the page
+          final listed = keys.where((i) => i != 5 && i != 999);
+          replyJson(request, {
+            'MediaContainer': {
+              'totalSize': total,
+              'Metadata': [for (final i in listed) itemJson(extra: {'ratingKey': '$i'})],
+            },
+          });
+        };
+        final keys = await debugPlexItemKeys('http://127.0.0.1:${fakeServer.port}');
+        expect(keys.length, total - 2);
+        expect(keys.toSet().length, total - 2);
+        expect(requests.length, 3);
+      });
+
+      test('playing asks for the file and keeps the token out of the url', () async {
+        onRequest = (request) => replyJson(request, {
+          'MediaContainer': {
+            'Metadata': [itemJson()],
+          },
+        });
+        final details = await serverOf().getStreamUrl('15fa7128/18');
+        expect(requests.single.path, '/library/metadata/18');
+        expect(tokens, {'TOKEN'});
+        expect(details?.uri.toString(), 'http://127.0.0.1:${fakeServer.port}/library/parts/16/1736817999/file.m4a');
+        expect(details?.headers, {'X-Plex-Token': 'TOKEN'});
+      });
+
+      test('the album cover is used when the track has none', () async {
+        onRequest = (request) {
+          if (request.uri.path == '/library/metadata/2/thumb/5') {
+            request.response.add([1, 2, 3]);
+            return;
+          }
+          replyJson(request, {
+            'MediaContainer': {
+              'Metadata': [
+                itemJson(extra: {'parentThumb': '/library/metadata/2/thumb/5'}),
+              ],
+            },
+          });
+        };
+        expect(await serverOf().getImage('15fa7128/18'), [1, 2, 3]);
+        expect(await serverOf().getImage('/library/metadata/2/thumb/5'), [1, 2, 3]);
+      });
+
+      test('a rejected token or another kind of server is an error', () async {
+        onRequest = (request) => request.response.statusCode = 401;
+        final rejected = await serverOf().ping();
+        expect(rejected?.code, 401);
+
+        onRequest = (request) {
+          request.response.headers.contentType = ContentType.html;
+          request.response.write('<html></html>');
+        };
+        MusicWebServerError? signInError;
+        final result = await PlexSignIn().signIn(
+          'http://127.0.0.1:${fakeServer.port}',
+          onError: (error) => signInError = error,
+        );
+        expect(result, isNull);
+        expect(signInError, isNotNull);
+      });
+
+      test('only changed and smart playlists are fetched again', () async {
+        onRequest = (request) {
+          final path = request.uri.path;
+          if (path == '/identity') {
+            replyJson(request, {
+              'MediaContainer': {'machineIdentifier': '15fa7128a1c5eb611aee'},
+            });
+          } else if (path == '/playlists') {
+            replyJson(request, {
+              'MediaContainer': {
+                'totalSize': 3,
+                'Metadata': [
+                  {'ratingKey': '1', 'title': 'same', 'smart': false, 'updatedAt': 100, 'addedAt': 50},
+                  {'ratingKey': '2', 'title': 'changed', 'smart': false, 'updatedAt': 200, 'composite': '/playlists/2/composite/200'},
+                  {'ratingKey': '3', 'title': 'smart', 'smart': true, 'updatedAt': 100},
+                ],
+              },
+            });
+          } else {
+            replyJson(request, {
+              'MediaContainer': {
+                'totalSize': 2,
+                'Metadata': [
+                  itemJson(),
+                  {'ratingKey': '9', 'type': 'clip'},
+                ],
+              },
+            });
+          }
+        };
+        final playlists = await debugPlexPlaylists(
+          serverOf(),
+          splitConfig: splitConfig,
+          knownChangedMS: (remoteId) => 100000,
+        );
+        expect(playlists?.map((e) => e.tracks?.length), [null, 1, 1]);
+        expect(playlists?.map((e) => e.changedMS), [100000, 200000, null]);
+        expect(playlists?[1].coverArtId, '/playlists/2/composite/200');
+        expect(playlists?[1].tracks?.first.hashKey, '15fa7128_18');
+      });
+    });
   });
 
   group('jellyfin', () {

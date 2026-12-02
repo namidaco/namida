@@ -2339,7 +2339,7 @@ class _IntegrationsFlagsOptions extends StatelessWidget {
             builder: (context, enabled) => CustomSwitchListTile(
               icon: Broken.cloud_change,
               title: 'server_playback_reports'.toUpperCase(),
-              subtitle: 'Subsonic & Jellyfin: now playing, play counts',
+              subtitle: 'Subsonic & Jellyfin: now playing, play counts. Plex: play counts',
               value: enabled,
               onChanged: (isTrue) => settings.reportPlaybackToServers.save(!isTrue),
             ),

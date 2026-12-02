@@ -9,6 +9,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
+import 'package:crypto/crypto.dart';
 import 'package:dartssh2/dartssh2.dart';
 // ignore: depend_on_referenced_packages
 import 'package:dio/dio.dart';
@@ -17,6 +18,7 @@ import 'package:namico_db_wrapper/namico_db_wrapper.dart';
 import 'package:opensubsonic_api/opensubsonic_api.dart';
 import 'package:path/path.dart' as p;
 import 'package:smb_connect/smb_connect.dart';
+import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 import 'package:webdav_client/webdav_client.dart' as webdav;
 
 import 'package:namida/class/faudiomodel.dart';
@@ -61,6 +63,9 @@ part 'ftp_server.dart';
 part 'jellyfin_api.dart';
 part 'jellyfin_server.dart';
 part 'local_range_proxy.dart';
+part 'plex_api.dart';
+part 'plex_server.dart';
+part 'plex_sign_in.dart';
 part 'saf_server.dart';
 part 'server_cache_controller.dart';
 part 'server_playback_reporter.dart';
@@ -95,6 +100,7 @@ abstract class MusicWebServer {
   Future<void> _reportPlayback(String id, _PlaybackReport report, int positionMS) async {}
   Duration? get _playbackProgressInterval => null;
   Future<_ListensReportResult> _reportListens(List<_ServerListen> listens) async => _ListensReportResult.rejected;
+  int get _listensBatchSize => 50;
 
   /// the original file, never transcoded.
   Future<_ServerFileSource?> _getOriginalFileSource(String id) async {
@@ -250,6 +256,16 @@ bool _startsWithSegments(List<String> segments, List<String> prefix) {
   return true;
 }
 
+/// ios closes sockets while the app is in background.
+Future<T> _retryOnceIfDisconnected<T>(Future<T> Function() request) async {
+  try {
+    return await request();
+  } on DioException catch (e) {
+    if (e.response != null) rethrow;
+    return request();
+  }
+}
+
 /// a temp copy that goes away once its reader is done.
 Stream<List<int>> _readThenDelete(File file, int start, [int? end]) async* {
   try {
@@ -270,6 +286,18 @@ extension _ServerEndpointUriExt on Uri {
       },
     );
   }
+}
+
+@visibleForTesting
+MusicWebServer? debugCreateServer(DirectoryIndexServer dir, String password) {
+  final authDetails = MusicWebServerAuthDetails.create(
+    dir: dir,
+    password: password,
+    share: null,
+    subdir: null,
+    legacyAuth: true,
+  );
+  return _MusicWebServerAuthManager._createServerOf(authDetails);
 }
 
 class BasicAuth {
@@ -554,6 +582,11 @@ class ServerShareWrapper {
     name: json['Name'] as String? ?? '',
   );
 
+  factory ServerShareWrapper.fromPlexJson(Map<String, dynamic> json) => ServerShareWrapper(
+    id: json['key'] as String,
+    name: json['title'] as String? ?? '',
+  );
+
   static ServerShareWrapper? fromUrl(String url) {
     final uri = Uri.parse(url);
     final libraryId = uri.queryParameters['_libraryId'];
@@ -703,11 +736,15 @@ class _MusicWebServerAuthManager {
 
   static MusicWebServer? _createServer(DirectoryIndex dir) {
     final authDetails = _authInfoRxMap.value[dir];
-    if (authDetails == null) return null;
-    return switch (dir.type) {
+    return authDetails == null ? null : _createServerOf(authDetails);
+  }
+
+  static MusicWebServer? _createServerOf(MusicWebServerAuthDetails authDetails) {
+    return switch (authDetails.dir.type) {
       DirectoryIndexType.local || DirectoryIndexType.unknown => null,
       DirectoryIndexType.subsonic => _SubsonicWebServer.init(authDetails),
       DirectoryIndexType.jellyfin => _JellyfinServer.init(authDetails),
+      DirectoryIndexType.plex => _PlexServer.init(authDetails),
       DirectoryIndexType.webdav => _WebDAVServer.init(authDetails),
       DirectoryIndexType.smb => _SMBServer.init(authDetails),
       DirectoryIndexType.ftp => _FTPServer.init(authDetails),

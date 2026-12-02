@@ -77,7 +77,6 @@ class ServerListensReporter {
   static final inst = ServerListensReporter._();
   ServerListensReporter._();
 
-  static const _kBatchSize = 50;
   static const _kMaxPendingPerServer = 2000;
   static const _kRequestTimeout = Duration(seconds: 30);
 
@@ -132,7 +131,7 @@ class ServerListensReporter {
     while (true) {
       final dates = pending[serverKey];
       if (dates == null || dates.isEmpty) return;
-      final batchDates = dates.take(_kBatchSize).toSet();
+      final batchDates = dates.take(server._listensBatchSize).toSet();
       final listens = _listensFromHistory(batchDates);
       if (listens.isNotEmpty) {
         final result = await server._reportListens(listens).timeout(_kRequestTimeout, onTimeout: () => _ListensReportResult.retryLater);
