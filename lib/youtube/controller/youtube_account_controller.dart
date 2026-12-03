@@ -154,10 +154,7 @@ class YoutubeAccountController {
       () async {
         final patreonSupportTier = await NamicoSubscriptionManager.patreon.getUserSupportTierInCacheValid();
         if (patreonSupportTier != null) {
-          final ms = patreonSupportTier.toMembershipType();
-          membership.userPatreonTier.value = patreonSupportTier;
-          membership.userMembershipTypePatreon.value = ms;
-          membership._updateGlobal();
+          membership._assignPatreonTier(patreonSupportTier);
         } else {
           _pendingRequests['patreon'] = () async => await membership.checkPatreon(showError: false);
         }
@@ -165,10 +162,7 @@ class YoutubeAccountController {
       () async {
         final supasub = await NamicoSubscriptionManager.supabase.getUserSubValidCache();
         if (supasub != null) {
-          final ms = supasub.toMembershipType();
-          membership.userSupabaseSub.value = supasub;
-          membership.userMembershipTypeSupabase.value = ms;
-          membership._updateGlobal();
+          membership._assignSupabaseSub(supasub);
         } else {
           final info = await NamicoSubscriptionManager.supabase.getUserSubInCache();
           if (info != null) {
@@ -431,19 +425,18 @@ class _CurrentMembership {
       // -- do not return, assign info
     }
 
-    userPatreonTier.value = tier;
-    final ms = tier.toMembershipType();
-    userMembershipTypePatreon.value = ms;
-    _updateGlobal();
+    _assignPatreonTier(tier);
     return true;
   }
 
   Future<void> checkPatreon({bool showError = true}) async {
-    final tier = await NamicoSubscriptionManager.patreon.getUserSupportTierWithoutLogin();
-    if (tier == null) {
-      if (showError) YoutubeAccountController._showError(lang.membershipNoSubscriptionsFoundForUser);
-      return;
-    }
+    final tier = await NamicoSubscriptionManager.patreon.refreshUserSupportTier();
+    if (tier == null) return;
+    if (showError && tier.ammountUSD == null) YoutubeAccountController._showError(lang.membershipNoSubscriptionsFoundForUser);
+    _assignPatreonTier(tier);
+  }
+
+  void _assignPatreonTier(SupportTier tier) {
     userPatreonTier.value = tier;
     final ms = tier.toMembershipType();
     userMembershipTypePatreon.value = ms;
@@ -458,29 +451,52 @@ class _CurrentMembership {
     _updateGlobal();
   }
 
+  Timer? _supabaseEndTimer;
+
   void _assignSupabaseSub(SupabaseSub sub) {
     userSupabaseSub.value = sub;
     final ms = sub.toMembershipType();
+    userMembershipTypeSupabase.value = ms;
+    _updateGlobal();
+    _scheduleSupabaseEnd(sub);
+  }
+
+  void _scheduleSupabaseEnd(SupabaseSub sub) {
+    _supabaseEndTimer?.cancel();
+    final availableTill = sub.availableTill;
+    if (availableTill == null || sub.isPermanent) return;
+    final remaining = availableTill.difference(DateTime.now());
+    if (remaining.isNegative) return; // -- device clock is wrong
+    _supabaseEndTimer = Timer(remaining, _clearSupabaseSub);
+  }
+
+  void _clearSupabaseSub() {
+    _supabaseEndTimer?.cancel();
+    const ms = MembershipType.unknown;
+    userSupabaseSub.value = null;
     userMembershipTypeSupabase.value = ms;
     _updateGlobal();
   }
 
   Future<void> checkSupabase(String code, String email) async {
     final deviceId = await NamidaDeviceInfo.fetchDeviceId();
-    final sub = await NamicoSubscriptionManager.supabase.fetchUserValid(
-      uuid: code,
-      email: email,
-      deviceId: deviceId,
-    );
+    final SupabaseSub sub;
+    try {
+      sub = await NamicoSubscriptionManager.supabase.fetchUserValid(
+        uuid: code,
+        email: email,
+        deviceId: deviceId,
+      );
+    } on SubscriptionRefusedException catch (_) {
+      if (userSupabaseSub.value?.uuid == code) _clearSupabaseSub();
+      rethrow;
+    }
     _assignSupabaseSub(sub);
   }
 
   void signOutSupabase() {
     NamicoSubscriptionManager.cacheManager.deleteSupabaseCache();
-    const ms = MembershipType.unknown;
-    userSupabaseSub.value = null;
-    userMembershipTypeSupabase.value = ms;
-    _updateGlobal();
+    _clearSupabaseSub();
   }
 
   Future<void> claimSupabase(String code, String email) async {

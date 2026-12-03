@@ -514,11 +514,26 @@ class PartyController implements PartyConnectionListener, PartyHostDelegate, Par
 
   Future<Map<String, dynamic>?> _membershipProof() async {
     final membership = YoutubeAccountController.membership;
-    bool good(MembershipType? ms) => ms != null && ms.index >= MembershipType.cutie.index;
-    if (good(membership.userMembershipTypePatreon.value)) {
-      final token = await NamicoSubscriptionManager.cacheManager.getPatreonTokenCache();
-      if (token != null) return {'kind': 'patreon', 'token': token.accessToken};
+    final patreonMS = membership.userMembershipTypePatreon.value;
+    final hasPatreon = patreonMS != null && patreonMS.index >= MembershipType.cutie.index;
+    final isPatreonHighest = hasPatreon && patreonMS == membership.userMembershipTypeGlobal.value;
+    if (isPatreonHighest) {
+      final patreonProof = await _patreonProof();
+      if (patreonProof != null) return patreonProof;
     }
+    final couponProof = await _couponProof();
+    if (couponProof != null) return couponProof;
+    return hasPatreon && !isPatreonHighest ? await _patreonProof() : null;
+  }
+
+  static Future<Map<String, dynamic>?> _patreonProof() async {
+    final token = await NamicoSubscriptionManager.patreon.getValidToken();
+    if (token == null) return null;
+    return {'kind': 'patreon', 'token': token.accessToken};
+  }
+
+  static Future<Map<String, dynamic>?> _couponProof() async {
+    final membership = YoutubeAccountController.membership;
     final sub = membership.userSupabaseSub.value ?? await NamicoSubscriptionManager.supabase.getUserSubInCache();
     final id = sub?.uuid;
     final email = sub?.email;

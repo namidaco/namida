@@ -40,8 +40,7 @@ class _YoutubeManageSubscriptionPageState extends State<YoutubeManageSubscriptio
 
   void _refreshPatreonIfStale() {
     final tier = YoutubeAccountController.membership.userPatreonTier.value;
-    if (tier == null) return;
-    final lastChecked = tier.lastChecked;
+    final lastChecked = tier?.lastChecked;
     if (lastChecked != null && DateTime.now().difference(lastChecked) < const Duration(days: 1)) return;
     YoutubeAccountController.membership.checkPatreon(showError: false).catchError((_) {});
   }
@@ -269,7 +268,7 @@ class _YoutubeManageSubscriptionPageState extends State<YoutubeManageSubscriptio
     if (sub == null) return '';
     final availableTill = sub.availableTill;
     if (availableTill == null) return ' - ?';
-    if (availableTill.isAfter(DateTime(9000))) return '';
+    if (sub.isPermanent) return '';
     return ' - ${TimeAgoController.dateFromNow(availableTill, long: false)}';
   }
 
@@ -277,15 +276,24 @@ class _YoutubeManageSubscriptionPageState extends State<YoutubeManageSubscriptio
     if (tier == null) return '';
     String text = '';
     final amount = tier.ammountUSD;
-    if (amount != null) text += amount > 1000 ? ' - ∞/month' : ' - \$$amount/month';
-    if (tier.declinedSince != null) text += ' (declined)';
+    if (amount != null) {
+      final amountText = tier.isOwner ? '∞' : '\$$amount';
+      final cadenceText = switch (tier.cadenceMonths) {
+        null || 0 || 1 => lang.month,
+        12 => lang.year,
+        final months => months.displayMonthKeyword,
+      };
+      text += ' - $amountText/$cadenceText';
+    }
     return text;
   }
+
+  static bool _isDeclined(SupportTier? tier) => tier?.declinedSince != null;
 
   static String? _patreonSinceText(SupportTier? tier) {
     final createdAt = tier?.createdAt;
     if (createdAt == null) return null;
-    return 'since ${createdAt.dateFormatted}';
+    return lang.membershipSince(date: createdAt.dateFormatted);
   }
 
   static Color _warningColor(BuildContext context) => Colors.orange.withOpacityExt(context.isDarkMode ? 0.4 : 0.5);
@@ -318,7 +326,11 @@ class _YoutubeManageSubscriptionPageState extends State<YoutubeManageSubscriptio
                             final since = _patreonSinceText(userPatreonTier);
                             if (since != null) text += '\n$since';
                           }
-                          final warn = source == _MembershipSource.coupon && _isExpiringSoon(userSupabaseSub);
+                          final warn = switch (source) {
+                            _MembershipSource.patreon => _isDeclined(userPatreonTier),
+                            _MembershipSource.coupon => _isExpiringSoon(userSupabaseSub),
+                            null => false,
+                          };
                           return Text(
                             text,
                             style: warn
@@ -518,6 +530,7 @@ class _YoutubeManageSubscriptionPageState extends State<YoutubeManageSubscriptio
             icon: Broken.wallet_2,
             title: 'Patreon',
             status: '${patreonMS?.name.capitalizeFirst() ?? lang.none}${_patreonAmountText(userPatreonTier)}',
+            statusColor: _isDeclined(userPatreonTier) ? _warningColor(context) : null,
             isEffective: isEffective,
             trailing: Row(
               mainAxisSize: MainAxisSize.min,

@@ -1073,7 +1073,7 @@ class AppPaths {
 
     Map<String, dynamic> couponInfo(SupabaseSub sub) {
       final availableTill = sub.availableTill;
-      final isPermanent = availableTill != null && availableTill.isAfter(DateTime(9000));
+      final isPermanent = sub.isPermanent;
       final availableTillText = isPermanent ? null : _formatLogsDate(availableTill);
       final claimedAt = availableTill == null || isPermanent ? null : availableTill.subtract(Duration(days: sub.days));
       final remaining = availableTill?.difference(DateTime.now());
@@ -1099,6 +1099,7 @@ class AppPaths {
       if (patreon != null)
         'patreon': {
           'type': patreon.toMembershipType().name,
+          'cadence_months': patreon.cadenceMonths,
           'since': _formatLogsDate(patreon.createdAt),
           'declined_since': _formatLogsDate(patreon.declinedSince),
           'last_checked': _formatLogsDate(patreon.lastChecked),

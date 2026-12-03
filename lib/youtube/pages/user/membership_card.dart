@@ -34,15 +34,15 @@ class MembershipCard extends StatelessWidget {
           ),
           child: ObxO(
             rx: YoutubeAccountController.membership.userSupabaseSub,
-            builder: (context, userSupabaseSub) => ObxO(
+            builder: (context, _) => ObxO(
               rx: YoutubeAccountController.membership.userPatreonTier,
-              builder: (context, userPatreonTier) => ObxO(
+              builder: (context, _) => ObxO(
                 rx: YoutubeAccountController.membership.userMembershipTypeGlobal,
                 builder: (context, userMembershipType) {
                   userMembershipType ??= MembershipType.unknown;
                   String text = userMembershipType.name.capitalizeFirst();
                   if (displayName) {
-                    final username = userSupabaseSub?.name ?? userPatreonTier?.userName;
+                    final username = YoutubeAccountController.membership.getUsernameGlobal;
                     if (username != null && username.isNotEmpty) text += ' - $username';
                   }
 
