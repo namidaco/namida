@@ -280,6 +280,9 @@ class YTHistoryVideoCardBase<T> extends StatefulWidget {
   static const minimalCardExtraThumbCropWidth = 8.0;
   static EdgeInsets cardMargin(bool minimal) => EdgeInsets.symmetric(horizontal: minimal ? 2.0 : 4.0, vertical: Dimensions.youtubeCardItemVerticalPadding);
 
+  /// box height of a full card, its margin fills the rest of [Dimensions.youtubeCardItemExtent].
+  static const fullCardHeight = Dimensions.youtubeCardItemExtent - 2 * Dimensions.youtubeCardItemVerticalPadding;
+
   @override
   State<YTHistoryVideoCardBase<T>> createState() => _YTHistoryVideoCardBaseState<T>();
 }
@@ -645,7 +648,7 @@ class _YTHistoryVideoCardBaseState<T> extends State<YTHistoryVideoCardBase<T>> w
                     }
                   }
                 },
-            height: widget.minimalCard ? null : Dimensions.youtubeCardItemExtent,
+            height: widget.minimalCard ? null : YTHistoryVideoCardBase.fullCardHeight,
             margin: YTHistoryVideoCardBase.cardMargin(widget.minimalCard),
             child: Stack(
               children: [

@@ -133,26 +133,18 @@ class StatsController {
 }
 
 class _SnapshotCache<E> {
-  int _firstDay = -1;
-  int _lastDay = -1;
-  int? _monthlyTopYear;
-  int _version = -1;
-  HistoryStatsSnapshot<E>? _snapshot;
+  final _entries = <(int, int, int?), ({int version, HistoryStatsSnapshot<E> snapshot})>{};
 
   HistoryStatsSnapshot<E>? get(int firstDay, int lastDay, int? monthlyTopYear, int version) {
-    if (_snapshot == null) return null;
-    if (_firstDay != firstDay || _lastDay != lastDay || _monthlyTopYear != monthlyTopYear || _version != version) return null;
-    return _snapshot;
+    final entry = _entries[(firstDay, lastDay, monthlyTopYear)];
+    if (entry == null || entry.version != version) return null;
+    return entry.snapshot;
   }
 
-  void clear() => _snapshot = null;
+  void clear() => _entries.clear();
 
   void set(int firstDay, int lastDay, int? monthlyTopYear, int version, HistoryStatsSnapshot<E> snapshot) {
-    _firstDay = firstDay;
-    _lastDay = lastDay;
-    _monthlyTopYear = monthlyTopYear;
-    _version = version;
-    _snapshot = snapshot;
+    _entries[(firstDay, lastDay, monthlyTopYear)] = (version: version, snapshot: snapshot);
   }
 }
 

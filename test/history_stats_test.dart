@@ -11,6 +11,7 @@ import 'package:namida/class/track.dart';
 import 'package:namida/controller/history_controller.dart';
 import 'package:namida/core/constants.dart';
 import 'package:namida/core/extensions.dart';
+import 'package:namida/ui/widgets/stats_widgets.dart';
 
 void main() {
   late Directory dir;
@@ -105,6 +106,53 @@ void main() {
     expect(snapshot.hours[0], 1);
     expect(snapshot.weekdays[sundayIndex], listenDates.length);
     expect(snapshot.weekHours[sundayIndex * 24 + 6], 4);
+  });
+
+  test('monthly top keeps the 5 most listened per month, and its playlist lists each item once in month order', () async {
+    final tracks = List.generate(10, (i) => Track.explicit('${dir.path}${sep}monthly_$i.m4a'), growable: false);
+    final januaryCounts = [7, 6, 5, 4, 3, 2, 1];
+    final listens = <(DateTime, Track)>[];
+    for (int i = 0; i < januaryCounts.length; i++) {
+      for (int c = 0; c < januaryCounts[i]; c++) {
+        listens.add((DateTime(2026, 1, 1 + i, 10, c), tracks[i]));
+      }
+    }
+    for (int c = 0; c < 3; c++) {
+      listens.add((DateTime(2026, 2, 3, 10, c), tracks[1]));
+    }
+    for (int c = 0; c < 2; c++) {
+      listens.add((DateTime(2026, 2, 4, 10, c), tracks[9]));
+    }
+    listens.add((DateTime(2026, 4, 1, 10), tracks[8]));
+
+    final historyMap = SplayTreeMap<int, List<TrackWithDate>>((date1, date2) => date2.compareTo(date1));
+    for (final (date, track) in listens) {
+      final ms = date.millisecondsSinceEpoch;
+      final dayListens = historyMap[ms.toDaysSince1970()] ??= [];
+      dayListens.insert(0, TrackWithDate(dateAdded: ms, track: track, source: TrackSource.local));
+    }
+
+    final history = HistoryController.inst;
+    history.historyMap.value = historyMap;
+
+    final snapshot = await HistoryStatsSnapshot.compute(
+      history: history,
+      resolver: const _TestResolver(),
+      firstDay: DateTime(2026, 1, 1).millisecondsSinceEpoch.toDaysSince1970(),
+      lastDay: DateTime(2026, 12, 31).millisecondsSinceEpoch.toDaysSince1970(),
+      dailyListenTime: const {},
+      listenTimeKeys: const [],
+      monthlyTopYear: 2026,
+    );
+
+    final monthlyTop = snapshot.monthlyTop!;
+    String describe(int month) => monthlyTop[month].map((e) => '${tracks.indexOf(e.key)}x${e.count}').join(',');
+    expect(describe(0), '0x7,1x6,2x5,3x4,4x3');
+    expect(describe(1), '1x3,9x2');
+    expect(describe(2), '');
+    expect(describe(3), '8x1');
+    final playlistIndices = StatsPlaylistList.monthlyTop.itemsOf(snapshot).map(tracks.indexOf).toList();
+    expect(playlistIndices, [0, 1, 2, 3, 4, 9, 8]);
   });
 
   group('listen time', () {

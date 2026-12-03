@@ -1,19 +1,28 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
+import 'package:basic_audio_handler/basic_audio_handler.dart';
 import 'package:history_manager/history_manager.dart';
 import 'package:intl/intl.dart';
+import 'package:just_audio/just_audio.dart';
 
+import 'package:namida/base/audio_handler.dart';
 import 'package:namida/class/history_stats.dart';
 import 'package:namida/class/route.dart';
+import 'package:namida/class/temp_player_voice.dart';
 import 'package:namida/class/track.dart';
+import 'package:namida/controller/audio_cache_controller.dart';
 import 'package:namida/controller/current_color.dart';
 import 'package:namida/controller/history_controller.dart';
+import 'package:namida/controller/navigator_controller.dart';
 import 'package:namida/controller/platform/namida_channel/namida_channel.dart';
 import 'package:namida/controller/player_controller.dart';
+import 'package:namida/controller/settings_controller.dart';
 import 'package:namida/controller/stats_controller.dart';
+import 'package:namida/controller/vibrator_controller.dart';
 import 'package:namida/core/dimensions.dart';
 import 'package:namida/core/enums.dart';
 import 'package:namida/core/extensions.dart';
@@ -52,17 +61,21 @@ class YourYearPage extends StatefulWidget with NamidaRouteWidget {
   State<YourYearPage> createState() => _YourYearPageState();
 }
 
-class _YourYearPageState extends State<YourYearPage> {
+class _YourYearPageState extends State<YourYearPage> with SingleTickerProviderStateMixin {
+  static const _slideDuration = Duration(seconds: 7);
+
   late int _year = widget.year;
-  late final List<int> _years = widget.isYoutube ? YoutubeHistoryController.inst.getHistoryYears() : HistoryController.inst.getHistoryYears();
+  late bool _isYoutube = widget.isYoutube;
+  late List<int> _years = _historyYearsOf(_isYoutube);
   late final PageController _pageController = PageController();
+  final _hasYoutubeHistory = YoutubeHistoryController.inst.historyMap.value.isNotEmpty;
 
   bool _loading = true;
   int _requestId = 0;
   int _currentPage = 0;
-  Widget? _lastPlaylistMenu;
   List<_StoryPage> _pages = const [];
   late _StoryYear _storyYear;
+  _YearMix? _mix;
 
   Map<int, GlobalKey>? _exporting;
   double _cardWidth = 0.0;
@@ -76,6 +89,8 @@ class _YourYearPageState extends State<YourYearPage> {
 
   @override
   void dispose() {
+    _releaseSlideshow();
+    _slideTimer?.dispose();
     StatsController.inst.unregisterShareAll(_exportAll);
     StatsController.inst.clearCache();
     _pageController.dispose();
@@ -85,60 +100,153 @@ class _YourYearPageState extends State<YourYearPage> {
   Future<void> _compute() async {
     final id = ++_requestId;
     if (!_loading) setState(() => _loading = true);
-    final range = StatsController.yearRange(_year);
-    final local = await StatsController.inst.local(range, monthlyTopYear: _year);
-    final yt = await StatsController.inst.youtube(range, monthlyTopYear: _year);
-    final prevRange = StatsController.yearRange(_year - 1);
-    final HistoryStatsSnapshot prev = widget.isYoutube ? await StatsController.inst.youtubePrevious(prevRange) : await StatsController.inst.localPrevious(prevRange);
+    final year = _year;
+    final isYoutube = _isYoutube;
+    final range = StatsController.yearRange(year);
+    final local = await StatsController.inst.local(range, monthlyTopYear: year);
+    final yt = await StatsController.inst.youtube(range, monthlyTopYear: year);
+    final prevRange = StatsController.yearRange(year - 1);
+    final HistoryStatsSnapshot prev = isYoutube ? await StatsController.inst.youtubePrevious(prevRange) : await StatsController.inst.localPrevious(prevRange);
     if (id != _requestId || !mounted) return;
-    final pages = widget.isYoutube
-        ? _buildPages(yt, const _YoutubeStoryAdapter(), local, const _TrackStoryAdapter(), prev, await const _YoutubeStoryAdapter().tint(yt.topItems.firstOrNull?.key))
-        : _buildPages(local, const _TrackStoryAdapter(), yt, const _YoutubeStoryAdapter(), prev, await const _TrackStoryAdapter().tint(local.topItems.firstOrNull?.key));
-    if (id != _requestId || !mounted) return;
-    final months = widget.isYoutube ? yt.months : local.months;
+    final pages = isYoutube
+        ? _buildPages(year, yt, const _YoutubeStoryAdapter(), local, const _TrackStoryAdapter(), prev)
+        : _buildPages(year, local, const _TrackStoryAdapter(), yt, const _YoutubeStoryAdapter(), prev);
+    final months = isYoutube ? yt.months : local.months;
+    final mix = isYoutube ? _YearMix(yt.topItems, const _YoutubeStoryAdapter()) : _YearMix(local.topItems, const _TrackStoryAdapter());
+    final previousKind = _pages.elementAtOrNull(_currentPage)?.kind;
+    final pageIndex = previousKind == null ? 0 : _StoryKind.pageIndexOf(pages, previousKind);
     setState(() {
       _pages = pages;
-      _storyYear = _StoryYear(year: _year, months: months);
+      _storyYear = _StoryYear(year: year, months: months);
+      _mix = mix;
       _loading = false;
-      _currentPage = 0;
-      _lastPlaylistMenu = pages.firstOrNull?.playlistMenu ?? _lastPlaylistMenu;
+      _currentPage = pageIndex;
     });
-    if (_pageController.hasClients) _pageController.jumpToPage(0);
+    if (_pageController.hasClients) _pageController.jumpToPage(pageIndex);
   }
 
   void _onPageChanged(int index) {
-    setState(() {
-      _currentPage = index;
-      _lastPlaylistMenu = _pages[index].playlistMenu ?? _lastPlaylistMenu;
-    });
+    final slideTimer = _slideTimer;
+    if (_isSlideshowOn && slideTimer != null) {
+      _isAutoScrollOn = true;
+      slideTimer.forward(from: 0.0);
+    }
+    setState(() => _currentPage = index);
   }
 
   void _selectYear(int year) {
     if (year == _year) return;
+    _stopSlideshow();
     _year = year;
     _compute();
   }
 
+  static List<int> _historyYearsOf(bool isYoutube) => isYoutube ? YoutubeHistoryController.inst.getHistoryYears() : HistoryController.inst.getHistoryYears();
+
+  void _selectSource({required bool isYoutube}) {
+    if (isYoutube == _isYoutube) return;
+    _stopSlideshow();
+    _isYoutube = isYoutube;
+    final years = _historyYearsOf(isYoutube);
+    _years = years;
+    if (years.isNotEmpty && !years.contains(_year)) {
+      final year = _year;
+      _year = years.reduce((a, b) => (a - year).abs() <= (b - year).abs() ? a : b);
+    }
+    _compute();
+  }
+
+  AnimationController? _slideTimer;
+  AppLifecycleListener? _lifecycleListener;
+  bool _isSlideshowOn = false;
+  bool _isAutoScrollOn = true;
+
+  void _toggleSlideshow() {
+    if (_isSlideshowOn) {
+      _stopSlideshow();
+    } else {
+      _startSlideshow(withMix: true);
+    }
+  }
+
+  void _onTicketPeeled() => _startSlideshow(withMix: true);
+
+  bool get _canStartSlideshow => !_isSlideshowOn && !_loading && _pages.length > 1;
+
+  void _startSlideshow({required bool withMix}) {
+    if (!_canStartSlideshow) return;
+    final slideTimer = _slideTimer ??= AnimationController(vsync: this, duration: _slideDuration)..addStatusListener(_onSlideStatus);
+    _isAutoScrollOn = true;
+    _lifecycleListener = AppLifecycleListener(onHide: _stopSlideshow);
+    NamidaNavigator.inst.currentWidgetStack.addListener(_onRouteStackChanged);
+    if (withMix) _mix?.start();
+    setState(() => _isSlideshowOn = true);
+    slideTimer.forward(from: 0.0);
+  }
+
+  void _stopSlideshow() {
+    if (!_isSlideshowOn) return;
+    _releaseSlideshow();
+    setState(() => _isSlideshowOn = false);
+  }
+
+  void _releaseSlideshow() {
+    if (!_isSlideshowOn) return;
+    _slideTimer?.stop();
+    _lifecycleListener?.dispose();
+    _lifecycleListener = null;
+    NamidaNavigator.inst.currentWidgetStack.removeListener(_onRouteStackChanged);
+    _mix?.stop();
+  }
+
+  void _onRouteStackChanged() {
+    final currentRoute = NamidaNavigator.inst.currentRoute;
+    if (currentRoute != null && widget.isSameRouteAs(currentRoute)) return;
+    _stopSlideshow();
+  }
+
+  void _onSlideStatus(AnimationStatus status) {
+    if (status != AnimationStatus.completed) return;
+    final nextPage = _currentPage + 1;
+    if (nextPage >= _pages.length) {
+      _stopSlideshow();
+      return;
+    }
+    _pageController.animateToPage(nextPage, duration: const Duration(milliseconds: 500), curve: Curves.fastEaseInToSlowEaseOut);
+  }
+
+  void _onPointerDown(PointerDownEvent _) {
+    if (!_isSlideshowOn) return;
+    _slideTimer?.stop();
+    if (_isAutoScrollOn) setState(() => _isAutoScrollOn = false);
+  }
+
+  void _onPointerUp(PointerEvent _) {
+    if (!_isSlideshowOn) return;
+    _slideTimer?.forward();
+  }
+
   List<_StoryPage> _buildPages<E, O>(
+    int year,
     HistoryStatsSnapshot<E> s,
     _StoryAdapter<E> a,
     HistoryStatsSnapshot<O> other,
     _StoryAdapter<O> otherAdapter,
     HistoryStatsSnapshot? prev,
-    Color baseTint,
   ) {
     final pages = <_StoryPage>[];
     if (s.isEmpty && other.isEmpty) return pages;
 
     final topItem = s.topItems.firstOrNull?.key;
-    final yearText = _year.toString();
+    final yearText = year.toString();
     final rangeMS = (HistoryManager.daysSince1970ToMilliseconds(s.firstDay), HistoryManager.daysSince1970ToMilliseconds(s.lastDay + 1) - 1);
 
     if (!s.isEmpty) {
       // -- intro
+      final monthlyPoints = _monthlyPoints(s, _curveMonthsCount(year));
       pages.add(
         _StoryPage(
-          tint: baseTint,
+          kind: _StoryKind.intro,
           builder: (context, style) => Column(
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -153,13 +261,16 @@ class _YourYearPageState extends State<YourYearPage> {
                   style: style.subtitle,
                 ),
               const SizedBox(height: 12.0),
-              CAKineticPathReveal(
-                points: _monthlyPoints(s),
-                height: 110.0,
-                minY: 0.0,
-                showMarkers: false,
-              ),
-              const SizedBox(height: 12.0),
+              if (monthlyPoints.length >= 2) ...[
+                CAKineticPathReveal(
+                  points: monthlyPoints,
+                  height: 110.0,
+                  minY: 0.0,
+                  maxX: DateTime.monthsPerYear - 1.0,
+                  showMarkers: false,
+                ),
+                const SizedBox(height: 12.0),
+              ],
               _BigStat(value: s.totalListens.formatDecimal(), label: lang.totalListens, style: style),
               const SizedBox(height: 16.0),
               _BigStat(value: StatsFormat.listenTime(s), label: lang.totalListenTime, style: style),
@@ -181,7 +292,7 @@ class _YourYearPageState extends State<YourYearPage> {
         final shown = s.topItems.length > 5 ? s.topItems.sublist(0, 5) : s.topItems;
         pages.add(
           _StoryPage(
-            tint: baseTint,
+            kind: _StoryKind.topItems,
             playlistMenu: StatsPlaylistMenu(
               playlistName: '${lang.top} ${a.itemsLabel} $yearText',
               snapshot: s,
@@ -211,7 +322,7 @@ class _YourYearPageState extends State<YourYearPage> {
         final data = shown.map((e) => ChartData(e.key, e.count)).toFixedList();
         pages.add(
           _StoryPage(
-            tint: baseTint,
+            kind: _StoryKind.topArtists,
             builder: (context, style) => Column(
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -266,7 +377,7 @@ class _YourYearPageState extends State<YourYearPage> {
         final data = top.map((e) => ChartData(e.key, e.count)).toFixedList();
         pages.add(
           _StoryPage(
-            tint: baseTint,
+            kind: _StoryKind.genres,
             builder: (context, style) => Column(
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -300,7 +411,7 @@ class _YourYearPageState extends State<YourYearPage> {
         final weekdays = List.generate(7, (i) => ChartData(weekdayFmt.format(sunday.add(Duration(days: i))), s.weekdays[i]), growable: false);
         pages.add(
           _StoryPage(
-            tint: baseTint,
+            kind: _StoryKind.clock,
             builder: (context, style) => Column(
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -332,7 +443,7 @@ class _YourYearPageState extends State<YourYearPage> {
         final streak = s.longestStreak;
         pages.add(
           _StoryPage(
-            tint: baseTint,
+            kind: _StoryKind.heatmap,
             builder: (context, style) => Column(
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -368,7 +479,7 @@ class _YourYearPageState extends State<YourYearPage> {
         final newItemsShown = s.newItemsTop.length > 5 ? s.newItemsTop.sublist(0, 5) : s.newItemsTop;
         pages.add(
           _StoryPage(
-            tint: baseTint,
+            kind: _StoryKind.discoveries,
             playlistMenu: s.newItemsTop.isEmpty
                 ? null
                 : StatsPlaylistMenu(
@@ -443,12 +554,19 @@ class _YourYearPageState extends State<YourYearPage> {
 
       // -- year in N songs
       final monthly = s.monthlyTop;
-      if (monthly != null && monthly.any((e) => e != null)) {
+      if (monthly != null && monthly.any((e) => e.isNotEmpty)) {
         final monthFmt = DateFormat.MMM();
-        final songsCount = monthly.where((e) => e != null).length;
+        final songsCount = monthly.where((e) => e.isNotEmpty).length;
         pages.add(
           _StoryPage(
-            tint: baseTint,
+            kind: _StoryKind.monthlyTop,
+            playlistMenu: StatsPlaylistMenu(
+              playlistName: '${lang.yearInSongs(count: songsCount)} $yearText',
+              snapshot: s,
+              list: StatsPlaylistList.monthlyTop,
+              iconSize: 20.0,
+              verticalPadding: 0.0,
+            ),
             builder: (context, style) => Column(
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -469,7 +587,7 @@ class _YourYearPageState extends State<YourYearPage> {
                         12,
                         (m) => SizedBox(
                           width: cell,
-                          child: a.monthCell(monthly[m], monthFmt.format(DateTime(_year, m + 1)), cell),
+                          child: a.monthCell(monthly[m].firstOrNull, monthFmt.format(DateTime(year, m + 1)), cell),
                         ),
                       ),
                     );
@@ -487,7 +605,7 @@ class _YourYearPageState extends State<YourYearPage> {
         final session = s.longestSession;
         pages.add(
           _StoryPage(
-            tint: baseTint,
+            kind: _StoryKind.obsessions,
             builder: (context, style) => Column(
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -533,7 +651,7 @@ class _YourYearPageState extends State<YourYearPage> {
       final rediscoveries = s.rediscoveries.length > 3 ? s.rediscoveries.sublist(0, 3) : s.rediscoveries;
       pages.add(
         _StoryPage(
-          tint: baseTint,
+          kind: _StoryKind.habits,
           builder: (context, style) => Column(
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -609,7 +727,7 @@ class _YourYearPageState extends State<YourYearPage> {
       final shown = other.topItems.length > 5 ? other.topItems.sublist(0, 5) : other.topItems;
       pages.add(
         _StoryPage(
-          tint: baseTint,
+          kind: _StoryKind.otherSource,
           builder: (context, style) => Column(
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -652,7 +770,7 @@ class _YourYearPageState extends State<YourYearPage> {
     if (!s.isEmpty) {
       pages.add(
         _StoryPage(
-          tint: baseTint,
+          kind: _StoryKind.summary,
           playlistMenu: StatsPlaylistMenu(
             playlistName: lang.yourYear(year: yearText),
             snapshot: s,
@@ -730,7 +848,7 @@ class _YourYearPageState extends State<YourYearPage> {
               if (prev != null && !prev.isEmpty) ...[
                 const SizedBox(height: 20.0),
                 Text(
-                  '${lang.previous} • ${_year - 1}',
+                  '${lang.previous} • ${year - 1}',
                   style: style.subtitle,
                 ),
                 const SizedBox(height: 8.0),
@@ -767,27 +885,24 @@ class _YourYearPageState extends State<YourYearPage> {
     return pages;
   }
 
-  static List<KineticDataPoint> _monthlyPoints(HistoryStatsSnapshot s) {
-    final months = List.filled(12, 0);
-    final start = HistoryManager.daysSince1970ToDate(s.firstDay);
-    var monthIndex = start.month - 1;
-    var nextMonthDay = DateTime(start.year, start.month + 1).toDaysSince1970();
-    for (int i = 0; i < s.listensPerDay.length; i++) {
-      final day = s.firstDay + i;
-      while (day >= nextMonthDay && monthIndex < 11) {
-        monthIndex++;
-        final d = HistoryManager.daysSince1970ToDate(nextMonthDay);
-        nextMonthDay = DateTime(d.year, d.month + 1).toDaysSince1970();
-      }
-      months[monthIndex] += s.listensPerDay[i];
-    }
+  /// the running year shows finished months only, the running month joins when there are too few to draw.
+  static int _curveMonthsCount(int year) {
+    final now = DateTime.now();
+    if (year != now.year) return 12;
+    final finishedMonths = now.month - 1;
+    if (finishedMonths >= 2) return finishedMonths;
+    return now.month;
+  }
+
+  static List<KineticDataPoint> _monthlyPoints(HistoryStatsSnapshot s, int monthsCount) {
+    final months = s.months;
     int peak = 0;
-    for (int i = 1; i < 12; i++) {
+    for (int i = 1; i < monthsCount; i++) {
       if (months[i] > months[peak]) peak = i;
     }
     final fmt = DateFormat.MMM();
     return List.generate(
-      12,
+      monthsCount,
       (i) => KineticDataPoint(
         x: i.toDouble(),
         y: months[i].toDouble(),
@@ -798,7 +913,7 @@ class _YourYearPageState extends State<YourYearPage> {
   }
 
   Future<void> _exportPages(List<int> indices) async {
-    if (_exporting != null || indices.isEmpty) return;
+    if (_loading || _exporting != null || indices.isEmpty) return;
     final exporting = {for (final i in indices) i: GlobalKey()};
     setState(() => _exporting = exporting);
     final year = _year;
@@ -807,31 +922,40 @@ class _YourYearPageState extends State<YourYearPage> {
     await StatsExport.share(paths);
   }
 
-  void _exportCurrent() {
-    if (_currentPage < 0 || _currentPage >= _pages.length) return;
-    _exportPages([_currentPage]);
-  }
-
   Future<void> _exportAll() => _exportPages(List.generate(_pages.length, (i) => i));
 
   @override
   Widget build(BuildContext context) {
-    final currentPage = _loading ? null : _pages.elementAtOrNull(_currentPage);
-    final hasPlaylistMenu = currentPage?.playlistMenu != null;
+    final slideTimer = _slideTimer;
+    final slideProgress = _isSlideshowOn ? slideTimer : null;
+    final autoScrollProgress = _isAutoScrollOn ? slideProgress : null;
+    final inactiveDotColor = NText.small.of(context).color?.withOpacityExt(0.25);
+    final activeDotColor = CurrentColor.inst.currentColorScheme;
+    final onTicketPeeled = _canStartSlideshow ? _onTicketPeeled : null;
+    final onToggleSlideshow = _pages.length > 1 ? _toggleSlideshow : null;
     return BackgroundWrapper(
       child: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(12.0, 8.0, 8.0, 4.0),
+            padding: const EdgeInsets.fromLTRB(12.0, 8.0, 12.0, 4.0),
             child: Row(
               children: [
-                if (widget.isYoutube) ...[
-                  NIcon(
-                    Broken.video_square,
-                    size: 18.0,
-                    color: NColors.defaultIcon(),
+                if (_hasYoutubeHistory) ...[
+                  StatsPeriodChip(
+                    text: '',
+                    icon: Broken.music_circle,
+                    isActive: !_isYoutube,
+                    dense: true,
+                    onTap: () => _selectSource(isYoutube: false),
                   ),
-                  const SizedBox(width: 8.0),
+                  StatsPeriodChip(
+                    text: '',
+                    icon: Broken.video_square,
+                    isActive: _isYoutube,
+                    dense: true,
+                    onTap: () => _selectSource(isYoutube: true),
+                  ),
+                  const SizedBox(width: 6.0),
                 ],
                 Expanded(
                   child: SmoothSingleChildScrollView(
@@ -849,44 +973,49 @@ class _YourYearPageState extends State<YourYearPage> {
                     ),
                   ),
                 ),
-                AnimatedShow(
-                  show: hasPlaylistMenu,
-                  isHorizontal: true,
-                  child: _lastPlaylistMenu ?? const SizedBox(),
-                ),
-                NamidaIconButton(
-                  icon: Broken.share,
-                  iconSize: 20.0,
-                  onPressed: _exportCurrent,
-                ),
               ],
             ),
           ),
           Expanded(
-            child: _loading
-                ? Center(
-                    child: NBuilder(
-                      builder: (context, colors) => ThreeArchedCircle(
-                        color: colors.secondary.withOpacityExt(0.5),
-                        size: 48.0,
-                      ),
-                    ),
-                  )
-                : _pages.isEmpty
-                ? const StatsEmptyHint()
-                : LayoutBuilder(
+            child: _pages.isNotEmpty
+                ? LayoutBuilder(
                     builder: (context, constraints) {
                       _cardWidth = math.min(480.0, constraints.maxWidth - 24.0);
                       final exporting = _exporting;
                       return Stack(
                         clipBehavior: Clip.none,
                         children: [
-                          PageView.builder(
-                            controller: _pageController,
-                            clipBehavior: Clip.none,
-                            itemCount: _pages.length,
-                            onPageChanged: _onPageChanged,
-                            itemBuilder: (context, index) => _pages[index].build(context, _storyYear),
+                          Listener(
+                            onPointerDown: _onPointerDown,
+                            onPointerUp: _onPointerUp,
+                            onPointerCancel: _onPointerUp,
+                            child: AnimatedOpacity(
+                              opacity: _loading ? 0.5 : 1.0,
+                              duration: NColorsData.targetDurationOf(context, const Duration(milliseconds: 250)),
+                              child: PageView.builder(
+                                controller: _pageController,
+                                clipBehavior: Clip.none,
+                                itemCount: _pages.length,
+                                onPageChanged: _onPageChanged,
+                                itemBuilder: (context, index) {
+                                  final page = _pages[index];
+                                  final isFirstPage = index == 0;
+                                  return page.build(
+                                    context,
+                                    _storyYear,
+                                    autoScrollProgress: index == _currentPage ? autoScrollProgress : null,
+                                    isTicketTorn: isFirstPage && _isSlideshowOn,
+                                    onTicketPeeled: isFirstPage ? onTicketPeeled : null,
+                                    actions: _CardActions(
+                                      isSlideshowOn: _isSlideshowOn,
+                                      onToggleSlideshow: onToggleSlideshow,
+                                      playlistMenu: page.playlistMenu,
+                                      onShare: () => _exportPages([index]),
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
                           ),
                           if (exporting != null)
                             StatsExportOffstage(
@@ -899,31 +1028,47 @@ class _YourYearPageState extends State<YourYearPage> {
                                 ],
                               ),
                             ),
+                          if (_loading) const Positioned.fill(child: _YearLoadingIndicator()),
                         ],
                       );
                     },
-                  ),
+                  )
+                : _loading
+                ? const _YearLoadingIndicator()
+                : const StatsEmptyHint(),
           ),
-          if (!_loading && _pages.length > 1)
+          if (_pages.length > 1)
             Padding(
               padding: const EdgeInsets.only(top: 6.0, bottom: 8.0),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: List.generate(
                   _pages.length,
-                  (i) => TapDetector(
-                    onTap: () => _pageController.animateToPage(i, duration: const Duration(milliseconds: 500), curve: Curves.fastEaseInToSlowEaseOut),
-                    child: AnimatedContainer(
-                      duration: NColorsData.targetDurationOf(context, const Duration(milliseconds: 250)),
-                      margin: const EdgeInsets.symmetric(horizontal: 3.0),
-                      width: i == _currentPage ? 18.0 : 6.0,
-                      height: 6.0,
-                      decoration: BoxDecoration(
-                        color: i == _currentPage ? CurrentColor.inst.color : NText.small.of(context).color?.withOpacityExt(0.25),
-                        borderRadius: BorderRadius.circular(3.0),
+                  (i) {
+                    final isCurrent = i == _currentPage;
+                    final progress = isCurrent ? slideProgress : null;
+                    return TapDetector(
+                      onTap: () => _pageController.animateToPage(i, duration: const Duration(milliseconds: 500), curve: Curves.fastEaseInToSlowEaseOut),
+                      child: AnimatedContainer(
+                        duration: NColorsData.targetDurationOf(context, const Duration(milliseconds: 250)),
+                        margin: const EdgeInsets.symmetric(horizontal: 3.0),
+                        width: isCurrent ? 18.0 : 6.0,
+                        height: 6.0,
+                        decoration: BoxDecoration(
+                          color: isCurrent && progress == null ? activeDotColor : inactiveDotColor,
+                          borderRadius: BorderRadius.circular(3.0),
+                        ),
+                        child: progress == null
+                            ? null
+                            : CustomPaint(
+                                painter: _SlideProgressPainter(
+                                  progress: progress,
+                                  color: activeDotColor,
+                                ),
+                              ),
                       ),
-                    ),
-                  ),
+                    );
+                  },
                 ),
               ),
             ),
@@ -943,8 +1088,7 @@ abstract class _StoryAdapter<E> {
   String get itemsLabel;
   String get artistsLabel;
 
-  /// one tint for the whole year, extracted from the top item artwork.
-  Future<Color> tint(E? item);
+  Future<UriSource?> mixSource(E item);
   String title(E item);
   Widget hero(E item);
   Widget item(E item, int count, {bool big = false, String? trailingText, (int, int)? listensRangeMS});
@@ -965,12 +1109,7 @@ class _TrackStoryAdapter extends _StoryAdapter<Track> {
   String get artistsLabel => lang.artists;
 
   @override
-  Future<Color> tint(Track? item) async {
-    if (item == null) return CurrentColor.inst.color;
-    final sync = CurrentColor.inst.getTrackColorsSync(item, networkArtworkInfo: null)?.color;
-    if (sync != null) return sync;
-    return (await CurrentColor.inst.getTrackColors(item, networkArtworkInfo: null)).color;
-  }
+  Future<UriSource?> mixSource(Track item) async => item.toAudioSource(0, 0, null, cache: false);
 
   @override
   String title(Track item) {
@@ -1062,7 +1201,11 @@ class _YoutubeStoryAdapter extends _StoryAdapter<String> {
   String get artistsLabel => lang.channels;
 
   @override
-  Future<Color> tint(String? item) async => CurrentColor.inst.color;
+  Future<UriSource?> mixSource(String item) async {
+    final cachedAudio = await AudioCacheController.inst.getCachedAudioForId(item);
+    if (cachedAudio == null) return null;
+    return AudioVideoSource.file(cachedAudio.file.path);
+  }
 
   @override
   String title(String item) => YoutubeInfoController.utils.getVideoNameSync(item) ?? item;
@@ -1079,10 +1222,16 @@ class _YoutubeStoryAdapter extends _StoryAdapter<String> {
   );
 
   @override
-  Widget item(String item, int count, {bool big = false, String? trailingText, (int, int)? listensRangeMS}) => StatsTopVideosRow(items: [StatsRankEntry(item, count)]);
+  Widget item(String item, int count, {bool big = false, String? trailingText, (int, int)? listensRangeMS}) => StatsTopVideosColumn(
+    items: [StatsRankEntry(item, count)],
+    trailingTexts: trailingText == null ? null : [trailingText],
+  );
 
   @override
-  Widget list(List<StatsRankEntry<String>> items, {List<String>? trailingTexts, (int, int)? listensRangeMS, bool big = false}) => StatsTopVideosRow(items: items);
+  Widget list(List<StatsRankEntry<String>> items, {List<String>? trailingTexts, (int, int)? listensRangeMS, bool big = false}) => StatsTopVideosColumn(
+    items: items,
+    trailingTexts: trailingTexts,
+  );
 
   @override
   Widget monthCell(StatsRankEntry<String>? entry, String label, double size) => _MonthCell(
@@ -1106,50 +1255,338 @@ class _YoutubeStoryAdapter extends _StoryAdapter<String> {
   );
 }
 
+// ======================================== mix ========================================
+
+/// clips on its own temp players, the main player is only paused and resumed.
+class _YearMix<E> {
+  static const _clipStart = Duration(seconds: 2);
+  static const _clipMS = 7000;
+  static const _crossfadeMS = 3000;
+  static const _fadeOutMS = 1000;
+  static const _userVolumeFactor = 0.5;
+
+  final List<StatsRankEntry<E>> _items;
+  final _StoryAdapter<E> _adapter;
+
+  _YearMix(this._items, this._adapter);
+
+  TempPlayerVoice? _active;
+  TempPlayerVoice? _idle;
+  Timer? _timer;
+  int _runId = 0;
+  int _nextIndex = 0;
+  bool _isRunning = false;
+  bool _didPauseMain = false;
+  double _gain = 0.0;
+
+  void start() {
+    if (_isRunning || _items.isEmpty) return;
+    _isRunning = true;
+    _didPauseMain = false;
+    final userVolume = settings.player.volume.value;
+    _gain = BasicAudioHandler.userVolumeToGain(userVolume * _userVolumeFactor);
+    Player.inst.playWhenReady.addListener(_onMainPlayWhenReadyChanged);
+    _idle = TempPlayerVoice();
+    _playNext(++_runId);
+  }
+
+  void stop() => _stop(isImmediate: false);
+
+  void _onMainPlayWhenReadyChanged() {
+    if (!Player.inst.playWhenReady.value) return;
+    _didPauseMain = false;
+    _stop(isImmediate: true);
+  }
+
+  void _stop({required bool isImmediate}) {
+    if (!_isRunning) return;
+    _isRunning = false;
+    _runId++;
+    _timer?.cancel();
+    Player.inst.playWhenReady.removeListener(_onMainPlayWhenReadyChanged);
+    final active = _active;
+    final idle = _idle;
+    _active = null;
+    _idle = null;
+    if (isImmediate) {
+      active?.releaseNow();
+      idle?.releaseNow();
+    } else {
+      active?.release(_fadeOutMS);
+      idle?.release(_fadeOutMS);
+    }
+    if (_didPauseMain) Player.inst.play();
+  }
+
+  Future<void> _playNext(int runId) async {
+    for (int attempt = 0; attempt < _items.length; attempt++) {
+      final item = _items[_nextIndex].key;
+      _nextIndex = (_nextIndex + 1) % _items.length;
+      final didPlay = await _tryPlay(item, runId);
+      if (runId != _runId) return;
+      if (didPlay) {
+        _timer = Timer(const Duration(milliseconds: _clipMS - _crossfadeMS), () => _playNext(runId));
+        return;
+      }
+    }
+  }
+
+  Future<bool> _tryPlay(E item, int runId) async {
+    final voice = _idle;
+    if (voice == null) return false;
+    try {
+      final source = await _adapter.mixSource(item);
+      if (source == null || runId != _runId) return false;
+      await voice.player.setVolume(0.0);
+      await voice.player.setSource(
+        ItemPrepareConfig(
+          source,
+          index: 0,
+          initialPosition: _clipStart,
+          audioTrackId: null,
+          videoOptions: null,
+        ),
+      );
+    } catch (_) {
+      return false;
+    }
+    if (runId != _runId) return false;
+
+    final ending = _active;
+    if (ending == null) {
+      _didPauseMain = Player.inst.playWhenReady.value;
+      if (_didPauseMain) Player.inst.pause();
+    }
+    voice.player.play().ignoreError(); // -- on android it only completes once playback ends
+    voice.fadeTo(_gain, _crossfadeMS);
+    ending?.fadeTo(0.0, _crossfadeMS, onDone: ending.player.pause);
+    _active = voice;
+    _idle = ending ?? TempPlayerVoice();
+    return true;
+  }
+}
+
 // ======================================== pieces ========================================
 
-class _YearTicket extends StatelessWidget {
+class _YearTicket extends StatefulWidget {
   final _StoryYear storyYear;
-  final Color tint;
   final NColors cardColor;
+  final bool isTorn;
+  final VoidCallback? onPeeled;
 
-  const _YearTicket({required this.storyYear, required this.tint, required this.cardColor});
+  const _YearTicket({
+    required this.storyYear,
+    required this.cardColor,
+    required this.isTorn,
+    required this.onPeeled,
+  });
 
   static const _stubWidth = 42.0;
   static const _logoSize = 26.0;
 
+  static Color colorOf(NColorsData colors, NColors cardColor) {
+    final tint = CurrentColor.inst.currentColorScheme;
+    final resolvedCardColor = cardColor.resolve(colors);
+    final tintedCardColor = Color.alphaBlend(tint.withOpacityExt(0.15), resolvedCardColor);
+    return Color.alphaBlend(colors.onSurface.withOpacityExt(0.05), tintedCardColor);
+  }
+
+  @override
+  State<_YearTicket> createState() => _YearTicketState();
+}
+
+class _YearTicketState extends State<_YearTicket> with SingleTickerProviderStateMixin {
+  static const _tearDistance = 64.0;
+  static const _tearTicks = 5;
+  static const _tearAngle = 0.45;
+  static const _fallAngle = 0.9;
+  static const _fallOffset = Offset(-40.0, 24.0);
+  static const _hintDelay = Duration(milliseconds: 1200);
+  static const _hintTear = 0.3;
+
+  /// 0 to 1 tears the stub along the perforation, 1 to 2 drops it.
+  AnimationController? _peel;
+  Timer? _hintTimer;
+  double _dragDX = 0.0;
+  int _tearTick = 0;
+  bool _isRipped = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.onPeeled != null) _hintTimer = Timer(_hintDelay, _playHint);
+  }
+
+  @override
+  void didUpdateWidget(covariant _YearTicket oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!oldWidget.isTorn || widget.isTorn) return;
+    _isRipped = false;
+    _peel?.value = 0.0;
+  }
+
+  @override
+  void dispose() {
+    _hintTimer?.cancel();
+    _peel?.dispose();
+    super.dispose();
+  }
+
+  AnimationController _ensurePeel() {
+    final peel = _peel;
+    if (peel != null) return peel;
+    final created = AnimationController(vsync: this, upperBound: 2.0);
+    setState(() => _peel = created);
+    return created;
+  }
+
+  void _playHint() {
+    if (_isRipped || widget.onPeeled == null) return;
+    final peel = _ensurePeel();
+    final hintTearing = peel.animateTo(_hintTear, duration: const Duration(milliseconds: 400), curve: Curves.easeOut);
+    hintTearing.then((_) => peel.animateBack(0.0, duration: const Duration(milliseconds: 500)));
+  }
+
+  void _onDragStart(DragStartDetails _) {
+    if (_isRipped) return;
+    _hintTimer?.cancel();
+    _dragDX = 0.0;
+    _tearTick = 0;
+    _ensurePeel().stop();
+  }
+
+  void _onDragUpdate(DragUpdateDetails details) {
+    final peel = _peel;
+    if (_isRipped || peel == null) return;
+    _dragDX += details.delta.dx;
+    final tear = (-_dragDX / _tearDistance).withMinimum(0.0).withMaximum(1.0);
+    peel.value = tear;
+    final tearTick = (tear * _tearTicks).floor();
+    if (tearTick > _tearTick) VibratorController.verylight();
+    _tearTick = tearTick;
+    if (tear < 1.0) return;
+    _isRipped = true;
+    VibratorController.high();
+    peel.animateTo(2.0, duration: const Duration(milliseconds: 600), curve: Curves.easeIn);
+    widget.onPeeled?.call();
+  }
+
+  void _onDragEnd([DragEndDetails? _]) {
+    if (_isRipped) return;
+    _peel?.animateBack(0.0, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = NColorsData.of(context);
+    final tint = CurrentColor.inst.currentColorScheme;
     final onSurface = colors.onSurface;
-    final resolvedCardColor = cardColor.resolve(colors);
-    final tintedCardColor = Color.alphaBlend(tint.withOpacityExt(0.15), resolvedCardColor);
-    final ticketColor = Color.alphaBlend(onSurface.withOpacityExt(0.05), tintedCardColor);
+    final ticketColor = _YearTicket.colorOf(colors, widget.cardColor);
     final logoColor = Color.alphaBlend(tint.withOpacityExt(0.1), onSurface).withOpacityExt(0.8);
     final perforationColor = onSurface.withOpacityExt(0.25);
     final barColor = tint.withOpacityExt(0.35);
+    final radius = 8.0.multipliedRadius;
+    final canPeel = widget.onPeeled != null;
+    final peel = _peel;
+    final stubWidget = CustomPaint(
+      painter: _TicketPainter.stub(
+        color: ticketColor,
+        radius: radius,
+      ),
+      child: Center(
+        child: Image.asset(
+          NamidaChannel.defaultLayerIconForPlatform,
+          width: _YearTicket._logoSize,
+          height: _YearTicket._logoSize,
+          cacheWidth: 104,
+          cacheHeight: 104,
+          color: logoColor,
+        ),
+      ),
+    );
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        _YearTicketBody(
+          storyYear: widget.storyYear,
+          tint: tint,
+          ticketColor: ticketColor,
+          perforationColor: perforationColor,
+          barColor: barColor,
+          radius: radius,
+        ),
+        Positioned(
+          left: 0.0,
+          top: 0.0,
+          bottom: 0.0,
+          width: _YearTicket._stubWidth,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onHorizontalDragStart: canPeel ? _onDragStart : null,
+            onHorizontalDragUpdate: canPeel ? _onDragUpdate : null,
+            onHorizontalDragEnd: canPeel ? _onDragEnd : null,
+            onHorizontalDragCancel: canPeel ? _onDragEnd : null,
+            child: AnimatedOpacity(
+              opacity: widget.isTorn ? 0.0 : 1.0,
+              duration: const Duration(milliseconds: 400),
+              child: AnimatedBuilder(
+                animation: peel ?? kAlwaysDismissedAnimation,
+                child: stubWidget,
+                builder: (context, child) {
+                  final value = peel?.value ?? 0.0;
+                  final tear = value.withMaximum(1.0);
+                  final fall = (value - 1.0).withMinimum(0.0);
+                  final angle = -(tear * _tearAngle + fall * _fallAngle);
+                  final offset = _fallOffset * fall;
+                  final transform = Matrix4.translationValues(offset.dx, offset.dy, 0.0)..rotateZ(angle);
+                  return Transform(
+                    alignment: Alignment.bottomRight,
+                    transform: transform,
+                    child: child,
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _YearTicketBody extends StatelessWidget {
+  final _StoryYear storyYear;
+  final Color tint;
+  final Color ticketColor;
+  final Color perforationColor;
+  final Color barColor;
+  final double radius;
+
+  const _YearTicketBody({
+    required this.storyYear,
+    required this.tint,
+    required this.ticketColor,
+    required this.perforationColor,
+    required this.barColor,
+    required this.radius,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final onSurface = NColorsData.of(context).onSurface;
     return CustomPaint(
-      painter: _TicketPainter(
+      painter: _TicketPainter.body(
         color: ticketColor,
         perforationColor: perforationColor,
-        perforationX: _stubWidth,
-        radius: 8.0.multipliedRadius,
+        perforationX: _YearTicket._stubWidth,
+        radius: radius,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          SizedBox(
-            width: _stubWidth,
-            child: Center(
-              child: Image.asset(
-                NamidaChannel.defaultLayerIconForPlatform,
-                width: _logoSize,
-                height: _logoSize,
-                cacheWidth: 104,
-                cacheHeight: 104,
-                color: logoColor,
-              ),
-            ),
+          const SizedBox(
+            width: _YearTicket._stubWidth,
+            height: _YearTicket._logoSize,
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(12.0, 8.0, 14.0, 8.0),
@@ -1201,31 +1638,50 @@ class _YearTicket extends StatelessWidget {
   }
 }
 
+/// stub and body are painted apart so the stub can be torn off.
 class _TicketPainter extends CustomPainter {
+  final bool isStub;
   final Color color;
-  final Color perforationColor;
+  final Color? perforationColor;
   final double perforationX;
   final double radius;
 
-  _TicketPainter({
+  _TicketPainter.stub({
     required this.color,
-    required this.perforationColor,
+    required this.radius,
+  }) : isStub = true,
+       perforationColor = null,
+       perforationX = 0.0;
+
+  _TicketPainter.body({
+    required this.color,
+    required Color this.perforationColor,
     required this.perforationX,
     required this.radius,
-  });
+  }) : isStub = false;
 
   static const _notchRadius = 6.0;
   static const _dashLength = 3.0;
   static const _dashGap = 3.0;
+  static const _dashWidth = 1.5;
+
+  // -- body goes under the stub a bit so no seam shows
+  static const _seamOverlap = 1.0;
 
   Size _size = Size.zero;
   Path _ticketPath = Path();
+  late final _fillPaint = Paint()..color = color;
 
   Path _buildTicketPath(Size size) {
-    final body = Path()..addRRect(RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(radius)));
+    final corner = Radius.circular(radius);
+    final notchX = isStub ? size.width : perforationX;
+    final shape = isStub
+        ? RRect.fromLTRBAndCorners(0.0, 0.0, size.width, size.height, topLeft: corner, bottomLeft: corner)
+        : RRect.fromLTRBAndCorners(perforationX - _seamOverlap, 0.0, size.width, size.height, topRight: corner, bottomRight: corner);
+    final body = Path()..addRRect(shape);
     final notches = Path()
-      ..addOval(Rect.fromCircle(center: Offset(perforationX, 0.0), radius: _notchRadius))
-      ..addOval(Rect.fromCircle(center: Offset(perforationX, size.height), radius: _notchRadius));
+      ..addOval(Rect.fromCircle(center: Offset(notchX, 0.0), radius: _notchRadius))
+      ..addOval(Rect.fromCircle(center: Offset(notchX, size.height), radius: _notchRadius));
     return Path.combine(PathOperation.difference, body, notches);
   }
 
@@ -1235,22 +1691,30 @@ class _TicketPainter extends CustomPainter {
       _size = size;
       _ticketPath = _buildTicketPath(size);
     }
-    canvas.drawPath(_ticketPath, Paint()..color = color);
+    canvas.drawPath(_ticketPath, _fillPaint);
 
+    final perforationColor = this.perforationColor;
+    if (perforationColor == null) return;
     final dashPaint = Paint()
       ..color = perforationColor
-      ..strokeWidth = 1.5;
+      ..strokeWidth = _dashWidth;
     const dashStart = _notchRadius + 3.0;
+    const dashInset = _dashWidth / 2.0;
+    final dashX = perforationX + dashInset;
     final dashEnd = size.height - dashStart;
     for (double y = dashStart; y < dashEnd; y += _dashLength + _dashGap) {
       final segmentEnd = (y + _dashLength).withMaximum(dashEnd);
-      canvas.drawLine(Offset(perforationX, y), Offset(perforationX, segmentEnd), dashPaint);
+      canvas.drawLine(Offset(dashX, y), Offset(dashX, segmentEnd), dashPaint);
     }
   }
 
   @override
   bool shouldRepaint(covariant _TicketPainter oldDelegate) =>
-      oldDelegate.color != color || oldDelegate.perforationColor != perforationColor || oldDelegate.perforationX != perforationX || oldDelegate.radius != radius;
+      oldDelegate.isStub != isStub ||
+      oldDelegate.color != color ||
+      oldDelegate.perforationColor != perforationColor ||
+      oldDelegate.perforationX != perforationX ||
+      oldDelegate.radius != radius;
 }
 
 class _MonthBarsPainter extends CustomPainter {
@@ -1295,6 +1759,180 @@ class _MonthBarsPainter extends CustomPainter {
   bool shouldRepaint(covariant _MonthBarsPainter oldDelegate) => !identical(oldDelegate.months, months) || oldDelegate.color != color || oldDelegate.peakColor != peakColor;
 }
 
+class _CardActions extends StatelessWidget {
+  final bool isSlideshowOn;
+  final VoidCallback? onToggleSlideshow;
+  final Widget? playlistMenu;
+  final VoidCallback onShare;
+
+  const _CardActions({
+    required this.isSlideshowOn,
+    required this.onToggleSlideshow,
+    required this.playlistMenu,
+    required this.onShare,
+  });
+
+  static const _buttonPadding = 6.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final onToggleSlideshow = this.onToggleSlideshow;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (onToggleSlideshow != null)
+          NamidaIconButton(
+            icon: isSlideshowOn ? Broken.stop_circle : Broken.play_circle,
+            iconSize: 20.0,
+            horizontalPadding: _buttonPadding,
+            onPressed: onToggleSlideshow,
+          ),
+        NamidaIconButton(
+          icon: Broken.share,
+          iconSize: 20.0,
+          horizontalPadding: _buttonPadding,
+          onPressed: onShare,
+        ),
+        ?playlistMenu,
+      ],
+    );
+  }
+}
+
+class _CardActionsPill extends StatelessWidget {
+  final NColors cardColor;
+  final Widget child;
+
+  const _CardActionsPill({
+    required this.cardColor,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return NContainer(
+      padding: const EdgeInsets.symmetric(horizontal: 4.0),
+      decoration: (colors) => BoxDecoration(
+        color: _YearTicket.colorOf(colors, cardColor),
+        borderRadius: BorderRadius.circular(8.0.multipliedRadius),
+      ),
+      child: child,
+    );
+  }
+}
+
+class _YearLoadingIndicator extends StatelessWidget {
+  const _YearLoadingIndicator();
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: NBuilder(
+        builder: (context, colors) => ThreeArchedCircle(
+          color: colors.secondary.withOpacityExt(0.5),
+          size: 48.0,
+        ),
+      ),
+    );
+  }
+}
+
+class _SlideProgressPainter extends CustomPainter {
+  final Animation<double> progress;
+  final Color color;
+
+  _SlideProgressPainter({required this.progress, required this.color}) : super(repaint: progress);
+
+  late final _paint = Paint()..color = color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final width = size.width * progress.value;
+    final radius = Radius.circular(size.height / 2.0);
+    final bar = RRect.fromLTRBR(0.0, 0.0, width, size.height, radius);
+    canvas.drawRRect(bar, _paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _SlideProgressPainter oldDelegate) => oldDelegate.progress != progress || oldDelegate.color != color;
+}
+
+class _SlideAutoScroll extends StatefulWidget {
+  final Animation<double>? progress;
+  final Widget child;
+
+  const _SlideAutoScroll({required this.progress, required this.child});
+
+  @override
+  State<_SlideAutoScroll> createState() => _SlideAutoScrollState();
+}
+
+class _SlideAutoScrollState extends State<_SlideAutoScroll> {
+  static const _interval = Interval(0.15, 0.85, curve: Curves.easeInOut);
+
+  late final _scrollable = context.findAncestorStateOfType<ScrollableState>();
+  double? _startOffset;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.progress?.addListener(_onProgress);
+  }
+
+  @override
+  void didUpdateWidget(covariant _SlideAutoScroll oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.progress == widget.progress) return;
+    oldWidget.progress?.removeListener(_onProgress);
+    widget.progress?.addListener(_onProgress);
+    _startOffset = null;
+  }
+
+  @override
+  void dispose() {
+    widget.progress?.removeListener(_onProgress);
+    super.dispose();
+  }
+
+  void _onProgress() {
+    final progress = widget.progress;
+    final position = _scrollable?.position;
+    if (progress == null || position == null || !position.hasContentDimensions) return;
+    final startOffset = _startOffset ??= position.pixels;
+    final maxScrollExtent = position.maxScrollExtent;
+    if (maxScrollExtent <= startOffset) return;
+    final scrollProgress = _interval.transform(progress.value);
+    position.jumpTo(startOffset + (maxScrollExtent - startOffset) * scrollProgress);
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+enum _StoryKind {
+  intro,
+  topItems,
+  topArtists,
+  genres,
+  clock,
+  heatmap,
+  discoveries,
+  monthlyTop,
+  obsessions,
+  habits,
+  otherSource,
+  summary,
+  ;
+
+  /// pages are added in this order, a kind the year doesn't have lands on the one after it.
+  static int pageIndexOf(List<_StoryPage> pages, _StoryKind kind) {
+    for (int i = 0; i < pages.length; i++) {
+      if (pages[i].kind.index >= kind.index) return i;
+    }
+    return pages.length - 1;
+  }
+}
+
 class _StoryYear {
   final int year;
   final Int32List months;
@@ -1317,15 +1955,18 @@ class _StoryStyle {
 }
 
 class _StoryPage {
-  final Color tint;
+  final _StoryKind kind;
   final Widget Function(BuildContext context, _StoryStyle style) builder;
   final Widget? playlistMenu;
   final GlobalKey key = GlobalKey();
 
-  _StoryPage({required this.tint, required this.builder, this.playlistMenu});
+  _StoryPage({required this.kind, required this.builder, this.playlistMenu});
 
   static const _radius = 24.0;
   static const _contentPadding = EdgeInsets.fromLTRB(20.0, 24.0, 20.0, 68.0);
+
+  // -- content scrolls under the bottom bar, this fades it out on the way
+  static const _bottomFeatherExtent = 88.0;
 
   _StoryStyle _style(BuildContext context) {
     return _StoryStyle(
@@ -1336,9 +1977,17 @@ class _StoryPage {
     );
   }
 
-  Widget _card(BuildContext context, _StoryYear storyYear, {required Widget content, required bool clipContent}) {
+  Widget _card(
+    BuildContext context,
+    _StoryYear storyYear, {
+    required Widget content,
+    required bool clipContent,
+    required bool isTicketTorn,
+    required VoidCallback? onTicketPeeled,
+    required Widget? actions,
+  }) {
     final bgTintOpacity = context.isDarkMode ? 0.16 : 0.12;
-    final bg = NColors.custom((colors) => Color.alphaBlend(tint.withOpacityExt(bgTintOpacity), colors.scaffold));
+    final bg = NColors.custom((colors) => Color.alphaBlend(CurrentColor.inst.currentColorScheme.withOpacityExt(bgTintOpacity), colors.scaffold));
     return NContainer(
       clipBehavior: Clip.antiAlias,
       decoration: (colors) => BoxDecoration(
@@ -1357,35 +2006,62 @@ class _StoryPage {
           Positioned(
             top: -60,
             right: -60,
-            child: Container(
+            child: NContainer(
               width: 220.0,
               height: 220.0,
-              decoration: BoxDecoration(
+              decoration: (colors) => BoxDecoration(
                 shape: BoxShape.circle,
-                color: tint.withOpacityExt(0.10),
+                color: CurrentColor.inst.currentColorScheme.withOpacityExt(0.10),
               ),
             ),
           ),
           Positioned(
             bottom: -80,
             left: -40,
-            child: Container(
+            child: NContainer(
               width: 200.0,
               height: 200.0,
-              decoration: BoxDecoration(
+              decoration: (colors) => BoxDecoration(
                 shape: BoxShape.circle,
-                color: tint.withOpacityExt(0.07),
+                color: CurrentColor.inst.currentColorScheme.withOpacityExt(0.07),
               ),
             ),
           ),
-          if (clipContent) Positioned.fill(child: content) else content,
+          if (clipContent)
+            Positioned.fill(
+              child: NBuilder(
+                builder: (context, colors) => NamidaEndEdgeFeather(
+                  axis: Axis.vertical,
+                  extent: _bottomFeatherExtent,
+                  color: bg.resolve(colors),
+                  child: content,
+                ),
+              ),
+            )
+          else
+            content,
           Positioned(
-            bottom: 12.0,
+            left: 12.0,
             right: 12.0,
-            child: _YearTicket(
-              storyYear: storyYear,
-              tint: tint,
-              cardColor: bg,
+            bottom: 12.0,
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (actions != null)
+                    _CardActionsPill(
+                      cardColor: bg,
+                      child: actions,
+                    ),
+                  const Spacer(),
+                  _YearTicket(
+                    storyYear: storyYear,
+                    cardColor: bg,
+                    isTorn: isTicketTorn,
+                    onPeeled: onTicketPeeled,
+                  ),
+                ],
+              ),
             ),
           ),
         ],
@@ -1393,7 +2069,14 @@ class _StoryPage {
     );
   }
 
-  Widget build(BuildContext context, _StoryYear storyYear) {
+  Widget build(
+    BuildContext context,
+    _StoryYear storyYear, {
+    required Animation<double>? autoScrollProgress,
+    required bool isTicketTorn,
+    required VoidCallback? onTicketPeeled,
+    required Widget actions,
+  }) {
     final style = _style(context);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 4.0).add(const EdgeInsetsGeometry.only(top: 8.0)),
@@ -1406,12 +2089,18 @@ class _StoryPage {
               context,
               storyYear,
               clipContent: true,
+              isTicketTorn: isTicketTorn,
+              onTicketPeeled: onTicketPeeled,
+              actions: actions,
               content: LayoutBuilder(
                 builder: (context, constraints) => SmoothSingleChildScrollView(
                   padding: _contentPadding,
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(minHeight: constraints.maxHeight - _contentPadding.vertical),
-                    child: builder(context, style),
+                  child: _SlideAutoScroll(
+                    progress: autoScrollProgress,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(minHeight: constraints.maxHeight - _contentPadding.vertical),
+                      child: builder(context, style),
+                    ),
                   ),
                 ),
               ),
@@ -1433,6 +2122,9 @@ class _StoryPage {
           context,
           storyYear,
           clipContent: false,
+          isTicketTorn: false,
+          onTicketPeeled: null,
+          actions: null,
           content: Padding(
             padding: _contentPadding,
             child: builder(context, style),

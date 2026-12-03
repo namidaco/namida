@@ -169,15 +169,19 @@ mixin HistoryDaysRebuilderMixin<T extends StatefulWidget, E extends ItemWithDate
     }
 
     if (topRightWidget != null) {
-      topRightWidget = NamidaBlurryContainer(
-        borderRadius: BorderRadius.only(
-          bottomLeft: Radius.circular(6.0.multipliedRadius),
-          topRight: topRightRadius > 0 ? Radius.circular(topRightRadius.multipliedRadius) : Radius.zero,
-        ),
-        padding: const EdgeInsets.symmetric(horizontal: 6.0, vertical: 2.0),
-        child: topRightWidget,
-      );
+      topRightWidget = cornerBadge(topRightWidget, topRightRadius: topRightRadius);
     }
     return topRightWidget;
+  }
+
+  static Widget cornerBadge(Widget child, {required double topRightRadius}) {
+    return NamidaBlurryContainer(
+      borderRadius: BorderRadius.only(
+        bottomLeft: Radius.circular(6.0.multipliedRadius),
+        topRight: topRightRadius > 0 ? Radius.circular(topRightRadius.multipliedRadius) : Radius.zero,
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 6.0, vertical: 2.0),
+      child: child,
+    );
   }
 }

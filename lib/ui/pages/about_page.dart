@@ -15,6 +15,7 @@ import 'package:namida/class/eggs_data.dart';
 import 'package:namida/class/file_parts.dart';
 import 'package:namida/class/http_response_wrapper.dart';
 import 'package:namida/class/route.dart';
+import 'package:namida/class/temp_player_voice.dart';
 import 'package:namida/class/version_wrapper.dart';
 import 'package:namida/controller/current_color.dart';
 import 'package:namida/controller/navigator_controller.dart';
@@ -968,14 +969,7 @@ class _UnderwaterAmbienceState extends State<_UnderwaterAmbience> {
   Widget build(BuildContext context) => widget.child;
 }
 
-/// Owns its fade timer, so it can finish fading out after the page is gone.
-class _AmbienceVoice {
-  static const _curve = CrossFadeCurve.equalPower();
-  static const _tick = Duration(milliseconds: 50);
-
-  final player = Player.createTempPlayer();
-
-  Timer? _fadeTimer;
+class _AmbienceVoice extends TempPlayerVoice {
   Duration? _duration;
   bool _prepared = false;
 
@@ -995,40 +989,8 @@ class _AmbienceVoice {
     return _duration;
   }
 
-  void fadeTo(double target, int durationMs, {void Function()? onDone}) {
-    _fadeTimer?.cancel();
-    final start = player.volume;
-    final stopwatch = Stopwatch()..start();
-    _fadeTimer = Timer.periodic(_tick, (timer) {
-      final t = (stopwatch.elapsedMilliseconds / durationMs).clampDouble(0.0, 1.0);
-      final volume =
-          target >
-              start //
-          ? start + (target - start) * _curve.transform(t)
-          : target + (start - target) * _curve.transform(1.0 - t);
-      player.setVolume(volume);
-      if (t >= 1.0) {
-        timer.cancel();
-        onDone?.call();
-      }
-    });
-  }
-
   void rewind() {
     player.pause().whenComplete(() => player.seek(Duration.zero));
-  }
-
-  void release(int fadeOutMs) {
-    if (player.playing) {
-      fadeTo(0.0, fadeOutMs, onDone: _dispose);
-    } else {
-      _fadeTimer?.cancel();
-      _dispose();
-    }
-  }
-
-  void _dispose() {
-    player.pause().whenComplete(player.dispose);
   }
 }
 

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:history_manager/history_manager.dart';
 import 'package:playlist_manager/module/playlist_id.dart';
 
+import 'package:namida/base/history_days_rebuilder.dart';
 import 'package:namida/class/history_stats.dart';
 import 'package:namida/class/route.dart';
 import 'package:namida/class/track.dart';
@@ -13,6 +14,7 @@ import 'package:namida/controller/navigator_controller.dart';
 import 'package:namida/controller/player_controller.dart';
 import 'package:namida/controller/playlist_controller.dart';
 import 'package:namida/core/constants.dart';
+import 'package:namida/core/dimensions.dart';
 import 'package:namida/core/enums.dart';
 import 'package:namida/core/extensions.dart';
 import 'package:namida/core/functions.dart';
@@ -236,21 +238,25 @@ class StatsTopVideosRow extends StatelessWidget {
   static const _thumbWidth = _thumbHeight * 16 / 9;
   static const rowHeight = 124.0;
 
+  static const _tileConfigs = VideoTilePropertiesConfigs(
+    queueSource: QueueSourceYoutubeID.ytMostPlayed,
+    playlistID: PlaylistID(id: k_PLAYLIST_NAME_MOST_PLAYED),
+  );
+
+  static List<YoutubeID> _videosOf(List<StatsRankEntry<String>> items) => items
+      .map(
+        (e) => YoutubeID(
+          id: e.key,
+          playlistID: const PlaylistID(id: k_PLAYLIST_NAME_MOST_PLAYED),
+        ),
+      )
+      .toFixedList();
+
   @override
   Widget build(BuildContext context) {
-    final videos = items
-        .map(
-          (e) => YoutubeID(
-            id: e.key,
-            playlistID: const PlaylistID(id: k_PLAYLIST_NAME_MOST_PLAYED),
-          ),
-        )
-        .toFixedList();
+    final videos = _videosOf(items);
     return VideoTilePropertiesProvider(
-      configs: const VideoTilePropertiesConfigs(
-        queueSource: QueueSourceYoutubeID.ytMostPlayed,
-        playlistID: PlaylistID(id: k_PLAYLIST_NAME_MOST_PLAYED),
-      ),
+      configs: _tileConfigs,
       builder: (properties) => SizedBox(
         height: rowHeight,
         child: SuperSmoothListView.builder(
@@ -268,6 +274,56 @@ class StatsTopVideosRow extends StatelessWidget {
             overrideListens: List.filled(items[index].count, 0),
             preferFetchNewInfo: true,
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// vertical twin of [StatsTopVideosRow] for narrow cards, with an optional text per video.
+class StatsTopVideosColumn extends StatelessWidget {
+  final List<StatsRankEntry<String>> items;
+  final List<String>? trailingTexts;
+
+  const StatsTopVideosColumn({
+    super.key,
+    required this.items,
+    this.trailingTexts,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final videos = StatsTopVideosRow._videosOf(items);
+    final trailingTexts = this.trailingTexts;
+    return VideoTilePropertiesProvider(
+      configs: StatsTopVideosRow._tileConfigs,
+      builder: (properties) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: List.generate(
+          videos.length,
+          (index) {
+            final trailingText = trailingTexts?[index];
+            final trailingWidget = trailingText == null
+                ? null
+                : HistoryDaysRebuilderMixin.cornerBadge(
+                    NamidaText(
+                      trailingText,
+                      style: const NText(.small, size: .s10p5),
+                    ),
+                    topRightRadius: YTHistoryVideoCardBase.kDefaultBorderRadius,
+                  );
+            return YTHistoryVideoCard(
+              properties: properties,
+              videos: videos,
+              index: index,
+              day: null,
+              thumbnailHeight: Dimensions.youtubeThumbnailHeight,
+              overrideListens: List.filled(items[index].count, 0),
+              preferFetchNewInfo: true,
+              topRightWidget: trailingWidget,
+            );
+          },
+          growable: false,
         ),
       ),
     );
@@ -532,11 +588,13 @@ class StatsPlaylistMenu extends StatelessWidget {
 enum StatsPlaylistList {
   topItems,
   discoveries,
+  monthlyTop,
   ;
 
   List<E> itemsOf<E>(HistoryStatsSnapshot<E> snapshot) => switch (this) {
     StatsPlaylistList.topItems => snapshot.topItems.map((e) => e.key).toFixedList(),
     StatsPlaylistList.discoveries => snapshot.newItemsTop.map((e) => e.item).toFixedList(),
+    StatsPlaylistList.monthlyTop => snapshot.monthlyTop?.expand((month) => month).map((e) => e.key).toSet().toFixedList() ?? const [],
   };
 }
 

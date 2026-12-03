@@ -1939,6 +1939,9 @@ class CAKineticPathReveal extends StatefulWidget {
   final double? minY;
   final double? maxY;
 
+  /// forced end of the x range, defaults to the max of [points]. the curve stops early when it's beyond the last point.
+  final double? maxX;
+
   const CAKineticPathReveal({
     super.key,
     required this.points,
@@ -1952,6 +1955,7 @@ class CAKineticPathReveal extends StatefulWidget {
     this.showMarkers = true,
     this.minY,
     this.maxY,
+    this.maxX,
   });
 
   @override
@@ -2089,11 +2093,11 @@ class _CAKineticPathRevealState extends State<CAKineticPathReveal> with TickerPr
     final innerW = math.max(1.0, size.width - widget.padding.horizontal);
     final innerH = math.max(1.0, size.height - widget.padding.vertical);
 
-    double minX = points.first.x, maxX = points.first.x;
+    double minX = points.first.x, maxX = widget.maxX ?? points.first.x;
     double minY = widget.minY ?? points.first.y, maxY = widget.maxY ?? points.first.y;
     for (final p in points) {
       if (p.x < minX) minX = p.x;
-      if (p.x > maxX) maxX = p.x;
+      if (widget.maxX == null && p.x > maxX) maxX = p.x;
       if (widget.minY == null && p.y < minY) minY = p.y;
       if (widget.maxY == null && p.y > maxY) maxY = p.y;
     }

@@ -4306,15 +4306,17 @@ class SearchPageTitleRow extends StatelessWidget {
   }
 }
 
-/// fades the end edge of a horizontal scrollable into [color], the page background by default.
+/// fades the end edge of a scrollable along [axis] into [color], the page background by default.
 class NamidaEndEdgeFeather extends StatelessWidget {
-  final double width;
+  final Axis axis;
+  final double extent;
   final Color? color;
   final Widget child;
 
   const NamidaEndEdgeFeather({
     super.key,
-    this.width = 16.0,
+    this.axis = Axis.horizontal,
+    this.extent = 16.0,
     this.color,
     required this.child,
   });
@@ -4325,31 +4327,41 @@ class NamidaEndEdgeFeather extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final nColors = NColorsData.of(context);
-    final bgColor = color ?? nColors.scaffold;
-    final overdrawnWidth = width + _kEdgeOverdraw;
-    final solidFromStop = width / overdrawnWidth;
+    final bgColor = color ?? NColorsData.of(context).scaffold;
+    final overdrawnExtent = extent + _kEdgeOverdraw;
+    final solidFromStop = extent / overdrawnExtent;
+    final isVertical = axis == Axis.vertical;
+    final feather = IgnorePointer(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: isVertical ? Alignment.topCenter : AlignmentDirectional.centerStart,
+            end: isVertical ? Alignment.bottomCenter : AlignmentDirectional.centerEnd,
+            colors: [bgColor.withOpacityExt(0.0), bgColor],
+            stops: [0.0, solidFromStop],
+          ),
+        ),
+      ),
+    );
     return Stack(
       children: [
         child,
-        PositionedDirectional(
-          end: -_kEdgeOverdraw,
-          top: 0.0,
-          bottom: 0.0,
-          width: overdrawnWidth,
-          child: IgnorePointer(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: AlignmentDirectional.centerStart,
-                  end: AlignmentDirectional.centerEnd,
-                  colors: [bgColor.withOpacityExt(0.0), bgColor],
-                  stops: [0.0, solidFromStop],
-                ),
-              ),
-            ),
+        if (isVertical)
+          Positioned(
+            left: 0.0,
+            right: 0.0,
+            bottom: -_kEdgeOverdraw,
+            height: overdrawnExtent,
+            child: feather,
+          )
+        else
+          PositionedDirectional(
+            end: -_kEdgeOverdraw,
+            top: 0.0,
+            bottom: 0.0,
+            width: overdrawnExtent,
+            child: feather,
           ),
-        ),
       ],
     );
   }

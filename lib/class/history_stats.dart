@@ -151,7 +151,9 @@ class HistoryStatsSnapshot<E> {
   final StatsSession? longestSession;
   final StatsStreak? longestStreak;
   final int currentStreak;
-  final List<StatsRankEntry<E>?>? monthlyTop;
+
+  /// top [monthlyTopCount] per month, most listened first.
+  final List<List<StatsRankEntry<E>>>? monthlyTop;
   final Map<TrackSource, int> sources;
   final int peakDay;
   final int peakDayListens;
@@ -271,6 +273,7 @@ class HistoryStatsSnapshot<E> {
   static const rediscoveryGapDays = 180;
   static const heavyRotationCount = 10;
   static const maxObsessionsCount = 50;
+  static const monthlyTopCount = 5;
 
   static const _kSliceBudgetMS = 8;
   static const _kSliceCheckItemsMask = 63;
@@ -641,22 +644,23 @@ class HistoryStatsSnapshot<E> {
     }
     completedAlbums.sort((a, b) => b.listens.compareTo(a.listens));
 
-    List<StatsRankEntry<E>?>? monthlyTop;
+    List<List<StatsRankEntry<E>>>? monthlyTop;
     if (monthCounts != null) {
       monthlyTop = List.generate(
         12,
         (i) {
-          final m = monthCounts[i];
-          if (m.isEmpty) return null;
-          E? best;
-          int bestCount = 0;
-          for (final e in m.entries) {
-            if (e.value > bestCount) {
-              bestCount = e.value;
-              best = e.key;
+          final best = <StatsRankEntry<E>>[];
+          for (final e in monthCounts[i].entries) {
+            final count = e.value;
+            if (best.length == monthlyTopCount && count <= best.last.count) continue;
+            int insertAt = best.length;
+            while (insertAt > 0 && best[insertAt - 1].count < count) {
+              insertAt--;
             }
+            best.insert(insertAt, StatsRankEntry(e.key, count));
+            if (best.length > monthlyTopCount) best.removeLast();
           }
-          return best == null ? null : StatsRankEntry(best, bestCount);
+          return best;
         },
         growable: false,
       );
