@@ -52,7 +52,7 @@ class _JellyfinServer extends MusicWebServer {
 
     final stream = wrapper.fetchAllMedia(
       batchSize: 400,
-      checkResError: (res) => _checkResError(authDetails.dir, res),
+      removeLoginIfRejected: _removeLoginIfRejected,
     );
 
     void processItem(_JellyfinItem item, String path, String lyrics) {
@@ -105,9 +105,7 @@ class _JellyfinServer extends MusicWebServer {
 
     final splitConfig = SplitArtistGenreConfigsWrapper.settings();
 
-    bool checkResError(Response<dynamic>? res) => _checkResError(authDetails.dir, res);
-
-    final playlistsItems = await wrapper.getPlaylists(checkResError: checkResError);
+    final playlistsItems = await wrapper.getPlaylists(removeLoginIfRejected: _removeLoginIfRejected);
     if (playlistsItems == null) return null;
 
     final result = <WebServerPlaylist>[];
@@ -116,7 +114,7 @@ class _JellyfinServer extends MusicWebServer {
       if (id == null || id.isEmpty) continue;
 
       // -- jellyfin doesn't provide playlist changed date, we always fetch
-      final items = await wrapper.getPlaylistItems(id, checkResError: checkResError);
+      final items = await wrapper.getPlaylistItems(id, removeLoginIfRejected: _removeLoginIfRejected);
       final tracks = items?.map(
         (item) => _baseItemDtoToTrackExtended(
           item,
@@ -191,16 +189,8 @@ class _JellyfinServer extends MusicWebServer {
     return _wrapper.reportPlayback(endpoint, info);
   }
 
-  bool _checkResError(DirectoryIndex dir, Response<dynamic>? res) {
-    final statusCode = res?.statusCode;
-    if (statusCode == 401 || statusCode == 403) {
-      if (dir is DirectoryIndexServer) {
-        MusicWebServerAuthDetails.manager.deleteFromDb(dir);
-      }
-      return true;
-    }
-    if (statusCode != null && statusCode >= 400) return true;
-    return false;
+  void _removeLoginIfRejected(int? statusCode) {
+    if (statusCode == 401 || statusCode == 403) _removeLogin();
   }
 
   static TrackExtended _baseItemDtoToTrackExtended(
@@ -342,6 +332,13 @@ TrackExtended debugJellyfinItemToTrack(Map<String, dynamic> itemJson, {required 
     splitConfig: splitConfig,
     server: server,
   );
+}
+
+@visibleForTesting
+Stream<String?> debugJellyfinMediaIds(String baseUrl, {required void Function(int? statusCode) removeLoginIfRejected}) {
+  final wrapper = _JellyfinClientWrapper(baseUrl, 'user', 'password', null);
+  final items = wrapper.fetchAllMedia(batchSize: 2, removeLoginIfRejected: removeLoginIfRejected);
+  return items.map((item) => item.id);
 }
 
 @visibleForTesting
@@ -640,7 +637,7 @@ class _JellyfinClientWrapper {
 
   Future<List<_JellyfinItem>?> getPlaylists({
     int batchSize = 200,
-    required bool Function(Response<dynamic>? res) checkResError,
+    required void Function(int? statusCode) removeLoginIfRejected,
   }) {
     return _getItemsPaged(
       '/Items',
@@ -650,14 +647,14 @@ class _JellyfinClientWrapper {
         'Fields': 'DateCreated,Overview',
       },
       batchSize: batchSize,
-      checkResError: checkResError,
+      removeLoginIfRejected: removeLoginIfRejected,
     );
   }
 
   Future<List<_JellyfinItem>?> getPlaylistItems(
     String playlistId, {
     int batchSize = 400,
-    required bool Function(Response<dynamic>? res) checkResError,
+    required void Function(int? statusCode) removeLoginIfRejected,
   }) async {
     final items = await _getItemsPaged(
       '/Playlists/$playlistId/Items',
@@ -665,7 +662,7 @@ class _JellyfinClientWrapper {
         'Fields': _JellyfinItemField.values.map((e) => e.value).join(','),
       },
       batchSize: batchSize,
-      checkResError: checkResError,
+      removeLoginIfRejected: removeLoginIfRejected,
     );
     if (items == null) return null;
     final allowedKinds = _JellyfinItemKind.indexedKinds().map((e) => e.value).toSet();
@@ -677,38 +674,45 @@ class _JellyfinClientWrapper {
     String endpoint, {
     required Map<String, dynamic> queryParameters,
     required int batchSize,
-    required bool Function(Response<dynamic>? res) checkResError,
+    required void Function(int? statusCode) removeLoginIfRejected,
   }) async {
     if (!await ensureAuthenticated()) return null;
-    final items = <_JellyfinItem>[];
-    int offset = 0;
-    while (true) {
-      try {
-        final res = await _api.dio.get<Map<String, dynamic>>(
-          endpoint,
-          queryParameters: {
-            'UserId': _userId,
-            'StartIndex': offset,
-            'Limit': batchSize,
-            ...queryParameters,
-          },
-        );
-        final data = res.data?['Items'] as List<dynamic>?;
-        if (data == null) {
-          checkResError(res);
-          return null;
-        }
-        for (final e in data) {
-          items.add(_JellyfinItem.fromJson(e as Map<String, dynamic>));
-        }
-        if (data.length < batchSize) break;
-        offset += batchSize;
-      } on DioException catch (e) {
-        checkResError(e.response);
-        return null;
-      }
+    final items = _getAllItems(endpoint, queryParameters: queryParameters, batchSize: batchSize);
+    try {
+      return await items.toList();
+    } on DioException catch (e) {
+      removeLoginIfRejected(e.response?.statusCode);
+      return null;
+    } on _ServerPagesException catch (_) {
+      return null;
     }
-    return items;
+  }
+
+  Stream<_JellyfinItem> _getAllItems(String endpoint, {required Map<String, dynamic> queryParameters, required int batchSize}) {
+    return _fetchAllPages(
+      pageSize: batchSize,
+      fetchPage: (offset) => _retryOnceIfDisconnected(() => _getItemsPage(endpoint, queryParameters, offset, batchSize)),
+      idOf: (item) => item.playlistItemId ?? item.id,
+    );
+  }
+
+  Future<_ServerPage<_JellyfinItem>> _getItemsPage(String endpoint, Map<String, dynamic> queryParameters, int offset, int batchSize) async {
+    final res = await _api.dio.get<Map<String, dynamic>>(
+      endpoint,
+      queryParameters: {
+        'UserId': _userId,
+        'StartIndex': offset,
+        'Limit': batchSize,
+        'EnableTotalRecordCount': offset == 0,
+        ...queryParameters,
+      },
+    );
+    final data = res.data;
+    final itemsJson = data?['Items'] as List<dynamic>?;
+    if (itemsJson == null) throw _ServerPagesException('page at offset $offset has no items list');
+    final items = itemsJson.map((e) => _JellyfinItem.fromJson(e as Map<String, dynamic>)).toFixedList();
+    final total = data?['TotalRecordCount'] as int?;
+    return (items: items, total: total);
   }
 
   Future<int?> fetchAllMediaCount() async {
@@ -732,51 +736,35 @@ class _JellyfinClientWrapper {
     }
   }
 
+  /// throws when it can't reach the end.
   Stream<_JellyfinItem> fetchAllMedia({
     int batchSize = 400,
-    required bool Function(Response<dynamic>? res) checkResError,
+    required void Function(int? statusCode) removeLoginIfRejected,
   }) async* {
-    int offset = 0;
-    bool hasMore = true;
-    while (hasMore) {
-      try {
-        final res = await _api.dio.get<Map<String, dynamic>>(
-          '/Items',
-          queryParameters: {
-            'UserId': _userId,
-            if (_libraryId != null) 'ParentId': _libraryId,
-            'IncludeItemTypes': _JellyfinItemKind.indexedKinds().map((e) => e.value).join(','),
-            'Recursive': true,
-            'StartIndex': offset,
-            'Limit': batchSize,
-            'EnableTotalRecordCount': false,
-            'Fields': _JellyfinItemField.values.map((e) => e.value).join(','),
-          },
-        );
+    // -- a request without a token would look like a rejected login
+    final authError = await _authenticateIfNeeded();
+    if (authError != null) {
+      removeLoginIfRejected(authError.code);
+      throw Exception('Jellyfin login failed: ${authError.code} ${authError.message}');
+    }
 
-        if (checkResError(res)) break;
-
-        final items = (res.data?['Items'] as List<dynamic>?)?.map((e) => _JellyfinItem.fromJson(e as Map<String, dynamic>)).toList() ?? [];
-
-        if (items.isEmpty) {
-          hasMore = false;
-          break;
-        }
-
-        for (final item in items) {
-          yield item;
-        }
-
-        if (items.length < batchSize) break;
-        offset += batchSize;
-      } on DioException catch (e, st) {
-        if (checkResError(e.response)) break;
-        logger.error('Failed to fetch all media for jellyfin', e: e, st: st);
-        return;
-      } catch (e, st) {
-        logger.error('Failed to fetch all media for jellyfin', e: e, st: st);
-        break;
+    final items = _getAllItems(
+      '/Items',
+      queryParameters: {
+        if (_libraryId != null) 'ParentId': _libraryId,
+        'IncludeItemTypes': _JellyfinItemKind.indexedKinds().map((e) => e.value).join(','),
+        'Recursive': true,
+        'Fields': _JellyfinItemField.values.map((e) => e.value).join(','),
+      },
+      batchSize: batchSize,
+    );
+    try {
+      await for (final item in items) {
+        yield item;
       }
+    } on DioException catch (e) {
+      removeLoginIfRejected(e.response?.statusCode);
+      rethrow;
     }
   }
 

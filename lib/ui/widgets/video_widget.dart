@@ -2927,6 +2927,7 @@ class _YTVideoEndcardsState extends State<_YTVideoEndcards> {
             const Icon(
               Broken.info_circle,
               size: 20.0,
+              applyTextScaling: true,
             ),
             const SizedBox(width: 6.0),
             SizedBox(

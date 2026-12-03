@@ -36,8 +36,6 @@ class _WindowsDirsWalker extends _DirsWalker {
   static const _kFileTimeEpochDifference = 116444736000000000;
   static const _kLongPathThreshold = 248;
 
-  static final _minimumFileDateMS = DateTime(1980).millisecondsSinceEpoch + 1;
-
   static final _kernel32 = DynamicLibrary.open('kernel32.dll');
   static final _createFile = _kernel32
       .lookupFunction<
@@ -204,7 +202,7 @@ class _WindowsDirsWalker extends _DirsWalker {
   }
 
   static int _oldestValidDate(int modifiedMS, int createdMS, int accessedMS) {
-    final minimumMS = _minimumFileDateMS;
+    final minimumMS = FileStatsUtils.minimumFileDateMS;
     int oldestMS = 0;
     if (modifiedMS > minimumMS) oldestMS = modifiedMS;
     if (createdMS > minimumMS && (oldestMS == 0 || createdMS < oldestMS)) oldestMS = createdMS;

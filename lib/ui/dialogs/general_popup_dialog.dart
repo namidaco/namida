@@ -28,6 +28,7 @@ import 'package:namida/controller/platform/namida_channel/namida_channel.dart';
 import 'package:namida/controller/player_controller.dart';
 import 'package:namida/controller/playlist_controller.dart';
 import 'package:namida/controller/selected_tracks_controller.dart';
+import 'package:namida/controller/settings_controller.dart';
 import 'package:namida/controller/smart_playlists/smart_playlists_controller.dart';
 import 'package:namida/core/constants.dart';
 import 'package:namida/core/dimensions.dart';
@@ -58,6 +59,7 @@ import 'package:namida/ui/widgets/custom_widgets.dart';
 import 'package:namida/ui/widgets/library/multi_artwork_container.dart';
 import 'package:namida/ui/widgets/network_artwork.dart';
 import 'package:namida/ui/widgets/stats_widgets.dart';
+import 'package:namida/ui/widgets/update_path_dialog_body.dart';
 import 'package:namida/youtube/class/youtube_id.dart';
 import 'package:namida/youtube/controller/youtube_info_controller.dart';
 import 'package:namida/youtube/pages/yt_channel_subpage.dart';
@@ -180,12 +182,6 @@ Future<void> showGeneralPopupDialog(
       playlistName != null &&
       playlistName != k_PLAYLIST_NAME_MOST_PLAYED &&
       PlaylistController.inst.getPlaylist(playlistName)?.isReadOnly != true;
-
-  if (networkArtworkInfo != null) {
-    // -- nullify if network not allowed
-    final isNetworkAllowed = networkArtworkInfo.settingsKey.value.any((element) => element.isNetwork);
-    if (!isNetworkAllowed) networkArtworkInfo = null;
-  }
 
   customArtworkManager ??= networkArtworkInfo?.toManager();
   if (customArtworkManager == null && playlistName != null && shoulShowPlaylistUtils()) {
@@ -498,7 +494,6 @@ Future<void> showGeneralPopupDialog(
       (theme) => CustomBlurryDialog(
         isWarning: true,
         normalTitleStyle: true,
-        bodyText: lang.trackPathOldNew(newName: newPath.getFilenameWOExt, oldName: tracks.first.filenameWOExt),
         actions: [
           const CancelButton(),
           ObxO(
@@ -509,7 +504,11 @@ Future<void> showGeneralPopupDialog(
               text: lang.confirm,
               onTap: () async {
                 isUpdating.value = true;
-                final newTrack = await EditDeleteController.inst.updateTrackPathInEveryPartOfNamida(tracks.first, newPath);
+                final newTrack = await EditDeleteController.inst.updateTrackPathInEveryPartOfNamida(
+                  tracks.first,
+                  newPath,
+                  mergePlaylistsDuplicates: settings.preventPlaylistDuplicatesOnPathUpdate.value,
+                );
                 isUpdating.value = false;
                 NamidaNavigator.inst.closeDialog(2);
                 final didFixFailedCurrentTrack = errorPlayingTrack != null && newTrack != null && Player.inst.currentTrack?.track == newTrack;
@@ -518,6 +517,9 @@ Future<void> showGeneralPopupDialog(
             ),
           ),
         ],
+        child: UpdatePathDialogBody(
+          text: lang.trackPathOldNew(newName: newPath.getFilenameWOExt, oldName: tracks.first.filenameWOExt),
+        ),
       ),
     );
   }

@@ -1560,11 +1560,14 @@ enum ArtworkCollageStyle {
 }
 
 enum LibraryImageSource {
-  local,
-  lastfm,
+  local(isNetwork: false, showsSavedImage: false),
+  cache(isNetwork: false, showsSavedImage: true),
+  lastfm(isNetwork: true, showsSavedImage: true),
   ;
 
-  bool get isNetwork => this == lastfm;
+  final bool isNetwork;
+  final bool showsSavedImage;
+  const LibraryImageSource({required this.isNetwork, required this.showsSavedImage});
 }
 
 enum AlbumType {

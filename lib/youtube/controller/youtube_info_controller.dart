@@ -63,7 +63,7 @@ class YoutubeInfoController {
 
   static const video = _VideoInfoController();
   static const playlist = YoutiPie.playlist;
-  static var history = _YoutubeHistoryLinker(() => YoutiPie.activeAccountDetails.value?.id);
+  static final history = _YoutubeHistoryLinker(() => YoutiPie.activeAccountDetails.value?.id);
   static const userplaylist = YoutiPie.userplaylist;
   static const userchannel = YoutiPie.userchannel;
   static const comment = YoutiPie.comment;
@@ -120,8 +120,7 @@ class YoutubeInfoController {
 
     YoutubeAccountController.current.addOnAccountChanged(() {
       current.resetAll();
-      history.dispose();
-      history = _YoutubeHistoryLinker(() => YoutiPie.activeAccountDetails.value?.id);
+      history.onAccountChanged();
       final currentId = Player.inst.currentVideo?.id;
       if (currentId != null) {
         current.updateVideoPageCache(currentId);

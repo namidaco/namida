@@ -29,7 +29,7 @@ class HistoryController with HistoryManager<TrackWithDate, Track> {
   ScrollController createScrollController() => NamidaScrollController.create();
 
   @override
-  Rx<bool> get groupSuccessiveItems => settings.groupSuccessiveListens;
+  Rx<HistoryItemsGrouping> get itemsGrouping => settings.historyListensGrouping;
 
   @override
   double daysToSectionExtent(List<int> days) {

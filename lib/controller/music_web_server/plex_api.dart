@@ -83,24 +83,25 @@ class _PlexApi {
   }
 
   /// a page can be shorter than asked before the last one, the server drops tracks whose file it couldn't read.
-  Stream<_PlexItem> getAllItems(String path, {Map<String, dynamic>? queryParameters}) async* {
-    int offset = 0;
-    while (true) {
-      final pageQuery = {
-        ...?queryParameters,
-        'X-Plex-Container-Start': offset,
-        'X-Plex-Container-Size': _kPageSize,
-      };
-      final container = await _retryOnceIfDisconnected(() => getContainer(path, queryParameters: pageQuery));
-      final items = container['Metadata'] as List<dynamic>? ?? const [];
-      for (final e in items) {
-        yield _PlexItem.fromJson(e as Map<String, dynamic>);
-      }
-      offset += _kPageSize;
-      final totalSize = _PlexItem._intOf(container['totalSize']);
-      final hasMore = totalSize == null ? items.length >= _kPageSize : offset < totalSize;
-      if (!hasMore) break;
-    }
+  Stream<_PlexItem> getAllItems(String path, {Map<String, dynamic>? queryParameters}) {
+    return _fetchAllPages(
+      pageSize: _kPageSize,
+      fetchPage: (offset) => _getPage(path, offset, queryParameters),
+      idOf: (item) => item.playlistItemId ?? item.ratingKey,
+    );
+  }
+
+  Future<_ServerPage<_PlexItem>> _getPage(String path, int offset, Map<String, dynamic>? queryParameters) async {
+    final pageQuery = {
+      ...?queryParameters,
+      'X-Plex-Container-Start': offset,
+      'X-Plex-Container-Size': _kPageSize,
+    };
+    final container = await _retryOnceIfDisconnected(() => getContainer(path, queryParameters: pageQuery));
+    final itemsJson = container['Metadata'] as List<dynamic>? ?? const [];
+    final items = itemsJson.map((e) => _PlexItem.fromJson(e as Map<String, dynamic>)).toFixedList();
+    final totalSize = _PlexItem._intOf(container['totalSize']);
+    return (items: items, total: totalSize);
   }
 
   Future<_PlexItem?> getItem(String ratingKey) async {
@@ -201,6 +202,7 @@ class _PlexItem {
   static const _kMusicBrainzGuidPrefix = 'mbid://';
 
   final String? ratingKey;
+  final int? playlistItemId; // -- a track can be in a playlist more than once
   final String? type;
   final String? title;
   final String? titleSort;
@@ -233,6 +235,7 @@ class _PlexItem {
 
   const _PlexItem({
     this.ratingKey,
+    this.playlistItemId,
     this.type,
     this.title,
     this.titleSort,
@@ -271,6 +274,7 @@ class _PlexItem {
     final partJson = partsList?.firstOrNull as Map<String, dynamic>?;
     return _PlexItem(
       ratingKey: j['ratingKey'] as String?,
+      playlistItemId: _intOf(j['playlistItemID']),
       type: j['type'] as String?,
       title: j['title'] as String?,
       titleSort: j['titleSort'] as String?,

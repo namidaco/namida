@@ -9,6 +9,7 @@ import 'package:namida/core/ntheme.dart';
 import 'package:namida/core/utils.dart';
 import 'package:namida/ui/widgets/animated_widgets.dart';
 import 'package:namida/ui/widgets/custom_widgets.dart';
+import 'package:namida/ui/widgets/history_days_sliver.dart';
 
 mixin HistoryDaysRebuilderMixin<T extends StatefulWidget, E extends ItemWithDate, S> on State<T> {
   HistoryManager<E, S> get historyManager;
@@ -16,6 +17,11 @@ mixin HistoryDaysRebuilderMixin<T extends StatefulWidget, E extends ItemWithDate
   List<int> get historyDays => _historyDays;
   List<int> get historyYears => _historyYears;
   int? get currentActiveYear => _currentActiveYear;
+
+  final daysSliverController = HistoryDaysSliverController();
+
+  /// false while the shown rows don't follow the grouping (ex: a filter).
+  bool get showsGroupedRows => true;
 
   Iterable<E> getHistoryTracks(Map<int, List<E>> history) sync* {
     final map = history;
@@ -34,13 +40,29 @@ mixin HistoryDaysRebuilderMixin<T extends StatefulWidget, E extends ItemWithDate
   void initState() {
     _updateDays();
     historyManager.modifiedDays.addListener(_updateDaysAndRefresh);
+    historyManager.addDayRowsReplacedListener(_keepTopRowInPlace);
     super.initState();
   }
 
   @override
   void dispose() {
     historyManager.modifiedDays.removeListener(_updateDaysAndRefresh);
+    historyManager.removeDayRowsReplacedListener(_keepTopRowInPlace);
     super.dispose();
+  }
+
+  void _keepTopRowInPlace(HistoryDayRows<E> previousRows) {
+    if (!showsGroupedRows) return;
+    final history = historyManager.historyMap.value;
+    final dayRows = historyManager.dayRows;
+    final days = historyDays;
+    daysSliverController.keepTopRowInPlace((dayIndex, rowIndex) {
+      final day = days[dayIndex];
+      final dayItems = history[day];
+      if (dayItems == null) return rowIndex;
+      final itemIndex = previousRows.itemIndexOf(day, dayItems, rowIndex);
+      return dayRows.rowIndexOf(day, dayItems, itemIndex);
+    });
   }
 
   void _updateDaysAndRefresh() {
@@ -80,7 +102,7 @@ mixin HistoryDaysRebuilderMixin<T extends StatefulWidget, E extends ItemWithDate
 
   double get yearsRowHeight => 32.0;
 
-  Widget getYearsRowWidget(BuildContext context, void Function(int year) onYearTap, {Widget? trailing}) {
+  Widget getYearsRowWidget(BuildContext context, void Function(int year) onYearTap, {Widget? filterWidget}) {
     final yearsWidget = SmoothSingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Padding(
@@ -126,16 +148,16 @@ mixin HistoryDaysRebuilderMixin<T extends StatefulWidget, E extends ItemWithDate
       width: context.width,
       child: NColoredBox(
         color: NColors.scaffold,
-        child: trailing == null
-            ? yearsWidget
-            : Row(
-                children: [
-                  Expanded(
-                    child: yearsWidget,
-                  ),
-                  trailing,
-                ],
-              ),
+        child: Row(
+          children: [
+            Expanded(
+              child: yearsWidget,
+            ),
+            ?filterWidget,
+            const HistoryListensGroupingButton(),
+            const SizedBox(width: 6.0),
+          ],
+        ),
       ),
     );
   }

@@ -9,7 +9,6 @@ import 'package:namida/controller/logs_controller.dart';
 import 'package:namida/controller/settings_controller.dart';
 import 'package:namida/core/constants.dart';
 import 'package:namida/core/enums.dart';
-import 'package:namida/core/extensions.dart';
 import 'package:namida/core/utils.dart';
 
 class ConnectivityController {
@@ -93,12 +92,11 @@ class ConnectivityController {
       _hasHighConnection.value = highConnection;
       _hasConnection.value = true;
       if (_onConnectionRestored.isNotEmpty) {
-        final indicesToRemove = <int>{};
-        _onConnectionRestored.loopAdv((item, i) {
-          item();
-          indicesToRemove.add(i);
-        });
-        _onConnectionRestored.removeWhere(indicesToRemove.remove);
+        final callbacks = _onConnectionRestored;
+        _onConnectionRestored = {};
+        for (final fn in callbacks) {
+          fn();
+        }
       }
     }
   }
@@ -111,8 +109,9 @@ class ConnectivityController {
     }
   }
 
-  final _onConnectionRestored = <void Function()>[];
+  var _onConnectionRestored = <void Function()>{};
 
+  /// [fn] is called only once.
   void registerOnConnectionRestored(void Function() fn) {
     _onConnectionRestored.add(fn);
   }

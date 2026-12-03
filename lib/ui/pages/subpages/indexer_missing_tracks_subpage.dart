@@ -26,6 +26,7 @@ import 'package:namida/core/utils.dart';
 import 'package:namida/packages/three_arched_circle.dart';
 import 'package:namida/ui/widgets/custom_widgets.dart';
 import 'package:namida/ui/widgets/expandable_box.dart';
+import 'package:namida/ui/widgets/update_path_dialog_body.dart';
 
 enum _LoadingProgress {
   initializing('Initializing'),
@@ -363,7 +364,11 @@ class _IndexerMissingTracksSubpageState extends State<IndexerMissingTracksSubpag
 
     bool didUpdate = false;
     try {
-      await EditDeleteController.inst.updateTrackPathInEveryPartOfNamidaBulk(newPaths, removeOldTracksFromLibrary: true);
+      await EditDeleteController.inst.updateTrackPathInEveryPartOfNamidaBulk(
+        newPaths,
+        removeOldTracksFromLibrary: true,
+        mergePlaylistsDuplicates: settings.preventPlaylistDuplicatesOnPathUpdate.value,
+      );
       didUpdate = true;
       snackyy(title: lang.note, message: "${lang.done}: ${newPaths.length.displayTrackKeyword}", top: false);
     } catch (e) {
@@ -726,7 +731,6 @@ class _IndexerMissingTracksSubpageState extends State<IndexerMissingTracksSubpag
                                   dialog: CustomBlurryDialog(
                                     isWarning: true,
                                     normalTitleStyle: true,
-                                    bodyText: "${lang.update}: ${_selectedTracksToUpdate.length.displayTrackKeyword}?",
                                     actions: [
                                       const CancelButton(),
                                       ObxO(
@@ -744,6 +748,9 @@ class _IndexerMissingTracksSubpageState extends State<IndexerMissingTracksSubpag
                                         ),
                                       ),
                                     ],
+                                    child: UpdatePathDialogBody(
+                                      text: "${lang.update}: ${_selectedTracksToUpdate.length.displayTrackKeyword}?",
+                                    ),
                                   ),
                                 );
                               },

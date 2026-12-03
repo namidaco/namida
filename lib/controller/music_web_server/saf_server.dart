@@ -59,7 +59,7 @@ class _SAFServer extends MusicWebServer {
   @override
   Future<void> fetchAllMusicAndProcess(Map<String, int> serverTracksInLibrary, void Function(TrackExtended trExt) callback, {required bool forceReIndex}) async {
     final listing = await NamidaStorage.inst.safListTree(_treeUri);
-    if (listing == null) return;
+    if (listing == null) throw Exception('Could not list $_treeUri');
 
     final server = authDetails.dir.toDbKey();
     final serverUriParsed = Uri.parse(server);
@@ -68,6 +68,7 @@ class _SAFServer extends MusicWebServer {
     final minSize = settings.indexMinFileSizeInB.value;
     final extractArtwork = Indexer.inst.isNetworkArtworkCachingEnabled;
     final diffState = forceReIndex ? null : _ServerDiffManager(serverUriParsed, serverTracksInLibrary, callback);
+    if (diffState != null) listing.unlistedDirPaths.forEach(diffState.markNamedFolderExists);
 
     final mediaIndicesByDir = <int, List<int>>{};
     final lrcIndices = <int>[];

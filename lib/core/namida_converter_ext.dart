@@ -3357,11 +3357,13 @@ extension SoundEffectTypeUtils on SoundEffectType {
 extension LibraryImageSourceL10n on LibraryImageSource {
   String toText() => switch (this) {
     LibraryImageSource.local => lang.local,
+    LibraryImageSource.cache => lang.cache,
     LibraryImageSource.lastfm => 'last.fm',
   };
 
   IconData toIcon() => switch (this) {
     LibraryImageSource.local => Broken.music_library_2,
+    LibraryImageSource.cache => Broken.gallery,
     LibraryImageSource.lastfm => Broken.cloud,
   };
 }
@@ -3601,5 +3603,19 @@ extension PlayableBookmarkRoleL10n on PlayableBookmarkRole {
   IconData toIcon() => switch (this) {
     PlayableBookmarkRole.start => Broken.play_circle,
     PlayableBookmarkRole.end => Broken.stop_circle,
+  };
+}
+
+extension HistoryItemsGroupingL10n on HistoryItemsGrouping {
+  String toText() => switch (this) {
+    HistoryItemsGrouping.none => lang.none,
+    HistoryItemsGrouping.successive => lang.successive,
+    HistoryItemsGrouping.sameDay => lang.daily,
+  };
+
+  IconData toIcon() => switch (this) {
+    HistoryItemsGrouping.none => Broken.layer,
+    HistoryItemsGrouping.successive => Broken.blend_2,
+    HistoryItemsGrouping.sameDay => Broken.calendar_tick,
   };
 }

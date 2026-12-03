@@ -262,7 +262,7 @@ class _NamidaWaveBarsPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final count = waveList.length;
+    final count = barsLayout.barsCount;
     final barWidth = barsLayout.barWidth;
     if (count == 0 || !barWidth.isFinite) return;
 
@@ -288,7 +288,7 @@ class _NamidaWaveBarsPainter extends CustomPainter {
 
     final halfBarWidth = barWidth / 2;
     var jellyStretch = jelly?.activeStretch();
-    if (jellyStretch != null && jellyStretch.length != count) jellyStretch = null;
+    if (jellyStretch != null && jellyStretch.length != waveList.length) jellyStretch = null;
     if (jellyStretch != null) maxLeft += halfBarWidth * _WaveformJelly.maxExtraWidth; // -- squashed bars widen past the played edge
     // -- one draw for all bars, impeller gives each drawRRect its own render pass
     // -- skia merges same-paint drawRRects into one draw, a many-contour path is heavier there
@@ -296,11 +296,12 @@ class _NamidaWaveBarsPainter extends CustomPainter {
     for (int i = 0; i < count; i++) {
       final left = barsLayout.leftAt(i);
       if (left > maxLeft) break;
-      var barHeight = (heightPercentage * waveList[i]).clampDouble(barMinHeight, barMaxHeight);
+      final sourceIndex = barsLayout.sourceIndexAt(i);
+      var barHeight = (heightPercentage * waveList[sourceIndex]).clampDouble(barMinHeight, barMaxHeight);
       var barLeft = left;
       var barRight = left + barWidth;
       if (jellyStretch != null) {
-        final heightFactor = _WaveformJelly.heightFactorOf(jellyStretch[i]);
+        final heightFactor = _WaveformJelly.heightFactorOf(jellyStretch[sourceIndex]);
         final halfWidth = halfBarWidth / math.sqrt(heightFactor);
         final barCenterX = left + halfBarWidth;
         barHeight = (barHeight * heightFactor).clampDouble(barMinHeight, size.height);
@@ -335,24 +336,69 @@ class _NamidaWaveBarsPainter extends CustomPainter {
 
 // by claude
 /// bar edges snap to device pixels, otherwise thin bars at a fractional pitch render with uneven widths.
+/// [barsCount] can differ a bit from [sourceCount], so that all gaps are equal too.
 class WaveformBarsLayout {
+  final int sourceCount;
+  final int barsCount;
   final double barWidth;
-  final double _firstLeft;
-  final double _pitch;
+  final double _firstLeftPx;
+  final double _pitchPx;
   final double _pixelRatio;
 
-  const WaveformBarsLayout._(this.barWidth, this._firstLeft, this._pitch, this._pixelRatio);
+  const WaveformBarsLayout._({
+    required this.sourceCount,
+    required this.barsCount,
+    required this.barWidth,
+    required this._firstLeftPx,
+    required this._pitchPx,
+    required this._pixelRatio,
+  });
 
-  factory WaveformBarsLayout(double width, int count, double pixelRatio) {
-    final exactBarWidth = width / count * WaveformComponent.barWidthFraction;
-    final barWidth = (exactBarWidth * pixelRatio).roundToDouble().withMinimum(1.0) / pixelRatio;
-    // -- matches `MainAxisAlignment.spaceEvenly`: equal gaps before, between & after the bars.
-    final gap = (width - exactBarWidth * count) / (count + 1);
-    final firstLeft = gap + (exactBarWidth - barWidth) / 2;
-    return WaveformBarsLayout._(barWidth, firstLeft, exactBarWidth + gap, pixelRatio);
+  static const _kMaxCountChange = 0.1;
+
+  factory WaveformBarsLayout(double width, int sourceCount, double pixelRatio) {
+    final widthPx = width * pixelRatio;
+    return _withEqualGaps(widthPx, sourceCount, pixelRatio) ?? _withExactCount(widthPx, sourceCount, pixelRatio);
   }
 
-  double leftAt(int index) => ((_firstLeft + index * _pitch) * _pixelRatio).roundToDouble() / _pixelRatio;
+  static WaveformBarsLayout? _withEqualGaps(double widthPx, int sourceCount, double pixelRatio) {
+    final pitchPx = (widthPx / sourceCount).roundToDouble();
+    if (pitchPx < 2.0 || !pitchPx.isFinite) return null;
+    final barWidthPx = (pitchPx * WaveformComponent.barWidthFraction).roundToDouble();
+    final gapPx = pitchPx - barWidthPx;
+    final barsCount = (widthPx + gapPx) ~/ pitchPx;
+    final countChange = (barsCount - sourceCount).abs();
+    if (countChange > sourceCount * _kMaxCountChange) return null;
+    final allBarsWidthPx = barsCount * pitchPx - gapPx;
+    final firstLeftPx = ((widthPx - allBarsWidthPx) / 2).roundToDouble();
+    return WaveformBarsLayout._(
+      sourceCount: sourceCount,
+      barsCount: barsCount,
+      barWidth: barWidthPx / pixelRatio,
+      firstLeftPx: firstLeftPx,
+      pitchPx: pitchPx,
+      pixelRatio: pixelRatio,
+    );
+  }
+
+  static WaveformBarsLayout _withExactCount(double widthPx, int sourceCount, double pixelRatio) {
+    final exactBarWidthPx = widthPx / sourceCount * WaveformComponent.barWidthFraction;
+    final barWidthPx = exactBarWidthPx.roundToDouble().withMinimum(1.0);
+    // -- matches `MainAxisAlignment.spaceEvenly`: equal gaps before, between & after the bars.
+    final gapPx = (widthPx - exactBarWidthPx * sourceCount) / (sourceCount + 1);
+    return WaveformBarsLayout._(
+      sourceCount: sourceCount,
+      barsCount: sourceCount,
+      barWidth: barWidthPx / pixelRatio,
+      firstLeftPx: gapPx + (exactBarWidthPx - barWidthPx) / 2,
+      pitchPx: exactBarWidthPx + gapPx,
+      pixelRatio: pixelRatio,
+    );
+  }
+
+  double leftAt(int index) => (_firstLeftPx + index * _pitchPx).roundToDouble() / _pixelRatio;
+
+  int sourceIndexAt(int index) => (index + 0.5) * sourceCount ~/ barsCount;
 }
 
 // by claude

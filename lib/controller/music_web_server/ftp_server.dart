@@ -82,11 +82,9 @@ class _FTPServer extends _FileTransferServer {
   }
 
   @override
-  void _onFetchError(Object error) {
+  void _removeLoginIfRejected(Object error) {
     // -- 530: not logged in
-    if (error is! _FtpException || error.code != 530) return;
-    final dir = authDetails.dir;
-    if (dir is DirectoryIndexServer) MusicWebServerAuthDetails.manager.deleteFromDb(dir);
+    if (error is _FtpException && error.code == 530) _removeLogin();
   }
 
   @override

@@ -284,6 +284,7 @@ class Indexer<T extends Track> {
     externalTracksMappedByPath.updateAll((_, trExt) => trExt.rederive(splitConfig));
     await _afterIndexing();
     tracksInfoList.refresh();
+    SearchSortController.inst.refreshPortsIfNecessary();
   }
 
   void resortAllAfterSortKeysChange() async {
@@ -618,6 +619,7 @@ class Indexer<T extends Track> {
 
       final isVideo = trackPath.isVideo();
       final hasNoEmbeddedArtwork = didExtractArtwork && !isVideo && info != null && !info.tags.artwork.hasArtwork;
+      final dateAdded = fileStat?.creationDateMS ?? fileStat?.modifiedMS ?? 0;
 
       final initialTrack = TrackExtended(
         title: UnknownTags.TITLE,
@@ -642,7 +644,7 @@ class Indexer<T extends Track> {
         year: 0,
         yearText: '',
         size: fileStat?.size ?? 0,
-        dateAdded: fileStat?.creationDateMS ?? 0,
+        dateAdded: dateAdded,
         dateModified: fileStat?.modifiedMS ?? 0,
         path: trackPath,
         comment: '',
@@ -736,10 +738,11 @@ class Indexer<T extends Track> {
 
   int _tracksAddOrUpdateCount = 0;
 
-  void _addTrackToLists(TrackExtended trackExt, FArtwork? artwork) {
+  TrackExtended _addTrackToLists(TrackExtended trackExtPre, FArtwork? artwork) {
     _tracksAddOrUpdateCount++;
+    final oldTrackExt = allTracksMappedByPath[trackExtPre.path];
+    final trackExt = oldTrackExt == null ? trackExtPre : _keepOlderDateAdded(trackExtPre, oldTrackExt);
     final tr = trackExt.asTrack() as T;
-    final oldTrackExt = allTracksMappedByPath[tr.path];
     allTracksMappedByPath[tr.path] = trackExt;
     libraryRevision++;
     unawaited(_tracksDBManager.put(tr.path, trackExt.toJsonWithoutPath()));
@@ -755,6 +758,16 @@ class Indexer<T extends Track> {
     }
 
     _countCachedArtwork(artwork);
+    return trackExt;
+  }
+
+  static TrackExtended _keepOlderDateAdded(TrackExtended trackExt, TrackExtended previousTrackExt) {
+    final minimumMS = FileStatsUtils.minimumFileDateMS;
+    final previousDateAdded = previousTrackExt.dateAdded;
+    if (previousDateAdded <= minimumMS) return trackExt;
+    final dateAdded = trackExt.dateAdded;
+    if (dateAdded > minimumMS && dateAdded <= previousDateAdded) return trackExt;
+    return trackExt.copyWith(dateAdded: previousDateAdded, generatePathHash: TagsExtractor.defaultUniqueArtworkHash);
   }
 
   void _updateYTIDMap(T tr, TrackExtended? oldTrackExt, TrackExtended newTrackExt) {
@@ -919,8 +932,8 @@ class Indexer<T extends Track> {
     for (final (trext, artwork) in extracted) {
       final oldTr = allTracksMappedByPath[trext.path];
       // _removeThisTrackFromAlbumGenreArtistEtc(tr);
-      finalNewOldTracks[trext] = oldTr;
-      _addTrackToLists(trext, artwork);
+      final storedTrext = _addTrackToLists(trext, artwork);
+      finalNewOldTracks[storedTrext] = oldTr;
     }
 
     if (updateArtwork) {
@@ -1014,8 +1027,8 @@ class Indexer<T extends Track> {
     final trext = await extractFunction(model);
     if (trext != null) {
       final addedMeanwhile = allTracksMappedByPath[trext.path];
-      _addTrackToLists(trext, model.tags.artwork);
-      _addTheseTracksToAlbumGenreArtistEtc({trext: addedMeanwhile});
+      final storedTrext = _addTrackToLists(trext, model.tags.artwork);
+      _addTheseTracksToAlbumGenreArtistEtc({storedTrext: addedMeanwhile});
       // _sortAndRefreshTracks();
       SearchSortController.inst.refreshPortsIfNecessary();
       return trext.asTrack() as T;
@@ -1024,13 +1037,17 @@ class Indexer<T extends Track> {
     return null;
   }
 
-  Future<List<T>> convertPathsToTracksAndAddToLists(Iterable<String> tracksPathPre) async {
+  Future<List<T>> convertPathsToTracksAndAddToLists(Iterable<String> tracksPathPre, {Map<String, String>? oldPathByNewPath}) async {
     final finalNewOldTracks = <TrackExtended, TrackExtended?>{};
     final finalTracks = await _convertPathsToTracks(
       tracksPathPre,
-      (trext, artwork) {
-        finalNewOldTracks[trext] = allTracksMappedByPath[trext.path];
-        _addTrackToLists(trext, artwork);
+      (trextPre, artwork) {
+        final oldPath = oldPathByNewPath?[trextPre.path];
+        final movedFromTrackExt = oldPath == null ? null : allTracksMappedByPath[oldPath];
+        final trext = movedFromTrackExt == null ? trextPre : _keepOlderDateAdded(trextPre, movedFromTrackExt);
+        final oldTrext = allTracksMappedByPath[trext.path];
+        final storedTrext = _addTrackToLists(trext, artwork);
+        finalNewOldTracks[storedTrext] = oldTrext;
       },
     );
 
@@ -1408,14 +1425,14 @@ class Indexer<T extends Track> {
     bool didRefreshSearchList = false;
 
     final tracksByServer = _getTracksGroupedByServer();
-    final configuredServers = <String>{};
+    // -- a server without a login keeps its tracks until its folder is removed
+    final configuredServers = settings.directoriesToScan.value.whereType<DirectoryIndexServer>().map((dir) => dir.toDbKey()).toSet();
     final importServerPlaylists = settings.importServerPlaylists.value;
     final playlistsImportQueue = <_RemotePlaylistImportInfo>[];
 
     for (final fetchInfo in serversFetchQueue) {
       final server = fetchInfo.server;
       final dbKey = fetchInfo.dir.toDbKey();
-      configuredServers.add(dbKey);
 
       if (!didRefreshSearchList) {
         didRefreshSearchList = true;
@@ -2349,6 +2366,8 @@ class Indexer<T extends Track> {
       final trackTo = map['track_total'] as int?;
       final yearString = map['year'] as String?;
       final path = e.data;
+      final dateAddedMS = (e.dateAdded ?? 0) * 1000;
+      final dateModifiedMS = (e.dateModified ?? 0) * 1000;
       final trext = TrackExtended.derive(
         splitConfig: splitConfig,
         mbAlbumId: '',
@@ -2368,8 +2387,8 @@ class Indexer<T extends Track> {
         year: TrackExtended.enforceYearFormat(yearString) ?? 0,
         yearText: yearString ?? '',
         size: e.size,
-        dateAdded: e.dateAdded ?? 0,
-        dateModified: e.dateModified ?? 0,
+        dateAdded: dateAddedMS,
+        dateModified: dateModifiedMS,
         path: path,
         comment: '',
         description: '',

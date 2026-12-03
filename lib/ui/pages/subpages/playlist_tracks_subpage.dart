@@ -4,10 +4,10 @@ import 'package:flutter_staggered_animations/flutter_staggered_animations.dart';
 import 'package:history_manager/history_manager.dart';
 import 'package:namico_db_wrapper/namico_db_wrapper.dart';
 
-import 'package:namida/base/tracks_search_wrapper.dart';
 import 'package:namida/base/history_days_rebuilder.dart';
 import 'package:namida/base/pull_to_refresh.dart';
 import 'package:namida/base/tracks_search_widget_mixin.dart';
+import 'package:namida/base/tracks_search_wrapper.dart';
 import 'package:namida/class/jump_highlight.dart';
 import 'package:namida/class/route.dart';
 import 'package:namida/class/track.dart';
@@ -91,6 +91,9 @@ class _HistoryTracksPageState extends State<HistoryTracksPage>
 
   @override
   bool get showsMatchesInOwnOrder => true;
+
+  @override
+  bool get showsGroupedRows => !isSearching;
 
   List<int>? _filteredForResults;
   _FilteredHistory? _filteredHistory;
@@ -216,7 +219,8 @@ class _HistoryTracksPageState extends State<HistoryTracksPage>
     final yearsRow = getYearsRowWidget(
       context,
       _onYearTap,
-      trailing: NamidaIconButton(
+      filterWidget: NamidaIconButton(
+        horizontalPadding: 6.0,
         icon: isSearchBoxShown ? Broken.close_circle : Broken.filter_search,
         iconSize: 18.0,
         onPressed: () => _toggleSearchBox(!isSearchBoxShown),
@@ -325,6 +329,7 @@ class _HistoryTracksPageState extends State<HistoryTracksPage>
                     return ObxO(
                       rx: HistoryController.inst.highlightedItem,
                       builder: (context, highlightedItem) => HistoryDaysSliver(
+                        controller: daysSliverController,
                         daysCount: shownDaysLength,
                         dayItemsCount: (dayIndex) {
                           final tracks = dayItemsAt(dayIndex);

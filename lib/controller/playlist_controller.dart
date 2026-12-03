@@ -278,17 +278,19 @@ class PlaylistController extends PlaylistManager<TrackWithDate, Track, SortEntry
     );
   }
 
-  Future<void> replaceTrackInAllPlaylists(Track oldTrack, Track newTrack) async {
+  Future<void> replaceTrackInAllPlaylists(Track oldTrack, Track newTrack, {bool mergeDuplicates = false}) async {
     await replaceTheseTracksInPlaylists(
       (e) => e.track == oldTrack,
       (old) => old.copyWithTrack(newTrack),
+      mergeDuplicates: mergeDuplicates,
     );
   }
 
-  Future<void> replaceTrackInAllPlaylistsBulk(Map<Track, Track> oldNewTrack) async {
+  Future<void> replaceTrackInAllPlaylistsBulk(Map<Track, Track> oldNewTrack, {bool mergeDuplicates = false}) async {
     await replaceTheseTracksInPlaylists(
       (e) => oldNewTrack.containsKey(e.track),
       (old) => old.copyWithTrack(oldNewTrack[old.track]!),
+      mergeDuplicates: mergeDuplicates,
     );
   }
 

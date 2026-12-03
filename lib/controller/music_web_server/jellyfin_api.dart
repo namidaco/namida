@@ -156,6 +156,7 @@ class _JellyfinItem {
   static const kProviderMusicBrainzAlbumArtist = 'MusicBrainzAlbumArtist';
 
   final String? id;
+  final String? playlistItemId; // -- a track can be in a playlist more than once
   final String? name;
   final String? type;
   final String? overview;
@@ -189,6 +190,7 @@ class _JellyfinItem {
 
   const _JellyfinItem({
     this.id,
+    this.playlistItemId,
     this.name,
     this.type,
     this.overview,
@@ -252,6 +254,7 @@ class _JellyfinItem {
 
   factory _JellyfinItem.fromJson(Map<String, dynamic> j) => _JellyfinItem(
     id: j['Id'] as String?,
+    playlistItemId: j['PlaylistItemId'] as String?,
     name: j['Name'] as String?,
     type: j['Type'] as String?,
     overview: j['Overview'] as String?,

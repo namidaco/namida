@@ -11,6 +11,7 @@ import 'package:namida/controller/player_controller.dart';
 import 'package:namida/controller/settings_controller.dart';
 import 'package:namida/controller/time_ago_controller.dart';
 import 'package:namida/core/extensions.dart';
+import 'package:namida/core/themes.dart';
 import 'package:namida/core/translations/arb/app_localizations.dart';
 import 'package:namida/core/translations/arb/app_localizations_en.dart';
 import 'package:namida/core/utils.dart';
@@ -54,6 +55,7 @@ class Language {
 
       _lang ??= AppLocalizationsEn();
 
+      AppThemes.inst.refreshCJKTextLocale(language.locale);
       _currentLanguage.value = language;
 
       if (language != settings.language.value) {

@@ -288,6 +288,7 @@ class _SubsonicWebServer extends MusicWebServer {
     // -- lyrics are only fetched on play, a refresh keeps them
     final indexedTracks = forceReIndex ? null : Indexer.inst.allTracksMappedByPath;
 
+    bool didFailAnyAlbum = false;
     final stream = _fetchSongsForAlbumsBatch(
       api: api,
       server: server,
@@ -296,28 +297,37 @@ class _SubsonicWebServer extends MusicWebServer {
       splitConfig: splitConfig,
       indexedTracks: indexedTracks,
       includeVideos: settings.includeVideos.value,
+      onAlbumFailed: () => didFailAnyAlbum = true,
     );
 
     await for (final trExt in stream) {
       callback(trExt);
     }
+
+    // -- unseen tracks could be of these albums, nothing is removed
+    if (didFailAnyAlbum) serverTracksInLibrary.clear();
   }
 
-  Future<List<AlbumModel>> _fetchAllAlbums(SubsonicApi api) async {
-    final allAlbums = <AlbumModel>[];
+  Future<List<AlbumModel>> _fetchAllAlbums(SubsonicApi api) {
     const batchSize = 400;
-    int offset = 0;
-    while (true) {
-      final albumsRes = await api.api.getAlbumList('newest', size: batchSize, offset: offset);
-      if (_checkResError(authDetails.dir, albumsRes)) break;
+    final albums = _fetchAllPages(
+      pageSize: batchSize,
+      fetchPage: (offset) => _getAlbumsPage(api, offset, batchSize),
+      idOf: (album) => album.id,
+    );
+    return albums.toList();
+  }
 
-      final albums = albumsRes.response.data?.albums ?? [];
-      allAlbums.addAll(albums);
+  Future<_ServerPage<AlbumModel>> _getAlbumsPage(SubsonicApi api, int offset, int batchSize) async {
+    final albumsRes = await api.api.getAlbumList('newest', size: batchSize, offset: offset);
+    _removeLoginIfRejected(albumsRes);
 
-      if (albums.length < batchSize) break;
-      offset += batchSize;
-    }
-    return allAlbums;
+    // -- some servers answer with not found past the last page
+    final error = albumsRes.response.error;
+    if (error != null && error.code != SubsonicErrorModel.dataNotFound) throw Exception('Subsonic error: ${error.code} ${error.message}');
+
+    final albums = albumsRes.response.data?.albums ?? const [];
+    return (items: albums, total: null);
   }
 
   @override
@@ -333,7 +343,7 @@ class _SubsonicWebServer extends MusicWebServer {
     try {
       final res = await api.api.getPlaylists();
       if (res.response.error != null) {
-        _checkResError(authDetails.dir, res);
+        _removeLoginIfRejected(res);
         return null;
       }
 
@@ -349,7 +359,7 @@ class _SubsonicWebServer extends MusicWebServer {
         if (known == null || changedMS == null || known != changedMS) {
           final detail = await api.api.getPlaylist(pl.id);
           if (detail.response.error != null) {
-            _checkResError(authDetails.dir, detail);
+            _removeLoginIfRejected(detail);
           } else {
             final allSongs = detail.response.data?.songs ?? [];
             final songs = includeVideos ? allSongs : allSongs.where((s) => s.isVideo != true);
@@ -384,15 +394,9 @@ class _SubsonicWebServer extends MusicWebServer {
     }
   }
 
-  bool _checkResError(DirectoryIndex dir, SubsonicResponse res) {
-    final err = res.response.error;
-    if (err != null) {
-      if (err.code == SubsonicErrorModel.wrongUsernameOrPassword || err.code == SubsonicErrorModel.userNotAuthorized) {
-        if (dir is DirectoryIndexServer) MusicWebServerAuthDetails.manager.deleteFromDb(dir);
-        return true;
-      }
-    }
-    return false;
+  void _removeLoginIfRejected(SubsonicResponse res) {
+    final errorCode = res.response.error?.code;
+    if (errorCode == SubsonicErrorModel.wrongUsernameOrPassword || errorCode == SubsonicErrorModel.userNotAuthorized) _removeLogin();
   }
 
   Stream<TrackExtended> _fetchSongsForAlbumsBatch({
@@ -403,6 +407,7 @@ class _SubsonicWebServer extends MusicWebServer {
     required SplitArtistGenreConfigsWrapper splitConfig,
     required Map<String, TrackExtended>? indexedTracks,
     required bool includeVideos,
+    required void Function() onAlbumFailed,
   }) async* {
     const subBatchSize = 10;
     for (var i = 0; i < albums.length; i += subBatchSize) {
@@ -412,7 +417,12 @@ class _SubsonicWebServer extends MusicWebServer {
 
       for (final albumDetail in results) {
         final album = albumDetail.response.data;
-        final songs = album?.song ?? [];
+        if (album == null) {
+          final didDeleteAlbum = albumDetail.response.error?.code == SubsonicErrorModel.dataNotFound;
+          if (!didDeleteAlbum) onAlbumFailed();
+          continue;
+        }
+        final songs = album.song;
         for (final s in songs) {
           if (!includeVideos && s.isVideo == true) continue;
           final path = _serverTrackPath(serverUriParsed, s.id);

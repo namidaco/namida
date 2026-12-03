@@ -104,6 +104,7 @@ public class SafUtils(private val context: Context) {
     val dirIndices = ArrayList<Int>()
     val dirs = ArrayList<String>()
     val dirPaths = ArrayList<String>()
+    val unlistedDirPaths = ArrayList<String>()
     val projection =
         arrayOf(
             DocumentsContract.Document.COLUMN_DOCUMENT_ID,
@@ -118,33 +119,36 @@ public class SafUtils(private val context: Context) {
     while (pending.isNotEmpty()) {
       val (parentId, parentPath) = pending.removeFirst()
       val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentId)
-      val cursor =
-          try {
-            resolver.query(childrenUri, projection, null, null, null)
-          } catch (_: Exception) {
-            null
-          } ?: continue
-      var dirIndex = -1
-      cursor.use {
-        while (it.moveToNext()) {
-          val id = it.getString(0) ?: continue
-          val name = it.getString(1) ?: ""
-          if (it.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR) {
-            pending.add(id to (if (parentPath.isEmpty()) name else "$parentPath/$name"))
-            continue
+      var isFullyListed = false
+      try {
+        val cursor = resolver.query(childrenUri, projection, null, null, null)
+        var dirIndex = -1
+        cursor?.use {
+          while (it.moveToNext()) {
+            val id = it.getString(0) ?: continue
+            val name = it.getString(1) ?: ""
+            if (it.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR) {
+              pending.add(id to (if (parentPath.isEmpty()) name else "$parentPath/$name"))
+              continue
+            }
+            if (dirIndex < 0) {
+              dirIndex = dirs.size
+              dirs.add(parentId)
+              dirPaths.add(parentPath)
+            }
+            ids.add(id)
+            names.add(name)
+            sizes.add(if (it.isNull(3)) -1L else it.getLong(3))
+            modified.add(if (it.isNull(4)) -1L else it.getLong(4))
+            dirIndices.add(dirIndex)
           }
-          if (dirIndex < 0) {
-            dirIndex = dirs.size
-            dirs.add(parentId)
-            dirPaths.add(parentPath)
-          }
-          ids.add(id)
-          names.add(name)
-          sizes.add(if (it.isNull(3)) -1L else it.getLong(3))
-          modified.add(if (it.isNull(4)) -1L else it.getLong(4))
-          dirIndices.add(dirIndex)
+          val extras = it.extras
+          val isStillLoading = extras?.getBoolean(DocumentsContract.EXTRA_LOADING) == true
+          val hasError = extras?.getString(DocumentsContract.EXTRA_ERROR) != null
+          isFullyListed = !isStillLoading && !hasError
         }
-      }
+      } catch (_: Exception) {}
+      if (!isFullyListed) unlistedDirPaths.add(parentPath)
     }
     return mapOf(
         "ids" to ids,
@@ -154,6 +158,7 @@ public class SafUtils(private val context: Context) {
         "dirIndices" to dirIndices,
         "dirs" to dirs,
         "dirPaths" to dirPaths,
+        "unlistedDirPaths" to unlistedDirPaths,
     )
   }
 

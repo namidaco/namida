@@ -17,6 +17,7 @@ class HistoryDaysSliver extends StatelessWidget {
   final double itemsBottomPadding;
   final Widget Function(BuildContext context, int dayIndex) headerBuilder;
   final Widget Function(BuildContext context, int dayIndex, int itemIndex) itemBuilder;
+  final HistoryDaysSliverController? controller;
 
   const HistoryDaysSliver({
     super.key,
@@ -28,6 +29,7 @@ class HistoryDaysSliver extends StatelessWidget {
     required this.itemsBottomPadding,
     required this.headerBuilder,
     required this.itemBuilder,
+    this.controller,
   });
 
   @override
@@ -51,6 +53,7 @@ class HistoryDaysSliver extends StatelessWidget {
     );
     return _PinnedDayHeaderSliver(
       daysLayout: daysLayout,
+      controller: controller,
       headerBuilder: headerBuilder,
       list: _HistoryDaysList(
         daysLayout: daysLayout,
@@ -60,13 +63,22 @@ class HistoryDaysSliver extends StatelessWidget {
   }
 }
 
+class HistoryDaysSliverController {
+  _RenderPinnedDayHeaderSliver? _renderObject;
+
+  /// [newRowOf] maps a row of a day to its row in the rows the sliver gets next.
+  void keepTopRowInPlace(int Function(int dayIndex, int rowIndex) newRowOf) => _renderObject?._keepTopRowInPlace(newRowOf);
+}
+
 class _PinnedDayHeaderSliver extends RenderObjectWidget {
   final _HistoryDaysLayout daysLayout;
+  final HistoryDaysSliverController? controller;
   final Widget Function(BuildContext context, int dayIndex) headerBuilder;
   final Widget list;
 
   const _PinnedDayHeaderSliver({
     required this.daysLayout,
+    required this.controller,
     required this.headerBuilder,
     required this.list,
   });
@@ -99,12 +111,19 @@ class _PinnedDayHeaderElement extends RenderObjectElement {
   void mount(Element? parent, Object? newSlot) {
     super.mount(parent, newSlot);
     renderObject._element = this;
+    widget.controller?._renderObject = renderObject;
     _list = updateChild(_list, widget.list, null);
   }
 
   @override
   void update(_PinnedDayHeaderSliver newWidget) {
+    final oldController = widget.controller;
     super.update(newWidget);
+    final controller = newWidget.controller;
+    if (controller != oldController) {
+      oldController?._renderObject = null;
+      controller?._renderObject = renderObject;
+    }
     _list = updateChild(_list, newWidget.list, null);
     renderObject.scheduleLayoutCallback();
   }
@@ -118,6 +137,7 @@ class _PinnedDayHeaderElement extends RenderObjectElement {
   @override
   void unmount() {
     renderObject._element = null;
+    widget.controller?._renderObject = null;
     super.unmount();
   }
 
@@ -210,15 +230,35 @@ class _RenderPinnedDayHeaderSliver extends RenderSliver with RenderSliverHelpers
   @override
   void layoutCallback() => _element!._buildHeader(_headerDayIndex);
 
+  _TopRowAnchor? _topRowAnchor;
+
+  void _keepTopRowInPlace(int Function(int dayIndex, int rowIndex) newRowOf) {
+    if (geometry == null) return;
+    final scrollOffset = constraints.scrollOffset;
+    if (scrollOffset <= 0.0) return;
+    _topRowAnchor = _daysLayout.topRowAnchorAt(scrollOffset, newRowOf);
+  }
+
   @override
   void performLayout() {
+    final daysLayout = _daysLayout;
+    final scrollOffset = constraints.scrollOffset;
+    final topRowAnchor = _topRowAnchor;
+    if (topRowAnchor != null && !identical(topRowAnchor.daysLayout, daysLayout)) {
+      _topRowAnchor = null;
+      final anchorOffset = daysLayout.offsetOfAnchor(topRowAnchor);
+      final correction = anchorOffset == null ? 0.0 : anchorOffset - scrollOffset;
+      if (correction != 0.0) {
+        geometry = SliverGeometry(scrollOffsetCorrection: correction);
+        return;
+      }
+    }
+
     final list = _list!;
     list.layout(constraints, parentUsesSize: true);
     final listGeometry = list.geometry!;
     geometry = listGeometry;
 
-    final daysLayout = _daysLayout;
-    final scrollOffset = constraints.scrollOffset;
     final isPinned = scrollOffset > 0.0 && scrollOffset < listGeometry.scrollExtent;
     final dayIndex = isPinned ? daysLayout.dayAtOffset(scrollOffset) : null;
     if (_shouldBuildHeader || dayIndex != _headerDayIndex) {
@@ -527,6 +567,33 @@ class _HistoryDaysLayout {
     return childOffsetInDay(dayIndex, childIndex);
   }
 
+  _TopRowAnchor? topRowAnchorAt(double offset, int Function(int dayIndex, int rowIndex) newRowOf) {
+    if (daysCount == 0) return null;
+    final dayIndex = dayAtOffset(offset);
+    final offsetInDay = offset - dayStartOffset(dayIndex);
+    final offsetInItems = offsetInDay - _firstItemOffset;
+    if (offsetInItems < 0.0) return _TopRowAnchor(this, dayIndex, null, offsetInDay);
+    final rowIndex = offsetInItems ~/ itemExtent;
+    final itemsCount = _itemsBefore[dayIndex + 1] - _itemsBefore[dayIndex];
+    if (rowIndex >= itemsCount) {
+      final nextDayIndex = dayIndex + 1;
+      final offsetFromNextDay = offset - dayStartOffset(nextDayIndex);
+      return _TopRowAnchor(this, nextDayIndex, null, offsetFromNextDay);
+    }
+    final newRowIndex = newRowOf(dayIndex, rowIndex);
+    final offsetInRow = offsetInItems - rowIndex * itemExtent;
+    return _TopRowAnchor(this, dayIndex, newRowIndex, offsetInRow);
+  }
+
+  double? offsetOfAnchor(_TopRowAnchor anchor) {
+    final dayIndex = anchor.dayIndex;
+    if (dayIndex > daysCount) return null; // -- days changed before the next layout
+    final dayStart = dayStartOffset(dayIndex);
+    final rowIndex = anchor.rowIndex;
+    final anchorStart = rowIndex == null ? dayStart : dayStart + _firstItemOffset + rowIndex * itemExtent;
+    return anchorStart + anchor.offsetFromStart;
+  }
+
   int childAtOffset(double offset) {
     final dayIndex = dayAtOffset(offset);
     final headerChild = headerChildOf(dayIndex);
@@ -538,4 +605,14 @@ class _HistoryDaysLayout {
     final itemIndex = (offsetInDay - _firstItemOffset) ~/ itemExtent;
     return headerChild + 1 + itemIndex;
   }
+}
+
+/// [rowIndex] is already in the rows of the next layout, null anchors to the start of the day.
+class _TopRowAnchor {
+  final _HistoryDaysLayout daysLayout;
+  final int dayIndex;
+  final int? rowIndex;
+  final double offsetFromStart;
+
+  const _TopRowAnchor(this.daysLayout, this.dayIndex, this.rowIndex, this.offsetFromStart);
 }

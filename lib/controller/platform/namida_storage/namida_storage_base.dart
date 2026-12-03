@@ -119,6 +119,9 @@ class SafTreeListing {
   final List<String> dirs;
   final List<String> dirPaths;
 
+  /// folders the provider failed to list, or only listed some of.
+  final List<String> unlistedDirPaths;
+
   const SafTreeListing({
     required this.ids,
     required this.names,
@@ -127,6 +130,7 @@ class SafTreeListing {
     required this.dirIndices,
     required this.dirs,
     required this.dirPaths,
+    required this.unlistedDirPaths,
   });
 
   factory SafTreeListing.fromMap(Map<String, Object?> map) => SafTreeListing(
@@ -137,6 +141,7 @@ class SafTreeListing {
     dirIndices: List<int>.from(map['dirIndices'] as List, growable: false),
     dirs: List<String>.from(map['dirs'] as List, growable: false),
     dirPaths: List<String>.from(map['dirPaths'] as List, growable: false),
+    unlistedDirPaths: List<String>.from(map['unlistedDirPaths'] as List, growable: false),
   );
 
   int get length => ids.length;

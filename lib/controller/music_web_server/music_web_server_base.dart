@@ -108,6 +108,11 @@ abstract class MusicWebServer {
     return details == null ? null : _ServerFileSourceUrl(details);
   }
 
+  void _removeLogin() {
+    final dir = authDetails.dir;
+    if (dir is DirectoryIndexServer) MusicWebServerAuthDetails.manager.deleteFromDb(dir);
+  }
+
   void dispose();
 
   static FutureOr<WebStreamUriDetails?> baseUrlToActualUrl(
@@ -263,6 +268,53 @@ Future<T> _retryOnceIfDisconnected<T>(Future<T> Function() request) async {
   } on DioException catch (e) {
     if (e.response != null) rethrow;
     return request();
+  }
+}
+
+/// reads a server list to the total of the first page, or to an empty page when the server sends no total.
+/// with a total the offset moves by [pageSize] since pages can come shorter, without one it moves by the items received.
+/// a page without a new id means the server ignores the offset. it throws then, callers treat a throw as not reaching the end.
+/// without a total, a short page before it already had the whole list, so the list ends there.
+Stream<T> _fetchAllPages<T>({
+  required int pageSize,
+  required Future<_ServerPage<T>> Function(int offset) fetchPage,
+  required Object? Function(T item) idOf,
+}) async* {
+  int? total;
+  final allIds = <Object>{};
+  Set<Object> previousPageIds = const {};
+  int previousPageLength = pageSize;
+  int offset = 0;
+  bool hasMore = true;
+  while (hasMore) {
+    final page = await fetchPage(offset);
+    if (offset == 0) total = page.total;
+    final items = page.items;
+    // -- with a total the loop already ends, the previous page is enough to catch an ignored offset
+    final pageIds = total == null ? allIds : <Object>{};
+    bool hasNewId = false;
+    for (final item in items) {
+      final id = idOf(item);
+      if (id != null && pageIds.add(id) && !previousPageIds.contains(id)) hasNewId = true;
+    }
+    if (items.isNotEmpty && !hasNewId) {
+      final wasWholeListSent = total == null && previousPageLength < pageSize;
+      if (wasWholeListSent) return;
+      throw _ServerPagesException('page at offset $offset has no new items, the server ignores the offset');
+    }
+    for (final item in items) {
+      yield item;
+    }
+
+    previousPageLength = items.length;
+    if (total == null) {
+      offset += items.length;
+      hasMore = items.isNotEmpty;
+    } else {
+      offset += pageSize;
+      hasMore = offset < total;
+      previousPageIds = pageIds;
+    }
   }
 }
 
@@ -423,6 +475,27 @@ class _ServerDiffManager {
     return true;
   }
 
+  /// a folder that couldn't be listed can't tell what was removed from it.
+  void markFolderExists(String serverFolderPath) {
+    final folderSegments = _splitRemotePath(serverFolderPath);
+    existingLibraryMapSoonToBeRemoved.removeWhere((trackPath, _) {
+      final serverPath = MusicWebServer.baseUrlToId(trackPath);
+      return serverPath != null && _startsWithSegments(_splitRemotePath(serverPath), folderSegments);
+    });
+  }
+
+  /// [markFolderExists] for servers whose ids aren't paths, by [TrackExtended.serverFolder]. the root is empty.
+  void markNamedFolderExists(String serverFolder) {
+    final folderSegments = _splitRemotePath(serverFolder);
+    if (folderSegments.isEmpty) return existingLibraryMapSoonToBeRemoved.clear();
+    existingLibraryMapSoonToBeRemoved.removeWhere((trackPath, _) {
+      final trackFolder = Indexer.inst.allTracksMappedByPath[trackPath]?.serverFolder;
+      // -- root or indexed before server folders, can't tell
+      if (trackFolder == null) return true;
+      return _startsWithSegments(_splitRemotePath(trackFolder), folderSegments);
+    });
+  }
+
   bool _checkCanSkipScan(String fullPath, DateTime? remoteDateModified) {
     final remoteModifiedMs = remoteDateModified?.millisecondsSinceEpoch;
     if (remoteModifiedMs != null && remoteModifiedMs >= 0) {
@@ -437,6 +510,12 @@ class _ServerDiffManager {
 
     return false;
   }
+}
+
+@visibleForTesting
+void debugMarkNamedFolderExists(Map<String, int> serverTracksInLibrary, String serverFolder) {
+  final diffManager = _ServerDiffManager(Uri(), serverTracksInLibrary, (_) {});
+  diffManager.markNamedFolderExists(serverFolder);
 }
 
 // by claude
@@ -511,6 +590,15 @@ class MusicWebServerError {
     required this.code,
     required this.message,
   });
+}
+
+class _ServerPagesException implements Exception {
+  final String message;
+
+  const _ServerPagesException(this.message);
+
+  @override
+  String toString() => 'Server pages: $message';
 }
 
 class MediaUrlParseResult {
@@ -854,3 +942,5 @@ class _MusicWebServerAuthManager {
     );
   }
 }
+
+typedef _ServerPage<T> = ({List<T> items, int? total});

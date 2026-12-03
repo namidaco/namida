@@ -302,6 +302,34 @@ void main() {
         expect(requests.length, 3);
       });
 
+      test('a server that ignores the start is an error, not the same page again', () async {
+        onRequest = (request) => replyJson(request, {
+          'MediaContainer': {
+            'totalSize': 1000,
+            'Metadata': [for (int i = 0; i < 400; i++) itemJson(extra: {'ratingKey': '$i'})],
+          },
+        });
+        await expectLater(debugPlexItemKeys('http://127.0.0.1:${fakeServer.port}'), throwsA(anything));
+        expect(requests.length, 2);
+      });
+
+      test('a track that is in a playlist more than once is read fully', () async {
+        const total = 1000;
+        onRequest = (request) {
+          final start = int.parse(request.uri.queryParameters['X-Plex-Container-Start']!);
+          replyJson(request, {
+            'MediaContainer': {
+              'totalSize': total,
+              'Metadata': [
+                for (int i = start; i < start + 400 && i < total; i++) itemJson(extra: {'ratingKey': '18', 'playlistItemID': i}),
+              ],
+            },
+          });
+        };
+        final keys = await debugPlexItemKeys('http://127.0.0.1:${fakeServer.port}');
+        expect(keys.length, total);
+      });
+
       test('playing asks for the file and keeps the token out of the url', () async {
         onRequest = (request) => replyJson(request, {
           'MediaContainer': {
@@ -512,6 +540,181 @@ void main() {
       });
       expect(text, 'first\nsecond\n');
       expect(debugJellyfinLyricsToText({'Lyrics': <dynamic>[]}), '');
+    });
+
+    group('library fetch', () {
+      late HttpServer fakeServer;
+      final requestedPaths = <String>[];
+      final authErrorCodes = <int?>[];
+      late Future<void> Function(HttpRequest request, int startIndex) onItemsRequest;
+      int loginStatus = 200;
+
+      setUp(() async {
+        requestedPaths.clear();
+        authErrorCodes.clear();
+        loginStatus = 200;
+        fakeServer = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+        fakeServer.listen((request) async {
+          final path = request.uri.path;
+          requestedPaths.add(path);
+          if (path == '/Users/AuthenticateByName') {
+            request.response.statusCode = loginStatus;
+            request.response.headers.contentType = ContentType.json;
+            request.response.write(
+              jsonEncode({
+                'AccessToken': 'TOKEN',
+                'User': {'Id': 'user'},
+              }),
+            );
+            await request.response.close();
+            return;
+          }
+          final startIndex = int.parse(request.uri.queryParameters['StartIndex']!);
+          await onItemsRequest(request, startIndex);
+        });
+      });
+      tearDown(() => fakeServer.close(force: true));
+
+      Future<void> replyIds(HttpRequest request, Iterable<String> ids, {int? total}) async {
+        request.response.headers.contentType = ContentType.json;
+        request.response.write(
+          jsonEncode({
+            'Items': [
+              for (final id in ids) {'Id': id},
+            ],
+            'TotalRecordCount': ?total,
+          }),
+        );
+        await request.response.close();
+      }
+
+      Future<void> replyItems(HttpRequest request, int startIndex) => replyIds(request, ['a', 'b', 'c'].skip(startIndex).take(2));
+
+      Future<void> replyStatus(HttpRequest request, int statusCode) async {
+        request.response.statusCode = statusCode;
+        await request.response.close();
+      }
+
+      Future<void> dropConnection(HttpRequest request) async {
+        final socket = await request.response.detachSocket(writeHeaders: false);
+        socket.destroy();
+      }
+
+      Future<({List<String?> ids, Object? error})> fetchAll() async {
+        final ids = <String?>[];
+        final stream = debugJellyfinMediaIds(
+          'http://127.0.0.1:${fakeServer.port}',
+          removeLoginIfRejected: (statusCode) {
+            if (statusCode == 401) authErrorCodes.add(statusCode);
+          },
+        );
+        try {
+          await stream.forEach(ids.add);
+        } catch (e) {
+          return (ids: ids, error: e);
+        }
+        return (ids: ids, error: null);
+      }
+
+      test('every page is read', () async {
+        onItemsRequest = replyItems;
+        final result = await fetchAll();
+        expect(result.ids, ['a', 'b', 'c']);
+        expect(result.error, isNull);
+      });
+
+      test('pages shorter than asked do not end the library', () async {
+        onItemsRequest = (request, startIndex) => replyIds(request, ['a', 'b', 'c'].skip(startIndex).take(1));
+        final result = await fetchAll();
+        expect(result.ids, ['a', 'b', 'c']);
+        expect(result.error, isNull);
+      });
+
+      test('with a total, the library is read to it and the total is asked once', () async {
+        int totalAskedCount = 0;
+        onItemsRequest = (request, startIndex) {
+          final isTotalAsked = request.uri.queryParameters['EnableTotalRecordCount'] == 'true';
+          if (isTotalAsked) totalAskedCount++;
+          // -- a page can come shorter than asked
+          final ids = ['a', 'b', 'c', 'd', 'e'].skip(startIndex).take(2).where((id) => id != 'b');
+          return replyIds(request, ids, total: isTotalAsked ? 5 : null);
+        };
+        final result = await fetchAll();
+        expect(result.ids, ['a', 'c', 'd', 'e']);
+        expect(result.error, isNull);
+        expect(requestedPaths.where((path) => path == '/Items').length, 3);
+        expect(totalAskedCount, 1);
+      });
+
+      test('a server that ignores the start index is an error, not an endless fetch', () async {
+        onItemsRequest = (request, _) => replyIds(request, ['a', 'b']);
+        final result = await fetchAll();
+        expect(result.ids, ['a', 'b']);
+        expect(result.error, isNotNull);
+
+        // -- a short page already had the whole library
+        onItemsRequest = (request, _) => replyIds(request, ['a']);
+        final small = await fetchAll();
+        expect(small.ids, ['a']);
+        expect(small.error, isNull);
+      });
+
+      test('a dropped connection is tried once more', () async {
+        int drops = 0;
+        onItemsRequest = (request, startIndex) {
+          if (startIndex == 2 && drops++ == 0) return dropConnection(request);
+          return replyItems(request, startIndex);
+        };
+        final result = await fetchAll();
+        expect(result.ids, ['a', 'b', 'c']);
+        expect(result.error, isNull);
+      });
+
+      test('a page that keeps failing is an error, not the end of the library', () async {
+        final failures = <Future<void> Function(HttpRequest request)>[
+          dropConnection,
+          (request) => replyStatus(request, 404),
+          (request) => replyStatus(request, 500),
+          (request) => replyStatus(request, 503),
+          (request) async {
+            request.response.headers.contentType = ContentType.html;
+            request.response.write('<html></html>');
+            await request.response.close();
+          },
+        ];
+        for (final failingStart in [0, 2]) {
+          for (final fail in failures) {
+            onItemsRequest = (request, startIndex) => startIndex == failingStart ? fail(request) : replyItems(request, startIndex);
+            final result = await fetchAll();
+            expect(result.error, isNotNull);
+            expect(result.ids, failingStart == 0 ? isEmpty : ['a', 'b']);
+          }
+        }
+        expect(authErrorCodes, isEmpty);
+      });
+
+      test('a rejected token is an error that removes the login', () async {
+        onItemsRequest = (request, _) => replyStatus(request, 401);
+        final result = await fetchAll();
+        expect(result.error, isNotNull);
+        expect(result.ids, isEmpty);
+        expect(authErrorCodes, [401]);
+      });
+
+      test('a login that could not be done asks for nothing', () async {
+        onItemsRequest = replyItems;
+        loginStatus = 503;
+        final unreachable = await fetchAll();
+        expect(unreachable.error, isNotNull);
+        expect(authErrorCodes, isEmpty);
+
+        loginStatus = 401;
+        final rejected = await fetchAll();
+        expect(rejected.error, isNotNull);
+        expect(authErrorCodes, [401]);
+
+        expect(requestedPaths, isNot(contains('/Items')));
+      });
     });
   });
 
@@ -736,4 +939,347 @@ void main() {
       expect(debugSubsonicLyricsToText({'structuredLyrics': <dynamic>[]}), '');
     });
   });
+
+  group('a refresh that fails keeps the tracks it could not see', () {
+    Map<String, int> libraryOf(DirectoryIndexServer dir, List<String> ids) {
+      final serverUri = Uri.parse(dir.toDbKey());
+      final trackPaths = ids.map((id) => serverUri.replace(queryParameters: {...serverUri.queryParameters, 'd': id}).toString());
+      return {for (final trackPath in trackPaths) trackPath: 1};
+    }
+
+    Future<({Set<String?> removedIds, Object? error})> refresh(DirectoryIndexServer dir, List<String> ids) async {
+      final library = libraryOf(dir, ids);
+      final webServer = debugCreateServer(dir, 'password')!;
+      try {
+        await webServer.fetchAllMusicAndProcess(
+          library,
+          (trExt) => library.remove(trExt.path),
+          forceReIndex: false,
+        );
+      } catch (e) {
+        return (removedIds: <String?>{}, error: e);
+      } finally {
+        webServer.dispose();
+      }
+      return (removedIds: library.keys.map(MusicWebServer.baseUrlToId).toSet(), error: null);
+    }
+
+    const folderTracks = [
+      '/keep/a.mp3',
+      '/keep/sub/b.mp3',
+      '/keep it/c.mp3',
+      '/gone/d.mp3',
+      '/e.mp3',
+    ];
+    const removedWhenKeepFails = {'/keep it/c.mp3', '/gone/d.mp3', '/e.mp3'};
+
+    group('webdav', () {
+      late HttpServer fakeServer;
+      late Future<bool> Function(HttpRequest request, String folder) failFolder;
+
+      String responseXml(String folder) {
+        final encoded = Uri.encodeFull(folder);
+        return '<d:response><d:href>$encoded</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop>'
+            '<d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>';
+      }
+
+      setUp(() async {
+        fakeServer = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+        fakeServer.listen((request) async {
+          await request.drain<void>();
+          final folder = request.uri.path.endsWith('/') ? Uri.decodeFull(request.uri.path) : '${Uri.decodeFull(request.uri.path)}/';
+          if (await failFolder(request, folder)) return;
+          final folders = folder == '/' ? ['/', '/keep/', '/keep it/'] : [folder];
+          request.response.statusCode = 207;
+          request.response.headers.contentType = ContentType('application', 'xml', charset: 'utf-8');
+          request.response.write('<?xml version="1.0"?><d:multistatus xmlns:d="DAV:">${folders.map(responseXml).join()}</d:multistatus>');
+          await request.response.close();
+        });
+      });
+      tearDown(() => fakeServer.close(force: true));
+
+      DirectoryIndexServer dirOf() => DirectoryIndexServer.raw('http://127.0.0.1:${fakeServer.port}', DirectoryIndexType.webdav, 'user');
+
+      Future<bool> Function(HttpRequest request, String folder) failWith(String failingFolder, Future<void> Function(HttpRequest request) fail) {
+        return (request, folder) async {
+          if (folder != failingFolder) return false;
+          await fail(request);
+          return true;
+        };
+      }
+
+      final failures = <Future<void> Function(HttpRequest request)>[
+        for (final statusCode in [403, 404, 500, 503])
+          (request) {
+            request.response.statusCode = statusCode;
+            return request.response.close();
+          },
+        (request) async {
+          request.response.write('<html></html>');
+          await request.response.close();
+        },
+        (request) async {
+          final socket = await request.response.detachSocket(writeHeaders: false);
+          socket.destroy();
+        },
+      ];
+
+      test('nothing fails', () async {
+        failFolder = (_, _) async => false;
+        final result = await refresh(dirOf(), folderTracks);
+        expect(result.error, isNull);
+        expect(result.removedIds, folderTracks.toSet());
+      });
+
+      test('a subfolder fails', () async {
+        for (final fail in failures) {
+          failFolder = failWith('/keep/', fail);
+          final result = await refresh(dirOf(), folderTracks);
+          expect(result.error, isNull);
+          expect(result.removedIds, removedWhenKeepFails);
+        }
+      });
+
+      test('the root fails', () async {
+        for (final fail in failures) {
+          failFolder = failWith('/', fail);
+          final result = await refresh(dirOf(), folderTracks);
+          expect(result.error, isNotNull);
+        }
+      });
+    });
+
+    test('a document tree folder that could not be listed', () {
+      const folderOfId = {'a': 'Music', 'b': 'Music/sub', 'c': 'Music 2', 'd': 'Other/Music', 'root': null};
+      final dir = DirectoryIndexServer.saf('content://com.app.documents/tree/root');
+      final library = libraryOf(dir, folderOfId.keys.toList());
+      final indexed = Indexer.inst.allTracksMappedByPath;
+      for (final trackPath in library.keys) {
+        final folder = folderOfId[MusicWebServer.baseUrlToId(trackPath)];
+        final itemJson = {'Id': 'id', 'Name': 'Song', 'Path': folder == null ? '/song.mp3' : '/$folder/song.mp3'};
+        indexed[trackPath] = debugJellyfinItemToTrack(itemJson, splitConfig: splitConfig, server: dir.toDbKey());
+      }
+      addTearDown(() => library.keys.forEach(indexed.remove));
+
+      Set<String?> removedIdsWhenFails(String folder) {
+        final remaining = {...library};
+        debugMarkNamedFolderExists(remaining, folder);
+        return remaining.keys.map(MusicWebServer.baseUrlToId).toSet();
+      }
+
+      expect(removedIdsWhenFails('Music'), {'c', 'd'});
+      expect(removedIdsWhenFails('Music/sub'), {'a', 'c', 'd'});
+      expect(removedIdsWhenFails('Other'), {'a', 'b', 'c'});
+      expect(removedIdsWhenFails(''), isEmpty);
+    });
+
+    group('ftp', () {
+      late _FakeFtpServer fakeServer;
+      setUp(() async => fakeServer = await _FakeFtpServer.start());
+      tearDown(() => fakeServer.close());
+
+      DirectoryIndexServer dirOf() => DirectoryIndexServer.fromHost('127.0.0.1', null, null, DirectoryIndexType.ftp, 'user', '${fakeServer.port}');
+
+      test('nothing fails', () async {
+        final result = await refresh(dirOf(), folderTracks);
+        expect(result.error, isNull);
+        expect(result.removedIds, folderTracks.toSet());
+      });
+
+      test('a subfolder fails', () async {
+        for (final failure in _FakeFtpFailure.values) {
+          fakeServer.failures = {'/keep': failure};
+          final result = await refresh(dirOf(), folderTracks);
+          expect(result.error, isNull, reason: failure.name);
+          expect(result.removedIds, removedWhenKeepFails, reason: failure.name);
+        }
+      });
+
+      test('the root fails', () async {
+        for (final failure in _FakeFtpFailure.values) {
+          fakeServer.failures = {'/': failure};
+          final result = await refresh(dirOf(), folderTracks);
+          expect(result.error, isNotNull, reason: failure.name);
+        }
+      });
+    });
+
+    group('subsonic', () {
+      late HttpServer fakeServer;
+      late Map<String, Object?> Function(int offset) albumListReply;
+      late Map<String, Object?> Function(String albumId) albumReply;
+
+      Map<String, Object?> errorReply(int code) => {
+        'status': 'failed',
+        'error': {'code': code, 'message': 'reason'},
+      };
+      Map<String, Object?> albumJson(String id, List<String> songIds) => {
+        'id': id,
+        'name': id,
+        'songCount': songIds.length,
+        'duration': 10,
+        'song': [
+          for (final songId in songIds) {'id': songId, 'title': songId, 'isDir': false},
+        ],
+      };
+      Map<String, Object?> listReplyOf(List<String> albumIds) => {
+        'status': 'ok',
+        'albumList': {
+          'album': [for (final id in albumIds) albumJson(id, const [])],
+        },
+      };
+
+      setUp(() async {
+        albumListReply = (_) => listReplyOf(['one', 'two']);
+        albumReply = (albumId) => {'status': 'ok', 'album': albumJson(albumId, ['$albumId-song'])};
+        fakeServer = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+        fakeServer.listen((request) async {
+          final query = request.uri.queryParameters;
+          final isList = request.uri.path.contains('getAlbumList');
+          final reply = isList ? albumListReply(int.parse(query['offset']!)) : albumReply(query['id']!);
+          request.response.headers.contentType = ContentType.json;
+          request.response.write(
+            jsonEncode({
+              'subsonic-response': {'version': '1.16.1', 'type': 'fake', 'serverVersion': '1', 'openSubsonic': true, ...reply},
+            }),
+          );
+          await request.response.close();
+        });
+      });
+      tearDown(() => fakeServer.close(force: true));
+
+      DirectoryIndexServer dirOf() => DirectoryIndexServer.raw('http://127.0.0.1:${fakeServer.port}', DirectoryIndexType.subsonic, 'user');
+      const songIds = ['one-song', 'two-song', 'gone-song'];
+
+      test('nothing fails', () async {
+        final result = await refresh(dirOf(), songIds);
+        expect(result.error, isNull);
+        expect(result.removedIds, {'gone-song'});
+      });
+
+      test('an album error keeps everything, a deleted album does not', () async {
+        for (final code in [0, 10, 30, 60]) {
+          albumReply = (albumId) => albumId == 'two' ? errorReply(code) : {'status': 'ok', 'album': albumJson(albumId, ['$albumId-song'])};
+          final result = await refresh(dirOf(), songIds);
+          expect(result.error, isNull);
+          expect(result.removedIds, isEmpty, reason: '$code');
+        }
+        albumReply = (albumId) => albumId == 'two' ? errorReply(70) : {'status': 'ok', 'album': albumJson(albumId, ['$albumId-song'])};
+        final result = await refresh(dirOf(), songIds);
+        expect(result.removedIds, {'two-song', 'gone-song'});
+      });
+
+      test('an albums list error is an error, not found past the last page is the end', () async {
+        for (final code in [0, 10, 30, 60]) {
+          albumListReply = (_) => errorReply(code);
+          final result = await refresh(dirOf(), songIds);
+          expect(result.error, isNotNull, reason: '$code');
+        }
+        final firstPage = [for (int i = 0; i < 400; i++) 'album$i'];
+        albumListReply = (offset) => offset == 0 ? listReplyOf(firstPage) : errorReply(70);
+        final result = await refresh(dirOf(), ['album0-song', 'album399-song', 'gone-song']);
+        expect(result.error, isNull);
+        expect(result.removedIds, {'gone-song'});
+      });
+
+      test('a server with smaller pages than asked is read fully, one that ignores the offset is an error', () async {
+        final albumIds = [for (int i = 0; i < 250; i++) 'album$i'];
+        albumListReply = (offset) => listReplyOf(albumIds.skip(offset).take(100).toList());
+        final capped = await refresh(dirOf(), ['album0-song', 'album249-song', 'gone-song']);
+        expect(capped.error, isNull);
+        expect(capped.removedIds, {'gone-song'});
+
+        final fullPage = [for (int i = 0; i < 400; i++) 'album$i'];
+        albumListReply = (_) => listReplyOf(fullPage);
+        final ignored = await refresh(dirOf(), ['album0-song', 'gone-song']);
+        expect(ignored.error, isNotNull);
+      });
+    });
+  });
+}
+
+enum _FakeFtpFailure {
+  noSuchFolder,
+  transferAborted,
+  serviceClosing,
+  connectionDropped,
+}
+
+class _FakeFtpServer {
+  static const _subfolders = {
+    '/': ['keep', 'keep it'],
+  };
+
+  final ServerSocket _controlServer;
+  Map<String, _FakeFtpFailure> failures = const {};
+
+  _FakeFtpServer._(this._controlServer) {
+    _controlServer.listen(_serve);
+  }
+
+  static Future<_FakeFtpServer> start() async {
+    final controlServer = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    return _FakeFtpServer._(controlServer);
+  }
+
+  int get port => _controlServer.port;
+
+  Future<void> close() => _controlServer.close();
+
+  Future<void> _serve(Socket control) async {
+    void reply(String text) => control.write('$text\r\n');
+    ServerSocket? dataServer;
+    reply('220 ready');
+    try {
+      final lines = control.cast<List<int>>().transform(utf8.decoder).transform(const LineSplitter());
+      await for (final line in lines) {
+        final command = line.splitFirst(' ');
+        switch (command) {
+          case 'USER':
+            reply('331 password');
+          case 'PASS':
+            reply('230 logged in');
+          case 'FEAT':
+            reply('211-Features\r\n MLST\r\n UTF8\r\n211 End');
+          case 'PASV':
+            final server = dataServer = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+            final dataPort = server.port;
+            reply('227 Entering Passive Mode (127,0,0,1,${dataPort ~/ 256},${dataPort % 256})');
+          case 'MLSD':
+            final server = dataServer!;
+            final folder = line.substring('MLSD '.length);
+            switch (failures[folder]) {
+              case _FakeFtpFailure.noSuchFolder:
+                reply('550 not found');
+              case _FakeFtpFailure.serviceClosing:
+                reply('421 closing');
+              case _FakeFtpFailure.connectionDropped:
+                control.destroy();
+              case _FakeFtpFailure.transferAborted:
+                reply('150 opening');
+                final data = await server.first;
+                await data.close();
+                reply('426 aborted');
+              case null:
+                reply('150 opening');
+                final data = await server.first;
+                final names = _subfolders[folder] ?? const <String>[];
+                for (final name in names) {
+                  data.write('type=dir;modify=20200101000000; $name\r\n');
+                }
+                await data.flush();
+                await data.close();
+                reply('226 done');
+            }
+            await server.close();
+          default:
+            reply('200 ok');
+        }
+      }
+    } catch (_) {
+    } finally {
+      await dataServer?.close();
+      control.destroy();
+    }
+  }
 }

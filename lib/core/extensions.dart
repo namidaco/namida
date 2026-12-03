@@ -125,11 +125,12 @@ extension TracksWithDatesUtils on List<Selectable> {
 
   int? getDateAddedEffective() {
     int? best;
+    final minimumMS = FileStatsUtils.minimumFileDateMS;
 
     for (final e in this) {
       final track = e.track;
       final dateAdded = track.dateAdded;
-      if (dateAdded > _minimumFileDateMilli && (best == null || dateAdded < best)) best = dateAdded;
+      if (dateAdded > minimumMS && (best == null || dateAdded < best)) best = dateAdded;
     }
 
     return best;
@@ -1266,13 +1267,13 @@ extension FileUtils on File {
   }
 }
 
-final _minimumFileDateMicro = DateTime(1980).microsecondsSinceEpoch + 1;
-final _minimumFileDateMilli = DateTime(1980).millisecondsSinceEpoch + 1;
-
 extension FileStatsUtils on FileStat {
   /// modification times can be as coarse as 2 seconds (FAT), an entry modified this recently can change again without its time changing.
   static const _kModifiedGranularityMS = 2000;
   static const kNotReusableModifiedMS = -1;
+
+  static final minimumFileDateMS = DateTime(1980).millisecondsSinceEpoch + 1;
+  static final _minimumFileDateMicro = DateTime(1980).microsecondsSinceEpoch + 1;
 
   /// call before listing the directory, changes made during the listing can keep the same time.
   int getReusableModifiedMS() {

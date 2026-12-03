@@ -8,11 +8,12 @@ class _YoutubeHistoryLinker {
   void init(String directory) {
     _dbDirectory = directory;
     _ensureDBOpened();
-    ConnectivityController.inst.registerOnConnectionRestored(_onConnectionRestored);
   }
 
-  void dispose() {
-    _pendingRequestsDBIdle?.close();
+  void onAccountChanged() => _ensureDBOpened();
+
+  void _retryOnConnectionRestored() {
+    ConnectivityController.inst.registerOnConnectionRestored(_onConnectionRestored);
   }
 
   void _onConnectionRestored() {
@@ -26,10 +27,14 @@ class _YoutubeHistoryLinker {
 
     _dbOpenedAccId = accId;
     _pendingRequestsDBIdle?.close();
-    if (accId == null) return;
-    _pendingRequestsDBIdle = DBWrapper.open(_dbDirectory, 'pending_history_$accId')..claimFreeSpaceAndCheckpoint();
+    _pendingRequestsDBIdle = null;
     _pendingRequestsCompleter?.completeIfWasnt();
     _pendingRequestsCompleter = null;
+    if (accId == null) return;
+    final db = DBWrapper.open(_dbDirectory, 'pending_history_$accId');
+    _pendingRequestsDBIdle = db;
+    db.claimFreeSpaceAndCheckpoint().ignore(); // -- can be closed before this finishes
+    _hasPendingRequests = true;
     executePendingRequests();
   }
 
@@ -58,6 +63,7 @@ class _YoutubeHistoryLinker {
       'statsWatchtimeUrl': streamResult?.statsWatchtimeUrl,
     };
     unawaited(db.put(key, map));
+    _retryOnConnectionRestored();
   }
 
   Future<List<String>>? getPendingRequests() {
@@ -65,7 +71,12 @@ class _YoutubeHistoryLinker {
   }
 
   void executePendingRequests() async {
-    if (!_hasConnection) return;
+    final db = _pendingRequestsDB;
+    if (db == null) return;
+    if (!_hasConnection) {
+      _retryOnConnectionRestored();
+      return;
+    }
     if (!settings.youtube.markVideoWatched.value) return;
 
     if (_pendingRequestsCompleter != null) {
@@ -73,7 +84,8 @@ class _YoutubeHistoryLinker {
       return;
     }
 
-    _pendingRequestsCompleter ??= Completer<void>();
+    final completer = _pendingRequestsCompleter = Completer<void>();
+    bool didAccountChange() => _pendingRequestsCompleter != completer;
 
     final queue = Queue(parallel: 1);
 
@@ -81,64 +93,73 @@ class _YoutubeHistoryLinker {
 
     int itemsAddedToQueue = 0;
 
-    final db = _pendingRequestsDB;
+    var pendingRequests = const <String, Map<String, dynamic>>{};
+    try {
+      pendingRequests = await db.loadEverythingKeyedResult();
+    } catch (_) {
+      hadError = true;
+    }
 
-    final result = await db?.loadEverythingKeyedResult();
-    if (db != null && result != null) {
-      for (final e in result.entries) {
-        if (hadError) break;
-        if (!_hasConnection) {
-          hadError = true;
-          break;
-        }
-
-        itemsAddedToQueue++;
-
-        queue.add(
-          () async {
-            if (hadError) return;
-            if (!_hasConnection) {
-              hadError = true;
-              return;
-            }
-
-            final key = e.key;
-            final value = e.value;
-            bool added = false;
-            try {
-              String? statsPlaybackUrl = value['statsPlaybackUrl'];
-              String? statsWatchtimeUrl = value['statsWatchtimeUrl'];
-              if (statsPlaybackUrl == null && _hasConnection) {
-                final videoId = value['videoId'] ?? key.substring(0, 11);
-                final streamsRes = await YoutubeInfoController.video.fetchVideoStreams(videoId, forceRequest: true);
-                statsPlaybackUrl = streamsRes?.statsPlaybackUrl;
-                statsWatchtimeUrl ??= streamsRes?.statsWatchtimeUrl;
-              }
-              if (statsPlaybackUrl != null) {
-                // -- we check beforehand to supress internal error
-                final res = await YoutiPie.history.addVideoToHistory(
-                  statsPlaybackUrl: statsPlaybackUrl,
-                  statsWatchtimeUrl: statsWatchtimeUrl,
-                );
-                added = res.$1;
-              }
-            } catch (_) {}
-            if (added || _hasConnection) {
-              // had connection but didnt mark. idc
-              unawaited(db.delete(key));
-            } else {
-              hadError = true; // no connection, will not proceed anymore
-            }
-          },
-        );
+    for (final e in pendingRequests.entries) {
+      if (didAccountChange()) break;
+      if (!_hasConnection) {
+        hadError = true;
+        break;
       }
+
+      itemsAddedToQueue++;
+
+      queue.add(
+        () async {
+          if (hadError || didAccountChange()) return;
+          if (!_hasConnection) {
+            hadError = true;
+            return;
+          }
+
+          final key = e.key;
+          final value = e.value;
+          bool added = false;
+          try {
+            String? statsPlaybackUrl = value['statsPlaybackUrl'];
+            String? statsWatchtimeUrl = value['statsWatchtimeUrl'];
+            if (statsPlaybackUrl == null && _hasConnection) {
+              final videoId = value['videoId'] ?? key.substring(0, 11);
+              final streamsRes = await YoutubeInfoController.video.fetchVideoStreams(videoId, forceRequest: true);
+              statsPlaybackUrl = streamsRes?.statsPlaybackUrl;
+              statsWatchtimeUrl ??= streamsRes?.statsWatchtimeUrl;
+            }
+            if (statsPlaybackUrl != null && !didAccountChange()) {
+              // -- we check beforehand to supress internal error
+              final res = await YoutiPie.history.addVideoToHistory(
+                statsPlaybackUrl: statsPlaybackUrl,
+                statsWatchtimeUrl: statsWatchtimeUrl,
+              );
+              added = res.$1;
+            }
+          } catch (_) {}
+          if (didAccountChange()) return; // -- db is closed
+          if (added || _hasConnection) {
+            // had connection but didnt mark. idc
+            unawaited(db.delete(key));
+          } else {
+            hadError = true; // no connection, will not proceed anymore
+          }
+        },
+      );
     }
 
     if (itemsAddedToQueue > 0) await queue.onComplete;
 
-    if (!hadError) _hasPendingRequests = false;
+    if (didAccountChange()) return;
 
-    _pendingRequestsCompleter?.completeIfWasnt();
+    if (hadError) {
+      _retryOnConnectionRestored();
+    } else {
+      _hasPendingRequests = false;
+    }
+
+    completer.completeIfWasnt();
     _pendingRequestsCompleter = null;
   }
 

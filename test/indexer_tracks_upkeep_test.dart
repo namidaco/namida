@@ -8,6 +8,7 @@ import 'package:namico_db_wrapper/namico_db_wrapper.dart';
 import 'package:namida/class/taglib_res.dart';
 import 'package:namida/class/track.dart';
 import 'package:namida/controller/indexer_controller.dart';
+import 'package:namida/controller/tagger_controller.dart';
 import 'package:namida/core/constants.dart';
 
 void main() {
@@ -94,6 +95,63 @@ void main() {
       await writeAndReindex({'COMMENT': []});
       expect(ytIds().containsKey('eeeeeeeeeee'), false);
       expect(ytIds()['ddddddddddd'], [track]);
+    });
+  });
+
+  group('date added', () {
+    final oldDate = DateTime(2015);
+    final oldDateMS = oldDate.millisecondsSinceEpoch;
+
+    File createWithOldDates(String relativePath) {
+      final file = File('${dir.path}$sep$relativePath')
+        ..createSync(recursive: true)
+        ..writeAsBytesSync(_silentWavBytes());
+      file.setLastModifiedSync(oldDate);
+      file.setLastAccessedSync(oldDate);
+      return file;
+    }
+
+    test('re-reading a rewritten file keeps its older date added', () async {
+      final file = createWithOldDates('dates${sep}rewritten.wav');
+      final track = (await indexer.convertPathsToTracksAndAddToLists([file.path])).single;
+      expect(track.dateAdded, oldDateMS);
+
+      final now = DateTime.now();
+      file.setLastModifiedSync(now);
+      file.setLastAccessedSync(now);
+      await indexer.reindexTracks(tracks: [PhysicalMedia.fromTrack(track)], onProgress: (_) {}, onFinish: (_) {});
+      expect(track.dateModified, greaterThan(oldDateMS));
+      expect(track.dateAdded, oldDateMS);
+    });
+
+    test('a moved track keeps the date added of its old path, a copy gets its own', () async {
+      final oldFile = createWithOldDates('dates${sep}moved${sep}old.wav');
+      final oldTrack = (await indexer.convertPathsToTracksAndAddToLists([oldFile.path])).single;
+
+      final movedFile = File('${dir.path}${sep}dates${sep}moved${sep}new.wav')..writeAsBytesSync(_silentWavBytes());
+      final oldPathByNewPath = {movedFile.path: oldFile.path};
+      final movedTrack = (await indexer.convertPathsToTracksAndAddToLists(oldPathByNewPath.keys, oldPathByNewPath: oldPathByNewPath)).single;
+      expect(movedTrack.dateAdded, oldTrack.dateAdded);
+
+      final copiedFile = File('${dir.path}${sep}dates${sep}moved${sep}copy.wav')..writeAsBytesSync(_silentWavBytes());
+      final copiedTrack = (await indexer.convertPathsToTracksAndAddToLists([copiedFile.path])).single;
+      expect(copiedTrack.dateAdded, greaterThan(oldDateMS));
+    });
+
+    test('a file without a creation date takes its modified date', () async {
+      final file = createWithOldDates('dates${sep}no_creation.wav');
+      final info = await NamidaTaggerController.inst.extractMetadata(trackPath: file.path, extractArtwork: false, isVideo: false, isNetwork: false);
+      final trext = await Indexer.convertTagToTrack(
+        trackPath: file.path,
+        stats: FileStatsAdv(creationDateMS: null, modifiedMS: oldDateMS, size: file.lengthSync()),
+        trackInfo: info,
+        didExtractArtwork: false,
+        tryExtractingFromFilename: true,
+        onMinDurTrigger: () => null,
+        onMinSizeTrigger: () => null,
+        onError: (_) => null,
+      );
+      expect(trext?.dateAdded, oldDateMS);
     });
   });
 

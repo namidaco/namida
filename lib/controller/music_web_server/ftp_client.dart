@@ -46,9 +46,7 @@ class _FtpClient {
 
   Future<void> _login(String username, String password) async {
     _FtpReply greeting = await _readReply();
-    while (greeting.code == 120) {
-      greeting = await _readReply(); // -- 120: ready in n minutes, 220 follows
-    }
+    if (greeting.code == 120) greeting = await _readReply(); // -- 120: ready in n minutes, 220 follows
     if (greeting.code != 220) throw _FtpException.reply('Connect', greeting);
 
     _FtpReply res = await _command('USER $username');

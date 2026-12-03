@@ -76,12 +76,8 @@ class _PlexServer extends MusicWebServer {
 
   static String _ratingKeyOf(String id) => id.substring(id.lastIndexOf('/') + 1);
 
-  /// the dir loses its auth when the server rejects the token, so it's asked for again.
-  bool _checkAuthError(DioException e) {
-    final isAuthError = e.response?.statusCode == 401;
-    final dir = authDetails.dir;
-    if (isAuthError && dir is DirectoryIndexServer) MusicWebServerAuthDetails.manager.deleteFromDb(dir);
-    return isAuthError;
+  void _removeLoginIfRejected(DioException e) {
+    if (e.response?.statusCode == 401) _removeLogin();
   }
 
   @override
@@ -154,7 +150,8 @@ class _PlexServer extends MusicWebServer {
         }
       }
     } on DioException catch (e) {
-      if (!_checkAuthError(e)) rethrow;
+      _removeLoginIfRejected(e);
+      rethrow;
     }
   }
 
@@ -223,7 +220,7 @@ class _PlexServer extends MusicWebServer {
         );
       }
     } on DioException catch (e) {
-      _checkAuthError(e);
+      _removeLoginIfRejected(e);
       return null;
     }
     return playlists;

@@ -724,24 +724,22 @@ class _MirroredBarsPainter extends _VisualizerPainter {
     if (presence <= 0 || size.isEmpty) return;
 
     final waveform = WaveformController.inst.currentWaveformUIRx.value;
-    final barsCount = waveform.length;
-    if (barsCount < 2) return;
-    if (_points.length != barsCount * 4) {
-      _points = Float32List(barsCount * 4);
-      _barsLayout = null;
-    }
-    final points = _points;
+    final sourceCount = waveform.length;
+    if (sourceCount < 2) return;
 
     const minHeight = WaveformComponent.defaultBarsMinHeight;
     const maxHeight = WaveformComponent.defaultBarsMaxHeight;
     final isWaveformShown = WaveformController.inst.isWaveformUIEnabled.value;
     var barsLayout = _barsLayout;
-    if (barsLayout == null || _barsLayoutSize != size) {
+    if (barsLayout == null || barsLayout.sourceCount != sourceCount || _barsLayoutSize != size) {
       final trackWidth = size.width - waveformPadding * 2;
-      barsLayout = WaveformBarsLayout(trackWidth, barsCount, pixelRatio);
+      barsLayout = WaveformBarsLayout(trackWidth, sourceCount, pixelRatio);
       _barsLayout = barsLayout;
       _barsLayoutSize = size;
     }
+    final barsCount = barsLayout.barsCount;
+    if (_points.length != barsCount * 4) _points = Float32List(barsCount * 4);
+    final points = _points;
     final barWidth = barsLayout.barWidth;
     final capRadius = barWidth / 2;
     final centerOffset = waveformPadding + capRadius;
@@ -750,7 +748,7 @@ class _MirroredBarsPainter extends _VisualizerPainter {
 
     for (int i = 0; i < barsCount; i++) {
       final level = driver.levelAt(i / (barsCount - 1));
-      final waveformHeight = isWaveformShown ? waveform[i].clampDouble(minHeight, maxHeight) : minHeight;
+      final waveformHeight = isWaveformShown ? waveform[barsLayout.sourceIndexAt(i)].clampDouble(minHeight, maxHeight) : minHeight;
       final covered = waveformHeight * waveformScale / 2 - capRadius;
       final reach = covered.withMinimum(0.0) + level * maxReach;
       final x = centerOffset + barsLayout.leftAt(i);

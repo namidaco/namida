@@ -239,6 +239,7 @@ class _SettingsController extends _SettingsKeysWriter {
   late final directoriesToScan = _keyList<DirectoryIndex>('directoriesToScan', const [], item: const _DirectoryIndexCodec(), sync: false);
   late final directoriesToExclude = _keyList<DirectoryIndex>('directoriesToExclude', const [], item: const _DirectoryIndexCodec(), sync: false);
   late final preventDuplicatedTracks = _key('preventDuplicatedTracks', false, sync: false);
+  late final preventPlaylistDuplicatesOnPathUpdate = _key('preventPlaylistDuplicatesOnPathUpdate', false);
   late final respectNoMedia = _key('respectNoMedia', false, sync: false);
   late final defaultBackupLocation = _key<String?>('defaultBackupLocation_v2', null, sync: false);
   late final autoBackupIntervalDays = _key('autoBackupIntervalDays', isKuru ? 1 : 2);
@@ -398,7 +399,7 @@ class _SettingsController extends _SettingsKeysWriter {
   late final gradientTiles = _key('gradientTiles', true);
   late final preferredSearchType = _keyEnum('preferredSearchType', SearchType.auto, SearchType.values);
   late final resumeUIEnabled = _key('resumeUIEnabled', true);
-  late final groupSuccessiveListens = _key('groupSuccessiveListens', isKuru ? true : false);
+  late final historyListensGrouping = _keyEnum('historyListensGrouping', HistoryItemsGrouping.none, HistoryItemsGrouping.values);
   late final ytStyleButtonSwitcher = _key('ytStyleButtonSwitcher', false);
   late final keepVideoFrameOnSwitch = _key('keepVideoFrameOnSwitch', false, sync: false);
   late final scrollbarThumbLabel = _key('scrollbarThumbLabel', false, sync: false);

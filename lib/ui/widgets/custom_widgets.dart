@@ -5858,6 +5858,45 @@ class HistoryJumpToDayIcon<T extends ItemWithDate, E> extends StatelessWidget {
   }
 }
 
+class HistoryListensGroupingButton extends StatelessWidget {
+  const HistoryListensGroupingButton({super.key});
+
+  static Iterable<NamidaPopupItem> getPopupChildren() {
+    return HistoryItemsGrouping.values.map(
+      (e) => NamidaPopupItem(
+        icon: e.toIcon(),
+        title: e.toText(),
+        selected: e == settings.historyListensGrouping.value,
+        onTap: () => settings.historyListensGrouping.save(e),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return NamidaPopupWrapper(
+      childrenAfterChildrenDefault: false,
+      children: () => [
+        NamidaPopupHeader(
+          icon: Broken.info_circle,
+          title: lang.group,
+        ),
+        const NamidaContainerDivider(),
+      ],
+      childrenDefault: getPopupChildren,
+      childBuilder: (openMenu) => ObxO(
+        rx: settings.historyListensGrouping,
+        builder: (context, grouping) => NamidaIconButton(
+          icon: grouping.toIcon(),
+          iconSize: 18.0,
+          tooltip: () => lang.group,
+          onPressed: openMenu,
+        ),
+      ),
+    );
+  }
+}
+
 class BetweenDatesTextButton extends StatefulWidget {
   final bool useHistoryDates;
   final void Function(List<DateTime> dates) onConfirm;
@@ -7983,33 +8022,15 @@ class _SetVideosPriorityChipState extends State<SetVideosPriorityChip> {
         ? NamidaPopupWrapper(
             childrenAfterChildrenDefault: false,
             children: () => [
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 6.0),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(
-                      Broken.info_circle,
-                      size: 16.0,
-                    ),
-                    const SizedBox(width: 6.0),
-                    Expanded(
-                      child: NamidaText(
-                        lang.priority,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: NText.small,
-                      ),
-                    ),
-                    const SizedBox(width: 6.0),
-                    NamidaIconButton(
-                      horizontalPadding: 4.0,
-                      iconSize: 14.0,
-                      icon: Broken.message_question,
-                      tooltip: () => lang.learnMore,
-                      onPressed: AppDocsLinks.YT_CACHING.launch,
-                    ),
-                  ],
+              NamidaPopupHeader(
+                icon: Broken.info_circle,
+                title: lang.priority,
+                trailing: NamidaIconButton(
+                  horizontalPadding: 4.0,
+                  iconSize: 14.0,
+                  icon: Broken.message_question,
+                  tooltip: () => lang.learnMore,
+                  onPressed: AppDocsLinks.YT_CACHING.launch,
                 ),
               ),
               const NamidaContainerDivider(),

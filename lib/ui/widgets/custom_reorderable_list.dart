@@ -13,6 +13,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart' hide ReorderableListView, SliverReorderableList, ReorderableDragStartListener;
 import 'package:flutter/rendering.dart';
 
+import 'package:namida/core/extensions.dart';
 import 'package:namida/ui/widgets/custom_widgets.dart' show SmoothCustomScrollView;
 
 // Examples can assume:
@@ -620,7 +621,11 @@ class SliverReorderableListState extends State<SliverReorderableList> with Ticke
   MultiDragGestureRecognizer? _recognizer;
   int? _recognizerPointer;
 
+  static const _kEdgeScrollDelay = Duration(milliseconds: 350);
+  static const _kEdgeScrollNoDelayDistance = 20.0;
+
   EdgeDraggingAutoScroller? _autoScroller;
+  Timer? _edgeScrollTimer;
 
   late ScrollableState _scrollable;
   Axis get _scrollDirection => axisDirectionToAxis(_scrollable.axisDirection);
@@ -772,19 +777,38 @@ class SliverReorderableListState extends State<SliverReorderableList> with Ticke
     return _dragInfo;
   }
 
-  void _dragUpdate(_DragInfo item, Offset position, Offset delta) async {
+  void _dragUpdate(_DragInfo item, Offset position, Offset delta) {
     _overlayEntry?.markNeedsBuild();
     _dragUpdateItems();
-    // -- workaround to avoid jumping instantly while starting to drag near the edge
-    Timer(
-      const Duration(milliseconds: 500),
-      () {
-        final dragInfo = _dragInfo;
-        if (dragInfo != null) {
-          _autoScroller?.startAutoScrollIfNecessary(_getDragTargetRect(dragInfo));
-        }
-      },
-    );
+    _updateEdgeScroll(item);
+  }
+
+  void _updateEdgeScroll(_DragInfo dragInfo) {
+    final distancePastEdge = dragInfo.edgeSlack.updateDistancePastEdge(dragInfo.itemStart);
+    if (distancePastEdge <= 0.0) {
+      _cancelEdgeScrollTimer();
+      return;
+    }
+    if (dragInfo.didEdgeScroll || distancePastEdge >= _kEdgeScrollNoDelayDistance) {
+      _startEdgeScroll(dragInfo);
+    } else {
+      _edgeScrollTimer ??= Timer(_kEdgeScrollDelay, () => _startEdgeScroll(dragInfo));
+    }
+  }
+
+  void _startEdgeScroll(_DragInfo dragInfo) {
+    _cancelEdgeScrollTimer();
+    final autoScroller = _autoScroller;
+    if (autoScroller == null) return;
+
+    final targetRect = _getDragTargetRect(dragInfo);
+    autoScroller.startAutoScrollIfNecessary(targetRect);
+    if (autoScroller.scrolling) dragInfo.didEdgeScroll = true;
+  }
+
+  void _cancelEdgeScrollTimer() {
+    _edgeScrollTimer?.cancel();
+    _edgeScrollTimer = null;
   }
 
   void _dragCancel(_DragInfo item) {
@@ -792,6 +816,9 @@ class SliverReorderableListState extends State<SliverReorderableList> with Ticke
   }
 
   void _dragEnd(_DragInfo item) {
+    if (_dragInfo == null) return; // -- released on the first drag frame, the drop already completed
+    _cancelEdgeScrollTimer();
+    _autoScroller?.stopAutoScroll();
     _finalDropPosition = _dropPositionOf(item);
     _overlayEntry?.markNeedsBuild();
     widget.onReorderEnd?.call(_insertIndex!);
@@ -845,6 +872,7 @@ class SliverReorderableListState extends State<SliverReorderableList> with Ticke
       }
       _dragInfo?.dispose();
       _dragInfo = null;
+      _cancelEdgeScrollTimer();
       _autoScroller?.stopAutoScroll();
       _resetItemGap();
       _recognizer?.dispose();
@@ -866,15 +894,18 @@ class SliverReorderableListState extends State<SliverReorderableList> with Ticke
     final dragInfo = _dragInfo;
     if (dragInfo == null) return;
 
+    final wasStopped = _autoScroller?.scrolling != true;
+    if (wasStopped) return;
+
     _dragUpdateItems();
     // Continue scrolling if the drag is still in progress.
-    _autoScroller?.startAutoScrollIfNecessary(_getDragTargetRect(dragInfo));
+    _startEdgeScroll(dragInfo);
   }
 
   void _dragUpdateItems() {
     assert(_dragInfo != null);
     final double gapExtent = _dragInfo!.itemExtent;
-    final double proxyItemStart = _offsetExtent(_dragInfo!.dragPosition - _dragInfo!.dragOffset, _scrollDirection);
+    final double proxyItemStart = _dragInfo!.itemStart;
     final double proxyItemEnd = proxyItemStart + gapExtent;
 
     // Find the new index for inserting the item being dragged.
@@ -945,8 +976,9 @@ class SliverReorderableListState extends State<SliverReorderableList> with Ticke
   }
 
   Rect _getDragTargetRect(_DragInfo dragInfo) {
-    final Offset origin = dragInfo.dragPosition - dragInfo.dragOffset;
-    return MatrixUtils.transformRect(dragInfo.layoutBox.getTransformTo(null), origin & dragInfo.itemSize);
+    final Rect itemRect = dragInfo.itemPosition & dragInfo.itemSize;
+    final Rect targetRect = dragInfo.edgeSlack.deflate(itemRect, _scrollDirection);
+    return MatrixUtils.transformRect(dragInfo.layoutBox.getTransformTo(null), targetRect);
   }
 
   Offset? _itemStartAt(int index) {
@@ -1345,6 +1377,11 @@ class _DragInfo extends Drag {
     dragOffset = itemRenderBox.globalToLocal(initialPosition);
     itemSize = item.context.size!;
     itemExtent = _sizeExtent(itemSize, scrollDirection);
+    edgeSlack = _EdgeSlack(
+      itemExtent: itemExtent,
+      viewportExtent: _sizeExtent(layoutBox.size, scrollDirection),
+    );
+    edgeSlack.updateDistancePastEdge(itemStart);
   }
 
   final Axis scrollDirection;
@@ -1367,9 +1404,14 @@ class _DragInfo extends Drag {
   late Offset dragOffset;
   late Size itemSize;
   late double itemExtent;
+  late _EdgeSlack edgeSlack;
+  bool didEdgeScroll = false;
   late CapturedThemes capturedThemes;
   ScrollableState? scrollable;
   AnimationController? _proxyAnimation;
+
+  Offset get itemPosition => dragPosition - dragOffset;
+  double get itemStart => _offsetExtent(itemPosition, scrollDirection);
 
   void dispose() {
     if (kFlutterMemoryAllocationsEnabled) {
@@ -1428,12 +1470,47 @@ class _DragInfo extends Drag {
         size: itemSize,
         scale: _scaleOf(toOverlay),
         animation: _proxyAnimation!,
-        position: MatrixUtils.transformPoint(toOverlay, dragPosition - dragOffset),
+        position: MatrixUtils.transformPoint(toOverlay, itemPosition),
         dropPosition: dropPosition == null ? null : MatrixUtils.transformPoint(toOverlay, dropPosition),
         proxyDecorator: proxyDecorator,
         child: child,
       ),
     );
+  }
+}
+
+// by claude
+/// how far an item can stick out of each edge without scrolling, only shrinks so moving the item back inside uses it up.
+class _EdgeSlack {
+  _EdgeSlack({
+    required this.itemExtent,
+    required this.viewportExtent,
+  });
+
+  static const double _kPullDistance = 8.0;
+
+  final double itemExtent;
+  final double viewportExtent;
+
+  double _start = double.infinity;
+  double _end = double.infinity;
+
+  double updateDistancePastEdge(double itemStart) {
+    final pastStart = -itemStart;
+    final pastEnd = itemStart + itemExtent - viewportExtent;
+    final maxStart = (pastStart + _kPullDistance).withMinimum(0.0);
+    final maxEnd = (pastEnd + _kPullDistance).withMinimum(0.0);
+    _start = _start.withMaximum(maxStart);
+    _end = _end.withMaximum(maxEnd);
+    final startDistance = pastStart - _start;
+    final endDistance = pastEnd - _end;
+    return startDistance.withMinimum(endDistance);
+  }
+
+  Rect deflate(Rect itemRect, Axis scrollDirection) {
+    final startOffset = _extentOffset(_start, scrollDirection);
+    final endOffset = _extentOffset(_end, scrollDirection);
+    return Rect.fromPoints(itemRect.topLeft + startOffset, itemRect.bottomRight - endOffset);
   }
 }
 

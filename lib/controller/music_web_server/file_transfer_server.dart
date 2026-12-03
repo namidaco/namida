@@ -20,7 +20,7 @@ abstract class _FileTransferServer extends MusicWebServer {
 
   Future<int> _fileSize(String path);
 
-  void _onFetchError(Object error) {}
+  void _removeLoginIfRejected(Object error) {}
 
   @override
   Future<WebStreamUriDetails?> getStreamUrl(String id, {void Function(File cachedFile)? onFetchedIfLocal}) async {
@@ -84,19 +84,20 @@ abstract class _FileTransferServer extends MusicWebServer {
       await for (final trExt in _walk(_basePath, scan, isRoot: true)) {
         callback(trExt);
       }
-    } catch (e, st) {
-      logger.error('${authDetails.dir.type.name} indexing failed', e: e, st: st);
-      _onFetchError(e);
+    } catch (e) {
+      _removeLoginIfRejected(e);
+      rethrow;
     }
   }
 
-  /// an unreachable subfolder is skipped, the root is not so auth errors reach [_onFetchError].
+  /// an unreachable subfolder is skipped with its tracks kept, the root is not so auth errors reach [_removeLoginIfRejected].
   Stream<TrackExtended> _walk(String dirPath, _FileTransferScan scan, {required bool isRoot}) async* {
     final List<_RemoteEntry> entries;
     try {
       entries = await _listDir(dirPath);
     } catch (_) {
       if (isRoot) rethrow;
+      scan.diffState?.markFolderExists(dirPath);
       return;
     }
 

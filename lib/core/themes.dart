@@ -40,58 +40,85 @@ class AppThemes {
   static const _inputDecorationThemeDesktop = InputDecorationTheme(contentPadding: EdgeInsetsDirectional.fromSTEB(12.0, 18.0, 12.0, 18.0));
   static const _inputDecorationThemeMobile = InputDecorationTheme();
 
-  static final _textThemeLight = _buildTextTheme(true);
-  static final _textThemeDark = _buildTextTheme(false);
+  Locale? get cjkTextLocale => _cjkTextLocale;
+  Locale? _cjkTextLocale;
 
-  static TextTheme _buildTextTheme(bool light) {
+  // -- picks ja/zh/ko glyph shapes. a CJK ui language already does it through MaterialApp, otherwise system languages decide like native android
+  void refreshCJKTextLocale(Locale uiLocale) {
+    final cjkTextLocale = _isCJK(uiLocale) ? null : WidgetsBinding.instance.platformDispatcher.locales.firstWhereEff(_isCJK);
+    if (cjkTextLocale == _cjkTextLocale) return;
+    _cjkTextLocale = cjkTextLocale;
+    _textThemeLight = null;
+    _textThemeDark = null;
+    _cache.clear();
+  }
+
+  static bool _isCJK(Locale locale) {
+    final languageCode = locale.languageCode;
+    return languageCode == 'ja' || languageCode == 'zh' || languageCode == 'ko';
+  }
+
+  TextTheme? _textThemeLight;
+  TextTheme? _textThemeDark;
+
+  static TextTheme _buildTextTheme(bool light, Locale? locale) {
     return TextTheme(
-      bodyMedium: const TextStyle(
+      bodyMedium: TextStyle(
         fontSize: 14.0,
         fontWeight: FontWeight.normal,
         fontFamilyFallback: fontFamilyFallback,
+        locale: locale,
       ),
-      bodySmall: const TextStyle(
+      bodySmall: TextStyle(
         fontSize: 14.0,
         fontWeight: FontWeight.normal,
         fontFamilyFallback: fontFamilyFallback,
+        locale: locale,
       ),
-      titleSmall: const TextStyle(
+      titleSmall: TextStyle(
         fontSize: 14.0,
         fontWeight: FontWeight.w600,
         fontFamilyFallback: fontFamilyFallback,
+        locale: locale,
       ),
-      titleLarge: const TextStyle(
+      titleLarge: TextStyle(
         fontSize: 20.0,
         fontWeight: FontWeight.w600,
         fontFamilyFallback: fontFamilyFallback,
+        locale: locale,
       ),
       displayLarge: TextStyle(
         fontWeight: FontWeight.w700,
         fontSize: 17.0,
         color: light ? Colors.black.withOpacityExt(0.63) : Colors.white.withOpacityExt(0.82),
         fontFamilyFallback: fontFamilyFallback,
+        locale: locale,
       ),
       displayMedium: TextStyle(
         fontWeight: FontWeight.w600,
         fontSize: 15.0,
         color: light ? Colors.black.withOpacityExt(0.59) : Colors.white.withOpacityExt(0.71),
         fontFamilyFallback: fontFamilyFallback,
+        locale: locale,
       ),
       displaySmall: TextStyle(
         fontWeight: FontWeight.w400,
         fontSize: 13.0,
         color: light ? Colors.black.withOpacityExt(0.47) : Colors.white.withOpacityExt(0.67),
         fontFamilyFallback: fontFamilyFallback,
+        locale: locale,
       ),
-      headlineMedium: const TextStyle(
+      headlineMedium: TextStyle(
         fontWeight: FontWeight.normal,
         fontSize: 14.0,
         fontFamilyFallback: fontFamilyFallback,
+        locale: locale,
       ),
-      headlineSmall: const TextStyle(
+      headlineSmall: TextStyle(
         fontWeight: FontWeight.normal,
         fontSize: 14.0,
         fontFamilyFallback: fontFamilyFallback,
+        locale: locale,
       ),
     );
   }
@@ -147,6 +174,8 @@ class AppThemes {
       getMainColorWithOpacity(0.14),
       light ? const Color.fromARGB(255, 255, 255, 255) : pitchGrey,
     );
+
+    final textTheme = light ? (_textThemeLight ??= _buildTextTheme(true, _cjkTextLocale)) : (_textThemeDark ??= _buildTextTheme(false, _cjkTextLocale));
 
     final brightness = light ? Brightness.light : Brightness.dark;
     final colorScheme = ColorScheme.fromSeed(
@@ -300,7 +329,7 @@ class AppThemes {
         ),
         color: light ? Color.alphaBlend(cardColor.withOpacityExt(0.71), Colors.white) : Color.alphaBlend(cardColor.withOpacityExt(0.71), Colors.black),
       ),
-      textTheme: light ? _textThemeLight : _textThemeDark,
+      textTheme: textTheme,
     );
   }
 }

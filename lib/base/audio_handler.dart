@@ -3432,6 +3432,10 @@ extension YoutubeIDToMediaItem on YoutubeID {
 
     final imagePath = thumbnail?.path;
     String? imagePathToUse = imagePath != null && await File(imagePath).exists() ? imagePath : null;
+    if (imagePathToUse == null) {
+      final cachedThumbnail = await ThumbnailManager.inst.getYoutubeThumbnailFromCache(id: id, isTemp: null, type: ThumbnailType.video);
+      imagePathToUse = cachedThumbnail?.path;
+    }
 
     return MediaItem(
       id: id,

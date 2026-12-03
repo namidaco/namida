@@ -112,10 +112,8 @@ class _SFTPServer extends _FileTransferServer {
   }
 
   @override
-  void _onFetchError(Object error) {
-    if (error is! SSHAuthError) return;
-    final dir = authDetails.dir;
-    if (dir is DirectoryIndexServer) MusicWebServerAuthDetails.manager.deleteFromDb(dir);
+  void _removeLoginIfRejected(Object error) {
+    if (error is SSHAuthError) _removeLogin();
   }
 
   @override

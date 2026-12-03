@@ -258,6 +258,58 @@ class NamidaPopupWrapper extends StatelessWidget {
   }
 }
 
+class NamidaPopupHeader extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final Widget? trailing;
+
+  const NamidaPopupHeader({
+    super.key,
+    required this.icon,
+    required this.title,
+    this.trailing,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final titleWidget = Text.rich(
+      TextSpan(
+        children: [
+          WidgetSpan(
+            alignment: PlaceholderAlignment.middle,
+            child: Padding(
+              padding: const EdgeInsets.only(right: 6.0),
+              child: Icon(
+                icon,
+                size: 16.0,
+              ),
+            ),
+          ),
+          TextSpan(text: title),
+        ],
+      ),
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: NText.small.of(context),
+    );
+    final trailing = this.trailing;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 6.0),
+      child: trailing == null
+          ? titleWidget
+          : Row(
+              children: [
+                Expanded(
+                  child: titleWidget,
+                ),
+                const SizedBox(width: 6.0),
+                trailing,
+              ],
+            ),
+    );
+  }
+}
+
 class NamidaPopupItem {
   final IconData icon;
   final int iconQuarterTurns;

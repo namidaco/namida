@@ -28,6 +28,8 @@ class SmallYTActionButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final title = this.title;
+    final titleWidget = this.titleWidget;
     return SizedBox(
       width: width,
       child: NamidaInkWell(
@@ -53,29 +55,49 @@ class SmallYTActionButton extends StatelessWidget {
                       ),
                 ),
                 const SizedBox(height: 6.0),
-                NamidaDummyContainer(
-                  width: 24.0,
-                  height: 8.0,
-                  borderRadius: 4.0,
-                  shimmerEnabled: title == null,
-                  child: ShimmerWrapper(
-                    shimmerEnabled: title == null,
-                    fadeDurationMS: titleWidget == null ? 600 : 100,
-                    child:
-                        titleWidget ??
-                        NamidaText(
-                          title ?? '',
-                          style: NText.small,
-                          softWrap: false,
-                          overflow: TextOverflow.fade,
+                title == null
+                    ? const _TitleLineBox(
+                        child: NamidaDummyContainer(
+                          width: 24.0,
+                          height: 8.0,
+                          borderRadius: 4.0,
+                          shimmerEnabled: true,
+                          child: null,
                         ),
-                  ),
-                ),
+                      )
+                    : CustomAnimatedSwitcher(
+                        duration: Duration(milliseconds: titleWidget == null ? 600 : 100),
+                        child: titleWidget != null
+                            ? _TitleLineBox(child: titleWidget)
+                            : NamidaText(
+                                title,
+                                style: NText.small,
+                                softWrap: false,
+                                overflow: TextOverflow.fade,
+                              ),
+                      ),
               ],
             ),
           ),
         ),
       ),
+    );
+  }
+}
+
+class _TitleLineBox extends StatelessWidget {
+  final Widget child;
+
+  const _TitleLineBox({required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      alignment: Alignment.center,
+      children: [
+        const NamidaText('', style: NText.small),
+        child,
+      ],
     );
   }
 }

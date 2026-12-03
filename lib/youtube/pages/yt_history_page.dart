@@ -86,6 +86,7 @@ class _YoutubeHistoryPageState extends State<YoutubeHistoryPage> with HistoryDay
                       return ObxO(
                         rx: YoutubeHistoryController.inst.highlightedItem,
                         builder: (context, highlightedItem) => HistoryDaysSliver(
+                          controller: daysSliverController,
                           daysCount: daysLength,
                           dayItemsCount: (dayIndex) {
                             final day = historyDays[dayIndex];

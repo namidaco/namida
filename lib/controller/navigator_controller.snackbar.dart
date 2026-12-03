@@ -61,6 +61,7 @@ SnackbarController snackyy({
     color: action ? null : itemsColor,
     fontFamily: AppThemes.fontFamily,
     fontFamilyFallback: AppThemes.fontFamilyFallback,
+    locale: AppThemes.inst.cjkTextLocale,
   );
 
   // -- currently has no effects cuz it looks dogshit

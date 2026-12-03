@@ -104,9 +104,14 @@ class EditDeleteController {
     }
   }
 
-  Future<void> updateTrackPathInEveryPartOfNamidaBulk<T extends Track>(Map<String, String> oldNewPathPre, {bool removeOldTracksFromLibrary = false}) async {
+  Future<void> updateTrackPathInEveryPartOfNamidaBulk<T extends Track>(
+    Map<String, String> oldNewPathPre, {
+    bool removeOldTracksFromLibrary = false,
+    bool mergePlaylistsDuplicates = false,
+  }) async {
     // -- paths should still be remapped even if new ones not found
-    await Indexer.inst.convertPathsToTracksAndAddToLists(oldNewPathPre.values);
+    final oldPathByNewPath = {for (final on in oldNewPathPre.entries) on.value: on.key};
+    await Indexer.inst.convertPathsToTracksAndAddToLists(oldPathByNewPath.keys, oldPathByNewPath: oldPathByNewPath);
     final oldNewTrack = <T, T>{};
     for (final on in oldNewPathPre.entries) {
       final oldTr = Track.orVideo(on.key);
@@ -117,7 +122,7 @@ class EditDeleteController {
 
     await Future.wait([
       HistoryController.inst.replaceTheseTracksInHistoryBulk(oldNewTrack),
-      PlaylistController.inst.replaceTrackInAllPlaylistsBulk(oldNewTrack),
+      PlaylistController.inst.replaceTrackInAllPlaylistsBulk(oldNewTrack, mergeDuplicates: mergePlaylistsDuplicates),
       Indexer.inst.moveStatsPath(oldNewTrack),
       Player.audioConfigs.movePaths(oldNewTrack),
       QueueController.inst.replaceTrackInAllQueues(oldNewTrack),
@@ -137,15 +142,16 @@ class EditDeleteController {
   }
 
   /// returns the new track, null when [newPath] couldn't be read.
-  Future<Track?> updateTrackPathInEveryPartOfNamida(Track oldTrack, String newPath) async {
-    final newtrlist = await Indexer.inst.convertPathsToTracksAndAddToLists([newPath]);
+  Future<Track?> updateTrackPathInEveryPartOfNamida(Track oldTrack, String newPath, {bool mergePlaylistsDuplicates = false}) async {
+    final oldPathByNewPath = {newPath: oldTrack.path};
+    final newtrlist = await Indexer.inst.convertPathsToTracksAndAddToLists(oldPathByNewPath.keys, oldPathByNewPath: oldPathByNewPath);
     if (newtrlist.isEmpty) return null;
     final newTrack = newtrlist.first;
     final oldNewMap = {oldTrack: newTrack};
 
     await Future.wait([
       HistoryController.inst.replaceAllTracksInsideHistory(oldTrack, newTrack),
-      PlaylistController.inst.replaceTrackInAllPlaylists(oldTrack, newTrack),
+      PlaylistController.inst.replaceTrackInAllPlaylists(oldTrack, newTrack, mergeDuplicates: mergePlaylistsDuplicates),
       Indexer.inst.moveStatsPath(oldNewMap),
       Player.audioConfigs.movePaths(oldNewMap),
       QueueController.inst.replaceTrackInAllQueues(oldNewMap),

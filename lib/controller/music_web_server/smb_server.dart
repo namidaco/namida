@@ -226,11 +226,9 @@ class _SMBServer extends _FileTransferServer {
   }
 
   @override
-  void _onFetchError(Object error) {
+  void _removeLoginIfRejected(Object error) {
     final errorText = error.toString();
-    if (error is! SmbAuthException && !errorText.contains('unauthorized') && !errorText.contains('access denied')) return;
-    final dir = authDetails.dir;
-    if (dir is DirectoryIndexServer) MusicWebServerAuthDetails.manager.deleteFromDb(dir);
+    if (error is SmbAuthException || errorText.contains('unauthorized') || errorText.contains('access denied')) _removeLogin();
   }
 }
 

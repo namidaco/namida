@@ -158,8 +158,8 @@ class NetworkArtwork extends StatefulWidget {
     bool isCircle = false,
   }) {
     if (info != null) {
-      final isNetworkAllowed = info.settingsKey.value.any((element) => element.isNetwork);
-      if (isNetworkAllowed) {
+      final isSavedImageAllowed = info.isSavedImageAllowed();
+      if (isSavedImageAllowed) {
         return NetworkArtwork._(
           key: key,
           info: info,
@@ -372,7 +372,8 @@ class _NetworkArtworkState extends State<NetworkArtwork> with LoadingItemsDelayM
       // -- manually set empty file, skip network fetch.
       imagePath = ArtworkWidget.kImagePathInitialValue;
     } else {
-      if (imagePath == null || imagePath == ArtworkWidget.kImagePathInitialValue) {
+      final isMissing = imagePath == null || imagePath == ArtworkWidget.kImagePathInitialValue;
+      if (isMissing && widget.info.isNetworkAllowed()) {
         await Future.delayed(Duration.zero);
         if (!await canStartLoadingItems(delayMS: 800)) return;
         if (!isLatest()) return;
@@ -446,7 +447,13 @@ final class _NetworkArtworkInfoAlbum extends NetworkArtworkInfo {
   RxBaseCore<List<LibraryImageSource>> get settingsKey => settings.imageSourceAlbum;
 
   @override
+  void _updateSources(void Function(List<LibraryImageSource> sources) fn) => settings.imageSourceAlbum.update(fn);
+
+  @override
   String get _paletteKeyPrefix => 'album_';
+
+  @override
+  void _rebuildLibraryTiles() => Indexer.inst.mainMapAlbums.refresh();
 
   @override
   File toArtworkLocation() => NetworkArtworkInfo._getCustomArtworkLocation(AppDirs.ARTWORKS_ALBUMS, fileIdentifier ?? name);
@@ -482,7 +489,17 @@ final class _NetworkArtworkInfoArtist extends NetworkArtworkInfo {
   RxBaseCore<List<LibraryImageSource>> get settingsKey => settings.imageSourceArtist;
 
   @override
+  void _updateSources(void Function(List<LibraryImageSource> sources) fn) => settings.imageSourceArtist.update(fn);
+
+  @override
   String get _paletteKeyPrefix => 'artist_';
+
+  @override
+  void _rebuildLibraryTiles() {
+    Indexer.inst.mainMapArtists.refresh();
+    Indexer.inst.mainMapAlbumArtists.refresh();
+    Indexer.inst.mainMapComposer.refresh();
+  }
 
   @override
   File toArtworkLocation() => NetworkArtworkInfo._getCustomArtworkLocation(AppDirs.ARTWORKS_ARTISTS, name);
@@ -534,6 +551,10 @@ sealed class NetworkArtworkInfo {
 
   RxBaseCore<List<LibraryImageSource>> get settingsKey;
 
+  void _updateSources(void Function(List<LibraryImageSource> sources) fn);
+
+  void _rebuildLibraryTiles();
+
   String get _paletteKeyPrefix;
 
   /// prefixed by artwork type, otherwise palettes of tracks/albums/artists sharing a name
@@ -546,21 +567,22 @@ sealed class NetworkArtworkInfo {
     return file.existsSync() ? file : null;
   }
 
-  File? toArtworkIfExistsAndEnabled() {
-    final isNetworkAllowed = settingsKey.value.any((element) => element.isNetwork);
-    if (isNetworkAllowed) {
-      return toArtworkIfExists();
-    }
-    return null;
-  }
+  bool isNetworkAllowed() => settingsKey.value.any((element) => element.isNetwork);
+  bool isSavedImageAllowed() => settingsKey.value.any((element) => element.showsSavedImage);
 
   File? toArtworkIfExistsAndValidAndEnabled() {
-    final isNetworkAllowed = settingsKey.value.any((element) => element.isNetwork);
-    if (!isNetworkAllowed) return null;
+    if (!isSavedImageAllowed()) return null;
     // -- `fileSizeSync` already returns null for a missing file, so this is one stat instead of two.
     final file = toArtworkLocation();
     final size = file.fileSizeSync() ?? 0;
     return size > 0 ? file : null;
+  }
+
+  void _enableCacheSource() {
+    if (settingsKey.value.contains(LibraryImageSource.cache)) return;
+    final wasSavedImageAllowed = isSavedImageAllowed();
+    _updateSources((sources) => sources.add(LibraryImageSource.cache));
+    if (!wasSavedImageAllowed) _rebuildLibraryTiles();
   }
 
   CustomArtworkManager toManager() {
@@ -573,6 +595,8 @@ sealed class NetworkArtworkInfo {
           artworkFile: file,
           artworkBytes: bytes,
         );
+        final didSetArtwork = file != null || bytes != null;
+        if (didSetArtwork) _enableCacheSource();
         await CurrentColor.inst.deletePaletteForImage(destination.path, paletteKey: toPaletteKey());
         _NetworkArtworkState.refreshForInfo(this);
       },

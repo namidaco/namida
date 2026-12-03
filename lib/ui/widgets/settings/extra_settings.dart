@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import 'package:flutter_scrollbar_modified/flutter_scrollbar_modified.dart';
+import 'package:history_manager/history_manager.dart';
 import 'package:modern_titlebar_buttons/modern_titlebar_buttons.dart' as mtb;
 
 import 'package:namida/base/setting_subpage_provider.dart';
@@ -740,14 +741,24 @@ class _ExtrasFlagsOptions extends StatelessWidget {
                   subtitle: 'shows the resume button & highlights the last played item in pages like albums & playlists',
                 ),
               ),
-              ObxO(
-                rx: settings.groupSuccessiveListens,
-                builder: (context, groupSuccessiveListens) => CustomSwitchListTile(
-                  icon: Broken.layer,
-                  value: groupSuccessiveListens,
-                  onChanged: (isTrue) => settings.groupSuccessiveListens.save(!isTrue),
-                  title: 'group_history_successive_listens'.toUpperCase(),
-                  subtitle: 'shows repetitive listens as 1 item in history pages',
+              NamidaPopupWrapper(
+                childrenDefault: HistoryListensGroupingButton.getPopupChildren,
+                childBuilder: (openMenu) => ObxO(
+                  rx: settings.historyListensGrouping,
+                  builder: (context, grouping) => CustomListTile(
+                    icon: Broken.layer,
+                    title: 'group_history_listens'.toUpperCase(),
+                    subtitle: grouping.toSubtitle(),
+                    trailing: NamidaPopupWrapper(
+                      childrenDefault: HistoryListensGroupingButton.getPopupChildren,
+                      child: NamidaText(
+                        grouping.toText(),
+                        style: NText.medium,
+                        textAlign: TextAlign.end,
+                      ),
+                    ),
+                    onTap: openMenu,
+                  ),
                 ),
               ),
               ObxO(
@@ -2588,5 +2599,13 @@ extension _ScrollbarTrackModeDisplay on ScrollbarTrackMode {
     ScrollbarTrackMode.dragAnywhere => Broken.arrow_swap,
     ScrollbarTrackMode.jumpToTouch => Broken.finger_cricle,
     ScrollbarTrackMode.instantJump => Broken.flash_circle,
+  };
+}
+
+extension _HistoryItemsGroupingDisplay on HistoryItemsGrouping {
+  String toSubtitle() => switch (this) {
+    HistoryItemsGrouping.none => 'every listen shows as its own item.',
+    HistoryItemsGrouping.successive => 'successive listens of the same track show as 1 item.',
+    HistoryItemsGrouping.sameDay => 'show only latest listen per track in a day.',
   };
 }

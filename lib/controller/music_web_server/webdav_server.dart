@@ -128,14 +128,13 @@ class _WebDAVServer extends MusicWebServer {
         callback(trExt);
       }
     } on DioException catch (e) {
-      _onResError(authDetails.dir, e);
+      _removeLoginIfRejected(e);
+      rethrow;
     }
   }
 
-  void _onResError(DirectoryIndex dir, DioException err) {
-    if (err.isUnAuthorized()) {
-      if (dir is DirectoryIndexServer) MusicWebServerAuthDetails.manager.deleteFromDb(dir);
-    }
+  void _removeLoginIfRejected(DioException e) {
+    if (e.isUnAuthorized()) _removeLogin();
   }
 
   Stream<TrackExtended> _fetchSongsForFilesBatch({
@@ -275,7 +274,7 @@ class _WebDAVServer extends MusicWebServer {
               diffState: diffState,
             );
           } catch (_) {
-            continue;
+            diffState.markFolderExists(dirPath);
           }
         }
       }
