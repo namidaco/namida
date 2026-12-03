@@ -521,6 +521,7 @@ extension TagFieldSuggestionsUtils on TagField {
     TagField.remixer ||
     TagField.trackTotal ||
     TagField.discTotal ||
+    TagField.discSubtitle ||
     TagField.lyricist ||
     TagField.country ||
     TagField.bpm ||

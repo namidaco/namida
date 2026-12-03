@@ -730,6 +730,7 @@ enum TagField {
   remixer(TagFieldMultiEdit.whenHasValues),
   trackTotal(TagFieldMultiEdit.always, isNumeric: true),
   discTotal(TagFieldMultiEdit.always, isNumeric: true),
+  discSubtitle(TagFieldMultiEdit.always),
   lyricist(TagFieldMultiEdit.whenHasValues),
   recordLabel(TagFieldMultiEdit.whenHasValues),
   releaseType(TagFieldMultiEdit.whenHasValues),

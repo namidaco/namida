@@ -318,6 +318,7 @@ class NamidaTaggerController {
       remixer: editedTags[TagField.remixer],
       trackTotal: editedTags[TagField.trackTotal],
       discTotal: editedTags[TagField.discTotal],
+      discSubtitle: editedTags[TagField.discSubtitle],
       lyricist: editedTags[TagField.lyricist],
       language: editedTags[TagField.language],
       recordLabel: editedTags[TagField.recordLabel],

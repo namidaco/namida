@@ -1603,6 +1603,7 @@ final kDummyExtendedTrack = TrackExtended(
   channels: "",
   discNo: 0,
   discTo: 0,
+  discSubtitle: null,
   language: "",
   languagesList: [],
   lyrics: "",

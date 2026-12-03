@@ -294,6 +294,7 @@ class _JellyfinServer extends MusicWebServer {
       channels: _channelsText(audioStream?.channels),
       discNo: item.parentIndexNumber ?? 0,
       discTo: 0,
+      discSubtitle: null,
       language: audioStream?.language ?? '',
       lyrics: lyrics,
       label: item.studios.join(FTagsMultiValues.kJoiner),

@@ -80,6 +80,7 @@ class FTags {
   final String? trackTotal;
   final String? discNumber;
   final String? discTotal;
+  final String? discSubtitle;
   final String? lyrics;
   final String? comment;
   final String? description;
@@ -132,6 +133,7 @@ class FTags {
     required this.trackTotal,
     required this.discNumber,
     required this.discTotal,
+    this.discSubtitle,
     required this.lyrics,
     required this.comment,
     required this.description,
@@ -176,6 +178,7 @@ class FTags {
     this.trackTotal,
     this.discNumber,
     this.discTotal,
+    this.discSubtitle,
     this.lyrics,
     this.comment,
     this.description,
@@ -290,6 +293,7 @@ class FTags {
       trackTotal: map["trackTotal"] ?? map["TRACKTOTAL"],
       discNumber: map["discNumber"] ?? map["DISCNUMBER"],
       discTotal: map["discTotal"] ?? map["DISCTOTAL"],
+      discSubtitle: map["discSubtitle"] ?? map["DISCSUBTITLE"],
       lyrics: lyricsList?.firstWhereEff((e) => e is String ? e.isValidLRC() : false) ?? lyricsList?.firstOrNull,
       comment: _listToString(map["comment"]) ?? map["COMMENT"],
       description: map["description"] ?? map["desc"] ?? map["DESCRIPTION"] ?? map["DESC"],
@@ -338,6 +342,7 @@ class FTags {
       "trackTotal": trackTotal,
       "discNumber": discNumber,
       "discTotal": discTotal,
+      "discSubtitle": discSubtitle,
       "lyrics": lyrics,
       "lyricist": lyricist,
       "djmixer": djmixer,
@@ -385,6 +390,7 @@ class FTags {
       TagLibField.trackTotal: ?_createList(trackTotal),
       TagLibField.discNumber: ?_createList(discNumber),
       TagLibField.discTotal: ?_createList(discTotal),
+      TagLibField.discSubtitle: ?_createList(discSubtitle),
       TagLibField.lyrics: ?_createList(lyrics),
       TagLibField.comment: ?_createList(comment),
       TagLibField.description: ?_createList(description),

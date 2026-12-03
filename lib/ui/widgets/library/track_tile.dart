@@ -202,6 +202,7 @@ class TrackTile extends StatelessWidget {
   final Widget? topRightWidget;
   final String? thirdLineText;
   final String? thumbnailCornerText;
+  final String? titleOverride;
 
   const TrackTile({
     super.key,
@@ -222,6 +223,7 @@ class TrackTile extends StatelessWidget {
     this.topRightWidget,
     this.thirdLineText,
     this.thumbnailCornerText,
+    this.titleOverride,
   });
 
   static String obtainHeroTag(TrackWithDate? trackWithDate, Track track, int index, bool isFromPlayerQueue) {
@@ -354,6 +356,7 @@ class TrackTile extends StatelessWidget {
           cardColorOpacity: cardColorOpacity,
         );
 
+        final titleOverride = this.titleOverride;
         final trExt = track.toTrackExtOrNull();
         Widget threeLinesColumn;
         if (trExt == null) {
@@ -364,12 +367,12 @@ class TrackTile extends StatelessWidget {
           );
         } else {
           final thirdLineText = this.thirdLineText;
-          final row1Text = TrackTileManager._joinTrackItems(_TrackTileRowOrder.first, track);
-          final row2Text = TrackTileManager._joinTrackItems(_TrackTileRowOrder.second, track);
+          final row1Text = TrackTileManager._joinTrackItems(_TrackTileRowOrder.first, track, titleOverride);
+          final row2Text = TrackTileManager._joinTrackItems(_TrackTileRowOrder.second, track, titleOverride);
           final row3Text = thirdLineText != null && thirdLineText.isNotEmpty
               ? thirdLineText
               : properties.displayThirdRow
-              ? TrackTileManager._joinTrackItems(_TrackTileRowOrder.third, track)
+              ? TrackTileManager._joinTrackItems(_TrackTileRowOrder.third, track, titleOverride)
               : '';
 
           threeLinesColumn = Column(
@@ -408,8 +411,8 @@ class TrackTile extends StatelessWidget {
             ],
           );
         }
-        final rightItem1Text = TrackTileManager._joinTrackItems(_TrackTileRowOrder.right1, track);
-        final rightItem2Text = TrackTileManager._joinTrackItems(_TrackTileRowOrder.right2, track);
+        final rightItem1Text = TrackTileManager._joinTrackItems(_TrackTileRowOrder.right1, track, titleOverride);
+        final rightItem2Text = TrackTileManager._joinTrackItems(_TrackTileRowOrder.right2, track, titleOverride);
 
         final heroTag = this._heroTag;
 
@@ -778,13 +781,18 @@ class TrackTileManager {
 
   static final _infoFullMap = <Track, Map<_TrackTileRowOrder, String>?>{};
 
+  // -- separate so other lists keep the real title
+  static final _infoTitleOverrideMap = <Track, Map<_TrackTileRowOrder, String>?>{};
+
   static void onTrackItemPropChange() {
     _infoFullMap.clear();
+    _infoTitleOverrideMap.clear();
     _separator = _buildSeparator();
   }
 
   static void rebuildTrackInfo(Track track) {
     _infoFullMap[track] = null;
+    _infoTitleOverrideMap[track] = null;
   }
 
   static String _separator = _buildSeparator();
@@ -794,23 +802,25 @@ class TrackTileManager {
   static String _joinTrackItems(
     _TrackTileRowOrder rowOrder,
     Track track,
+    String? titleOverride,
   ) {
-    final row = _infoFullMap[track]?[rowOrder];
+    final cacheMap = titleOverride == null ? _infoFullMap : _infoTitleOverrideMap;
+    final row = cacheMap[track]?[rowOrder];
     if (row != null) return row;
 
     final positions = settings.displayThirdItemInEachRow.value ? _rowOrderToPosition[rowOrder] : _rowOrderToPositionWithoutThird[rowOrder];
-    final newRowDetails = _joinTrackItemsInternal(positions!, track);
+    final newRowDetails = _joinTrackItemsInternal(positions!, track, titleOverride);
     final newRow = newRowDetails.text;
 
     if (newRowDetails.shouldNotCache) return newRow;
 
-    final innerMap = _infoFullMap[track] ??= {};
+    final innerMap = cacheMap[track] ??= {};
     innerMap[rowOrder] = newRow;
 
     return newRow;
   }
 
-  static ({String text, bool shouldNotCache}) _joinTrackItemsInternal(List<TrackTilePosition> positions, Track track) {
+  static ({String text, bool shouldNotCache}) _joinTrackItemsInternal(List<TrackTilePosition> positions, Track track, String? titleOverride) {
     _buffer.clear();
 
     bool needsSeparator = false;
@@ -821,7 +831,7 @@ class TrackTileManager {
       final trackItem = settings.trackItem.value[itemPosition];
       if (trackItem == TrackTileItem.latestListenDate || trackItem == TrackTileItem.listenCount) shouldNotCache = true;
 
-      var info = _buildChoosenTrackTileItem(trackItem, trExt, track);
+      final info = titleOverride != null && trackItem == TrackTileItem.title ? titleOverride : _buildChoosenTrackTileItem(trackItem, trExt, track);
 
       if (info.isNotEmpty) {
         if (needsSeparator) _buffer.write(_separator);

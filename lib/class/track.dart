@@ -423,6 +423,7 @@ class TrackExtended {
   final String channels;
   final int discNo;
   final int discTo;
+  final String? discSubtitle;
   final String language;
   final List<String> languagesList;
   final String lyrics;
@@ -501,6 +502,7 @@ class TrackExtended {
     required this.channels,
     required this.discNo,
     required this.discTo,
+    required this.discSubtitle,
     required this.language,
     required this.languagesList,
     required this.lyrics,
@@ -667,6 +669,7 @@ class TrackExtended {
     required String channels,
     required int discNo,
     required int discTo,
+    required String? discSubtitle,
     required String language,
     required String lyrics,
     required String label,
@@ -735,6 +738,7 @@ class TrackExtended {
       channels: channels,
       discNo: discNo,
       discTo: discTo,
+      discSubtitle: discSubtitle,
       language: language,
       languagesList: Iso639.splitToLabels(language),
       lyrics: lyrics,
@@ -815,6 +819,7 @@ class TrackExtended {
       channels: json['channels'] ?? '',
       discNo: json['discNo'] ?? 0,
       discTo: json['discTo'] ?? 0,
+      discSubtitle: json['discSubtitle'],
       language: json['language'] ?? '',
       lyrics: json['lyrics'] ?? '',
       label: json['label'] ?? '',
@@ -878,6 +883,7 @@ class TrackExtended {
       if (channels.isNotEmpty) 'channels': channels,
       if (discNo > 0) 'discNo': discNo,
       if (discTo > 0) 'discTo': discTo,
+      'discSubtitle': ?discSubtitle,
       if (language.isNotEmpty) 'language': language,
       if (lyrics.isNotEmpty) 'lyrics': lyrics,
       if (label.isNotEmpty) 'label': label,
@@ -1133,6 +1139,8 @@ extension TrackExtUtils on TrackExtended {
     final discNo = discNoParsed == null ? this.discNo : discNoParsed.$1 ?? 0;
     final trackToFromTotal = trackTotal == null ? trackTo : TrackExtended.parseTrackNumber(trackTotal)?.$1 ?? 0;
     final discToFromTotal = discTotal == null ? discTo : TrackExtended.parseTrackNumber(discTotal)?.$1 ?? 0;
+    final discSubtitleTag = tag.discSubtitle;
+    final discSubtitle = discSubtitleTag == null ? this.discSubtitle : discSubtitleTag.nullifyEmpty();
 
     final yearText = tag.year;
     final year = yearText == null ? this.year : TrackExtended.enforceYearFormat(yearText) ?? 0;
@@ -1163,6 +1171,7 @@ extension TrackExtUtils on TrackExtended {
       synopsis: tag.synopsis ?? synopsis,
       discNo: discNo,
       discTo: discNoParsed?.$2 ?? discToFromTotal,
+      discSubtitle: discSubtitle,
       language: tag.language ?? language,
       lyrics: tag.lyrics ?? lyrics,
       label: tag.recordLabel ?? label,
@@ -1231,6 +1240,7 @@ extension TrackExtUtils on TrackExtended {
       channels: channels,
       discNo: discNo,
       discTo: discTo,
+      discSubtitle: discSubtitle,
       language: language,
       lyrics: lyrics,
       label: label,
@@ -1293,6 +1303,7 @@ extension TrackExtUtils on TrackExtended {
     String? channels,
     int? discNo,
     int? discTo,
+    String? discSubtitle,
     String? language,
     List<String>? languagesList,
     String? lyrics,
@@ -1352,6 +1363,7 @@ extension TrackExtUtils on TrackExtended {
       channels: channels ?? this.channels,
       discNo: discNo ?? this.discNo,
       discTo: discTo ?? this.discTo,
+      discSubtitle: discSubtitle ?? this.discSubtitle,
       language: language ?? this.language,
       languagesList: languagesList ?? this.languagesList,
       lyrics: lyrics ?? this.lyrics,

@@ -39,6 +39,7 @@ import 'package:namida/ui/pages/artists_page.dart';
 import 'package:namida/ui/pages/search_page.dart';
 import 'package:namida/ui/pages/settings_page.dart';
 import 'package:namida/ui/pages/settings_search_page.dart';
+import 'package:namida/ui/pages/subpages/album_tracks_subpage.dart';
 import 'package:namida/ui/pages/tracks_page.dart';
 import 'package:namida/ui/widgets/animated_widgets.dart';
 import 'package:namida/ui/widgets/custom_widgets.dart';
@@ -586,12 +587,14 @@ class MainPageFABResumeButton extends StatelessWidget {
     NamidaNavigator.inst.hideStuff();
 
     final targetItem = tracks[index];
+    final headersExtent = _computeHeadersExtentBefore(index, tracks, routeType);
     void jumpFn() {
       JumpHighlight.showBriefly(targetItem, index, inQueue: false);
       MainPageFABResumeButton.jumpToItem(
         index,
         Dimensions.inst.trackTileItemExtent,
         routeType!,
+        headersExtent: headersExtent,
       );
     }
 
@@ -608,7 +611,7 @@ class MainPageFABResumeButton extends StatelessWidget {
   static T? _resumeFABResolver<T>(
     NamidaRoute currentRoute,
     QueueSourceBase currentQueueSource, {
-    required T Function(int index, List<Playable> items, NamidaRoute currentRoute) callback,
+    required T Function(int index, List<Playable> items, NamidaRoute currentRoute, double headersExtent) callback,
   }) {
     final latestItemPlayable = QueueController.latestPlayedForSourceManager.map.value[currentQueueSource];
     return latestItemPlayable?.execute(
@@ -617,20 +620,28 @@ class MainPageFABResumeButton extends StatelessWidget {
         var index = tracks.indexWhere((e) => e == latestItem);
         if (index < 0) index = tracks.indexWhere((e) => e.track == latestItem.track);
         if (index < 0) index = 0;
-        return callback(index, tracks, currentRoute);
+        final headersExtent = _computeHeadersExtentBefore(index, tracks, currentRoute.route);
+        return callback(index, tracks, currentRoute, headersExtent);
       },
       youtubeID: (latestItem) {
         final videos = currentRoute.videosListInside();
         var index = videos.indexWhere((e) => e == latestItem);
         if (index < 0) index = videos.indexWhere((e) => e.id == latestItem.id);
         if (index < 0) index = 0;
-        return callback(index, videos, currentRoute);
+        return callback(index, videos, currentRoute, 0.0);
       },
     );
   }
 
+  static double _computeHeadersExtentBefore(int index, List<Selectable> tracks, RouteType routeType) {
+    if (routeType != RouteType.SUBPAGE_albumTracks) return 0.0;
+    final firstSort = settings.mediaItemsTrackSorting.value[MediaType.album]?.firstType;
+    final sections = AlbumTracksSections.ofAlbumTracks(tracks, firstSort: firstSort);
+    return sections?.computeHeadersExtentBefore(index) ?? 0.0;
+  }
+
   /// [position] of the target list when known, the visible one is searched otherwise.
-  static void jumpToItem(int index, double itemExtent, RouteType routeType, {ScrollPosition? position}) async {
+  static void jumpToItem(int index, double itemExtent, RouteType routeType, {ScrollPosition? position, double headersExtent = 0.0}) async {
     try {
       final topOffset = Dimensions.inst.showSubpageInfoAtSide
           ? 0.0
@@ -643,7 +654,7 @@ class MainPageFABResumeButton extends StatelessWidget {
               RouteType.PAGE_folders_videos => 0.0,
               _ => 224.0, // most pages have top info container
             };
-      var offset = topOffset + ((index - 2) * itemExtent);
+      var offset = topOffset + headersExtent + ((index - 2) * itemExtent);
 
       position ??= await NamidaScrollController.findVisiblePositionAfterSettle(
         withinAncestor: NamidaNavigator.inst.navKey.currentContext?.findRenderObject(),
@@ -662,9 +673,9 @@ class MainPageFABResumeButton extends StatelessWidget {
     } catch (_) {}
   }
 
-  static void _resumeFABJumpToItem(int index, List<Playable> items, NamidaRoute currentRoute) {
+  static void _resumeFABJumpToItem(int index, List<Playable> items, NamidaRoute currentRoute, double headersExtent) {
     final itemExtent = items.firstOrNull is YoutubeID ? Dimensions.youtubeCardItemExtent : Dimensions.inst.trackTileItemExtent;
-    return jumpToItem(index, itemExtent, currentRoute.route);
+    return jumpToItem(index, itemExtent, currentRoute.route, headersExtent: headersExtent);
   }
 
   void _onTap() {
@@ -672,8 +683,8 @@ class MainPageFABResumeButton extends StatelessWidget {
     _resumeFABResolver(
       info.currentRoute,
       info.currentQueueSource,
-      callback: (index, items, currentRoute) {
-        _resumeFABJumpToItem(index, items, currentRoute);
+      callback: (index, items, currentRoute, headersExtent) {
+        _resumeFABJumpToItem(index, items, currentRoute, headersExtent);
         if (shouldPlay) {
           Player.inst.playOrPause(
             index,

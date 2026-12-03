@@ -495,6 +495,8 @@ class _SubsonicWebServer extends MusicWebServer {
     final bpm = media.bpm;
     final validBpm = bpm == null || bpm <= 0 ? null : bpm;
     final extraTags = _extraTagsOf(media, album);
+    final discNo = media.discNumber ?? 0;
+    final discSubtitle = album?.discTitles.firstWhereEff((e) => e.disc == discNo)?.title.nullifyEmpty();
 
     return TrackExtended.derive(
       splitConfig: splitConfig,
@@ -527,8 +529,9 @@ class _SubsonicWebServer extends MusicWebServer {
       isLossless: null,
       format: media.suffix ?? media.contentType ?? '',
       channels: _channelsText(media.channelCount),
-      discNo: media.discNumber ?? 0,
+      discNo: discNo,
       discTo: 0,
+      discSubtitle: discSubtitle,
       language: '',
       lyrics: lyrics,
       label: label,

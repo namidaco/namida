@@ -82,6 +82,7 @@ void main() {
       channels: '',
       discNo: discNo,
       discTo: 0,
+      discSubtitle: null,
       language: language,
       lyrics: '',
       label: '',

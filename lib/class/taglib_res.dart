@@ -236,6 +236,7 @@ class TagLibRes {
         trackTotal: info.trackTotal,
         discNumber: info.discNumber,
         discTotal: info.discTotal,
+        discSubtitle: info.discSubtitle,
         lyrics: info.lyrics,
         comment: info.comment,
         description: info.description,
@@ -378,6 +379,7 @@ class TagLibPropertiesWrapper {
   String? get trackTotal => _getPropertyFirst(TagLibField.trackTotal);
   String? get discNumber => _getPropertyFirst(TagLibField.discNumber);
   String? get discTotal => _getPropertyFirst(TagLibField.discTotal);
+  String? get discSubtitle => _getPropertyFirst(TagLibField.discSubtitle);
   String? get lyrics => _getPropertyFallbacks(_TagLibFieldsFallback.lyrics);
   String? get comment => _getPropertyFallbacks(_TagLibFieldsFallback.comment);
   String? get description => _getPropertyFirstFallbacks(_TagLibFieldsFallback.description);

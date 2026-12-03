@@ -79,11 +79,11 @@ class _AlbumTracksPageState extends State<AlbumTracksPage> with PortsProvider<Tr
               rx: settings.mediaItemsTrackSorting,
               builder: (context, sortingModes) {
                 final firstSort = sortingModes[MediaType.album]?.firstType;
-                final shouldSplitToDiscSections = firstSort == SortType.discNo && searchResults == null;
+                final canSplitToSections = searchResults == null;
                 return Obx(
                   (context) {
                     Indexer.inst.mainMapAlbums.valueR; // to update after sorting
-                    final discSections = shouldSplitToDiscSections ? _DiscSection.ofTracksRuns(tracks) : null;
+                    final sections = canSplitToSections ? AlbumTracksSections.ofAlbumTracks(tracks, firstSort: firstSort) : null;
                     return NamidaListViewRaw(
                       infoBox: (maxWidth) => SubpageInfoContainer(
                         maxWidth: maxWidth,
@@ -170,111 +170,7 @@ class _AlbumTracksPageState extends State<AlbumTracksPage> with PortsProvider<Tr
                         pageTitle: widget.albumIdentifier.album,
                       ),
                       slivers: [
-                        if (discSections != null && discSections.any((e) => e.discNo > 1))
-                          ...discSections
-                              .map(
-                                (discSection) {
-                                  final sectionTracks = tracks.getRange(discSection.start, discSection.end);
-                                  return SliverMainAxisGroup(
-                                    slivers: [
-                                      PinnedHeaderSliver(
-                                        child: Padding(
-                                          padding: const EdgeInsets.only(bottom: 4.0),
-                                          child: Row(
-                                            crossAxisAlignment: CrossAxisAlignment.start,
-                                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                            children: [
-                                              NDecoratedBox(
-                                                decoration: (colors) => BoxDecoration(
-                                                  color: Color.alphaBlend(colors.secondaryContainer.withOpacityExt(0.5), colors.scaffold),
-                                                  borderRadius: BorderRadius.horizontal(
-                                                    right: Radius.circular(6.0.multipliedRadius),
-                                                  ),
-                                                ),
-                                                child: Padding(
-                                                  padding: const EdgeInsets.symmetric(vertical: 6.0),
-                                                  child: Row(
-                                                    mainAxisSize: MainAxisSize.min,
-                                                    children: [
-                                                      const SizedBox(width: 8.0),
-                                                      const Icon(
-                                                        Broken.cd,
-                                                        size: 20.0,
-                                                      ),
-                                                      const SizedBox(width: 4.0),
-                                                      Flexible(
-                                                        child: NamidaText(
-                                                          " ${discSection.discNo}",
-                                                          style: NText.medium,
-                                                        ),
-                                                      ),
-                                                      const SizedBox(width: 12.0),
-                                                    ],
-                                                  ),
-                                                ),
-                                              ),
-                                              Flexible(
-                                                child: FittedBox(
-                                                  fit: BoxFit.scaleDown,
-                                                  child: NDecoratedBox(
-                                                    decoration: (colors) => BoxDecoration(
-                                                      color: colors.scaffold,
-                                                      borderRadius: BorderRadius.only(
-                                                        bottomLeft: Radius.circular(6.0.multipliedRadius),
-                                                      ),
-                                                    ),
-                                                    child: Padding(
-                                                      padding: const EdgeInsets.symmetric(vertical: 6.0),
-                                                      child: Row(
-                                                        mainAxisSize: MainAxisSize.min,
-                                                        children: [
-                                                          const SizedBox(width: 8.0),
-                                                          NamidaText(
-                                                            [
-                                                              sectionTracks.displayTrackKeyword,
-                                                              sectionTracks.totalDurationFormatted,
-                                                            ].join(' • '),
-                                                            style: const NText(.small, weight: FontWeight.w500),
-                                                          ),
-                                                          const SizedBox(width: 12.0),
-                                                        ],
-                                                      ),
-                                                    ),
-                                                  ),
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                                      SliverFixedExtentList.builder(
-                                        itemCount: discSection.length,
-                                        itemExtent: Dimensions.inst.trackTileItemExtent,
-                                        itemBuilder: (context, i) {
-                                          final trackEffectiveIndex = i + discSection.start;
-                                          final track = tracks[trackEffectiveIndex];
-                                          return AnimatingTile(
-                                            key: ValueKey(i),
-                                            position: trackEffectiveIndex,
-                                            child: TrackTile(
-                                              properties: properties,
-                                              index: trackEffectiveIndex,
-                                              trackOrTwd: track,
-                                              tracks: tracks, // all tracks not just disc section
-                                            ),
-                                          );
-                                        },
-                                      ),
-                                    ],
-                                  );
-                                },
-                              )
-                              .addSeparators(
-                                separator: const SliverPadding(
-                                  padding: EdgeInsets.symmetric(vertical: 12.0),
-                                ),
-                              )
-                        else
+                        if (sections == null)
                           SliverFixedExtentList.builder(
                             itemCount: searchResults?.length ?? tracks.length,
                             itemExtent: Dimensions.inst.trackTileItemExtent,
@@ -293,7 +189,31 @@ class _AlbumTracksPageState extends State<AlbumTracksPage> with PortsProvider<Tr
                                 ),
                               );
                             },
-                          ),
+                          )
+                        else if (sections.showDiscHeaders)
+                          ...sections.discs
+                              .map(
+                                (disc) => _DiscSliver(
+                                  disc: disc,
+                                  tracks: tracks,
+                                  properties: properties,
+                                ),
+                              )
+                              .addSeparators(
+                                separator: const SliverPadding(
+                                  padding: EdgeInsets.symmetric(vertical: AlbumTracksSections.kDiscSeparatorHeight / 2),
+                                ),
+                              )
+                        else
+                          ...sections.discs
+                              .expand((disc) => disc.segments)
+                              .map(
+                                (segment) => _SegmentSliver(
+                                  segment: segment,
+                                  tracks: tracks,
+                                  properties: properties,
+                                ),
+                              ),
                       ],
                     );
                   },
@@ -307,28 +227,410 @@ class _AlbumTracksPageState extends State<AlbumTracksPage> with PortsProvider<Tr
   }
 }
 
-class _DiscSection {
+// rework by claude
+class AlbumTracksSections {
+  static const kDiscHeaderHeight = 36.0;
+  static const kDiscSeparatorHeight = 24.0;
+  static const kWorkCaptionHeight = 44.0;
+
+  final List<AlbumDiscSection> discs;
+  final bool showDiscHeaders;
+
+  const AlbumTracksSections._(this.discs, this.showDiscHeaders);
+
+  /// null when the tracks aren't listed by disc, or when nothing would show above them.
+  static AlbumTracksSections? ofAlbumTracks(List<Selectable> tracks, {required SortType? firstSort}) {
+    if (firstSort != SortType.discNo) return null;
+
+    final discs = <AlbumDiscSection>[];
+    AlbumDiscSection? disc;
+    _TitleMovement? previousMovement;
+    AlbumWorkSegment? openWork;
+    bool showDiscHeaders = false;
+    bool hasWorks = false;
+
+    for (int i = 0; i < tracks.length; i++) {
+      final trExt = tracks[i].track.toTrackExt();
+      final discNo = trExt.discNo;
+      if (disc == null || disc.discNo != discNo) {
+        disc = AlbumDiscSection._(discNo, i);
+        discs.add(disc);
+        previousMovement = null;
+        openWork = null;
+        if (discNo > 1) showDiscHeaders = true;
+      }
+      disc.end = i + 1;
+
+      final discSubtitle = trExt.discSubtitle;
+      if (discSubtitle != null && disc.name == null) {
+        disc.name = discSubtitle;
+        showDiscHeaders = true;
+      }
+
+      final movement = _TitleMovement.tryParse(trExt.title);
+      if (movement != null && previousMovement != null && previousMovement.isFollowedBy(movement)) {
+        if (openWork == null) {
+          openWork = disc._startWork(previousMovement);
+          hasWorks = true;
+        }
+        openWork._addMovement(movement);
+        previousMovement = movement;
+        continue;
+      }
+      openWork = null;
+      previousMovement = movement;
+      disc._addPlainTrack(i);
+    }
+
+    if (!showDiscHeaders && !hasWorks) return null;
+    return AlbumTracksSections._(discs, showDiscHeaders);
+  }
+
+  double computeHeadersExtentBefore(int index) {
+    double extent = 0.0;
+    for (int i = 0; i < discs.length; i++) {
+      final disc = discs[i];
+      if (index < disc.start) break;
+      if (showDiscHeaders) {
+        extent += kDiscHeaderHeight;
+        if (i > 0) extent += kDiscSeparatorHeight;
+      }
+      for (final segment in disc.segments) {
+        if (index < segment.start) break;
+        if (segment is AlbumWorkSegment) extent += kWorkCaptionHeight;
+      }
+    }
+    return extent;
+  }
+}
+
+class _TitleMovement {
+  final String work;
+  final String movement;
+  final int number;
+
+  const _TitleMovement(this.work, this.movement, this.number);
+
+  // -- roman numerals only, arabic ones match `Album - 1. Intro`
+  static final _movementTitleRegex = RegExp(r'^(.+)(?:\s*:|\s[-–—])\s+((?=[IVX])(X{0,3}(?:IX|IV|V?I{0,3}))\.\s+\S.*)$');
+
+  /// `Work - VII. Movement` or `Work: VII. Movement`.
+  static _TitleMovement? tryParse(String title) {
+    if (!title.contains('. ')) return null;
+    final match = _movementTitleRegex.firstMatch(title);
+    if (match == null) return null;
+    final work = match[1]!.trim();
+    if (work.isEmpty) return null;
+    final number = _romanToInt(match[3]!);
+    return _TitleMovement(work, match[2]!, number);
+  }
+
+  bool isFollowedBy(_TitleMovement next) => next.work == work && next.number > number;
+
+  static const _kCharX = 0x58;
+  static const _kCharV = 0x56;
+
+  static int _romanToInt(String numeral) {
+    int total = 0;
+    int previous = 0;
+    for (int i = numeral.length - 1; i >= 0; i--) {
+      final value = switch (numeral.codeUnitAt(i)) {
+        _kCharX => 10,
+        _kCharV => 5,
+        _ => 1,
+      };
+      if (value < previous) {
+        total -= value;
+      } else {
+        total += value;
+        previous = value;
+      }
+    }
+    return total;
+  }
+}
+
+class AlbumDiscSection {
   final int discNo;
   final int start;
   int end;
+  String? name;
+  final segments = <AlbumTracksSegment>[];
 
-  _DiscSection(this.discNo, this.start, this.end);
+  AlbumDiscSection._(this.discNo, this.start) : end = start;
 
-  int get length => end - start;
-
-  /// runs in list order, so a section index plus [start] stays the index in [tracks].
-  static List<_DiscSection> ofTracksRuns(List<Track> tracks) {
-    final sections = <_DiscSection>[];
-    _DiscSection? current;
-    for (int i = 0; i < tracks.length; i++) {
-      final discNo = tracks[i].discNo;
-      if (current != null && current.discNo == discNo) {
-        current.end = i + 1;
-      } else {
-        current = _DiscSection(discNo, i, i + 1);
-        sections.add(current);
-      }
+  void _addPlainTrack(int index) {
+    final last = segments.lastOrNull;
+    if (last is AlbumPlainSegment) {
+      last.end = index + 1;
+    } else {
+      segments.add(AlbumPlainSegment._(index));
     }
-    return sections;
+  }
+
+  /// moves the last plain track, which holds [firstMovement], into a new work segment.
+  AlbumWorkSegment _startWork(_TitleMovement firstMovement) {
+    final last = segments.last;
+    final start = last.end - 1;
+    last.end = start;
+    if (last.end == last.start) segments.removeLast();
+    final segment = AlbumWorkSegment._(start, firstMovement);
+    segments.add(segment);
+    return segment;
+  }
+}
+
+sealed class AlbumTracksSegment {
+  final int start;
+  int end;
+
+  AlbumTracksSegment._(this.start) : end = start + 1;
+}
+
+class AlbumPlainSegment extends AlbumTracksSegment {
+  AlbumPlainSegment._(super.start) : super._();
+}
+
+class AlbumWorkSegment extends AlbumTracksSegment {
+  final String work;
+
+  /// the titles without the work, by index from [start].
+  final List<String> movementTitles;
+
+  AlbumWorkSegment._(super.start, _TitleMovement firstMovement) : work = firstMovement.work, movementTitles = [firstMovement.movement], super._();
+
+  void _addMovement(_TitleMovement movement) {
+    movementTitles.add(movement.movement);
+    end++;
+  }
+}
+
+class _DiscSliver extends StatelessWidget {
+  final AlbumDiscSection disc;
+  final List<Track> tracks;
+  final TrackTileProperties properties;
+
+  const _DiscSliver({
+    required this.disc,
+    required this.tracks,
+    required this.properties,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return SliverMainAxisGroup(
+      slivers: [
+        PinnedHeaderSliver(
+          child: _DiscHeader(
+            disc: disc,
+            tracks: tracks,
+          ),
+        ),
+        ...disc.segments.map(
+          (segment) => _SegmentSliver(
+            segment: segment,
+            tracks: tracks,
+            properties: properties,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _DiscHeader extends StatelessWidget {
+  final AlbumDiscSection disc;
+  final List<Track> tracks;
+
+  const _DiscHeader({
+    required this.disc,
+    required this.tracks,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final sectionTracks = tracks.getRange(disc.start, disc.end);
+    final discName = disc.name;
+    final discText = discName == null ? ' ${disc.discNo}' : ' ${disc.discNo} - $discName';
+    return SizedBox(
+      height: AlbumTracksSections.kDiscHeaderHeight,
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 4.0),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Flexible(
+              child: NDecoratedBox(
+                decoration: (colors) => BoxDecoration(
+                  color: Color.alphaBlend(colors.secondaryContainer.withOpacityExt(0.5), colors.scaffold),
+                  borderRadius: BorderRadius.horizontal(
+                    right: Radius.circular(6.0.multipliedRadius),
+                  ),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6.0),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const SizedBox(width: 8.0),
+                      const Icon(
+                        Broken.cd,
+                        size: 20.0,
+                      ),
+                      const SizedBox(width: 4.0),
+                      Flexible(
+                        child: NamidaText(
+                          discText,
+                          style: NText.medium,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const SizedBox(width: 12.0),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: NDecoratedBox(
+                  decoration: (colors) => BoxDecoration(
+                    color: colors.scaffold,
+                    borderRadius: BorderRadius.only(
+                      bottomLeft: Radius.circular(6.0.multipliedRadius),
+                    ),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6.0),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const SizedBox(width: 8.0),
+                        NamidaText(
+                          [
+                            sectionTracks.displayTrackKeyword,
+                            sectionTracks.totalDurationFormatted,
+                          ].join(' • '),
+                          style: const NText(.small, weight: FontWeight.w500),
+                        ),
+                        const SizedBox(width: 12.0),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SegmentSliver extends StatelessWidget {
+  final AlbumTracksSegment segment;
+  final List<Track> tracks;
+  final TrackTileProperties properties;
+
+  const _SegmentSliver({
+    required this.segment,
+    required this.tracks,
+    required this.properties,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final segment = this.segment;
+    return switch (segment) {
+      AlbumPlainSegment() => _TracksRangeSliver(
+        start: segment.start,
+        end: segment.end,
+        tracks: tracks,
+        properties: properties,
+        titleOverrides: null,
+      ),
+      AlbumWorkSegment() => SliverMainAxisGroup(
+        slivers: [
+          SliverToBoxAdapter(
+            child: _WorkCaption(work: segment.work),
+          ),
+          _TracksRangeSliver(
+            start: segment.start,
+            end: segment.end,
+            tracks: tracks,
+            properties: properties,
+            titleOverrides: segment.movementTitles,
+          ),
+        ],
+      ),
+    };
+  }
+}
+
+class _TracksRangeSliver extends StatelessWidget {
+  final int start;
+  final int end;
+  final List<Track> tracks;
+  final TrackTileProperties properties;
+  final List<String>? titleOverrides;
+
+  const _TracksRangeSliver({
+    required this.start,
+    required this.end,
+    required this.tracks,
+    required this.properties,
+    required this.titleOverrides,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final titleOverrides = this.titleOverrides;
+    return SliverFixedExtentList.builder(
+      itemCount: end - start,
+      itemExtent: Dimensions.inst.trackTileItemExtent,
+      itemBuilder: (context, i) {
+        final trackIndex = start + i;
+        final track = tracks[trackIndex];
+        return AnimatingTile(
+          key: ValueKey(i),
+          position: trackIndex,
+          child: TrackTile(
+            properties: properties,
+            index: trackIndex,
+            trackOrTwd: track,
+            tracks: tracks, // all tracks not just disc section
+            titleOverride: titleOverrides?[i],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _WorkCaption extends StatelessWidget {
+  final String work;
+
+  const _WorkCaption({required this.work});
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: AlbumTracksSections.kWorkCaptionHeight,
+      child: Padding(
+        padding: const EdgeInsets.only(left: 12.0, right: 12.0, bottom: 4.0),
+        child: Align(
+          alignment: Alignment.bottomLeft,
+          child: NamidaText(
+            work,
+            style: const NText(.medium, size: .s13),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      ),
+    );
   }
 }
