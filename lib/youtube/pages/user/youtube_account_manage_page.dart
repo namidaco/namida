@@ -1,5 +1,7 @@
 // ignore_for_file: constant_identifier_names
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -8,7 +10,9 @@ import 'package:namico_subscription_manager/class/supabase_sub.dart';
 import 'package:namico_subscription_manager/class/support_tier.dart';
 import 'package:namico_subscription_manager/core/enum.dart';
 import 'package:namico_subscription_manager/namico_subscription_manager.dart';
+import 'package:youtipie/class/youtipie_feed/channel_info_item.dart';
 import 'package:youtipie/class/youtipie_feed/user_channel_info.dart';
+import 'package:youtipie/managers/account_manager.dart';
 import 'package:youtipie/youtipie.dart' hide logger;
 
 import 'package:namida/class/route.dart';
@@ -40,13 +44,13 @@ class YoutubeAccountManagePage extends StatelessWidget with NamidaRouteWidget {
 
   const YoutubeAccountManagePage({super.key});
 
-  void _onSignInTap(BuildContext context, {required bool forceSignIn}) {
+  LoginPageConfiguration _buildLoginPageConfig({required String title}) {
     final header = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         NamidaText(
-          lang.signInToYourAccount,
+          title,
           style: NText.medium,
         ),
         ObxO(
@@ -60,16 +64,60 @@ class YoutubeAccountManagePage extends StatelessWidget with NamidaRouteWidget {
         ),
       ],
     );
-    YoutubeAccountController.signIn(
-      pageConfig: LoginPageConfiguration(
-        header: header,
-        popPage: (_) => NamidaNavigator.inst.popRoot(),
-        pushPage: (page, opaque) {
-          NamidaNavigator.inst.navigateToRoot(page, opaque: opaque);
-        },
-      ),
-      forceSignIn: forceSignIn,
+    return LoginPageConfiguration(
+      header: header,
+      popPage: (_) => NamidaNavigator.inst.popRoot(),
+      pushPage: (page, opaque) {
+        NamidaNavigator.inst.navigateToRoot(page, opaque: opaque);
+      },
     );
+  }
+
+  void _onSignInTap({required bool forceSignIn}) {
+    YoutubeAccountController.signIn(
+      pageConfig: _buildLoginPageConfig(title: lang.signInToYourAccount),
+      forceSignIn: forceSignIn,
+      pickIdentity: _pickIdentity,
+    );
+  }
+
+  void _onSignInAgainTap(UserChannelInfo channel) {
+    final channelName = channel.title?.addDQuotation() ?? '';
+    YoutubeAccountController.signInAgain(
+      userChannel: channel,
+      pageConfig: _buildLoginPageConfig(title: '${lang.signInToYourAccount}: $channelName'),
+    );
+  }
+
+  Future<SessionIdentity?> _pickIdentity(List<SessionIdentity> identities) {
+    final completer = Completer<SessionIdentity?>();
+    NamidaNavigator.inst.navigateDialog(
+      tapToDismiss: () => false,
+      onDisposing: () => completer.completeIfWasnt(null),
+      dialog: CustomBlurryDialog(
+        normalTitleStyle: true,
+        icon: Broken.profile_2user,
+        title: lang.choose,
+        actions: const [CancelButton()],
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ...identities.map(
+              (e) => _SessionIdentityTile(
+                info: e.info,
+                onTap: () {
+                  completer.completeIfWasnt(e);
+                  NamidaNavigator.inst.closeDialog();
+                },
+              ),
+            ),
+            const SizedBox(height: 12.0),
+            const _MultiAccountsMembershipNote(),
+          ],
+        ),
+      ),
+    );
+    return completer.future;
   }
 
   void _onConfigureTap(BuildContext context) async {
@@ -218,7 +266,7 @@ class YoutubeAccountManagePage extends StatelessWidget with NamidaRouteWidget {
               sizeMultiplier: sizeMultiplier,
             )
           : NamidaInkWellButton(
-              onTap: () => _onSignInTap(context, forceSignIn: true),
+              onTap: () => _onSignInTap(forceSignIn: true),
               text: lang.addAccount,
               icon: Broken.user_add,
               sizeMultiplier: sizeMultiplier,
@@ -293,6 +341,7 @@ class YoutubeAccountManagePage extends StatelessWidget with NamidaRouteWidget {
   Widget _buildAccountTile(BuildContext context, UserChannelInfo acc, {required bool active}) {
     const accountColorActive = NColors(.secondaryContainer, opacity: 0.8);
     const accountColorNonActive = NColors(.card, opacity: 0.5);
+    final isSessionExpired = YoutubeAccountController.current.isSessionExpired(acc);
     return NamidaInkWell(
       padding: const EdgeInsets.symmetric(vertical: 12.0),
       bgColor: active ? accountColorActive : accountColorNonActive,
@@ -347,6 +396,20 @@ class YoutubeAccountManagePage extends StatelessWidget with NamidaRouteWidget {
                     acc.handler,
                     style: NText.small,
                   ),
+                if (isSessionExpired) ...[
+                  const SizedBox(height: 6.0),
+                  ObxO(
+                    rx: YoutubeAccountController.signInProgress,
+                    builder: (context, loginProgress) => NamidaInkWellButton(
+                      enabled: loginProgress == null,
+                      showLoadingWhenDisabled: false,
+                      onTap: () => _onSignInAgainTap(acc),
+                      text: lang.signIn,
+                      icon: Broken.login_1,
+                      sizeMultiplier: 0.8,
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -452,16 +515,9 @@ class YoutubeAccountManagePage extends StatelessWidget with NamidaRouteWidget {
                             rx: YoutubeAccountController.membership.userMembershipTypeGlobal,
                             builder: (context, userMembershipType) => _canAddMultiAccounts(userMembershipType)
                                 ? const SizedBox()
-                                : Padding(
-                                    padding: const EdgeInsets.symmetric(horizontal: 32.0, vertical: 8.0),
-                                    child: NamidaText(
-                                      lang.membershipYouNeedMembershipOfToAddMultipleAccounts(
-                                        name1: MembershipType.pookie.name,
-                                        name2: MembershipType.patootie.name,
-                                      ),
-                                      style: NText.small,
-                                      textAlign: TextAlign.center,
-                                    ),
+                                : const Padding(
+                                    padding: EdgeInsets.symmetric(horizontal: 32.0, vertical: 8.0),
+                                    child: _MultiAccountsMembershipNote(),
                                   ),
                           ),
                           _buildAddAccountButton(context),
@@ -475,6 +531,51 @@ class YoutubeAccountManagePage extends StatelessWidget with NamidaRouteWidget {
           );
         },
       ),
+    );
+  }
+}
+
+class _MultiAccountsMembershipNote extends StatelessWidget {
+  const _MultiAccountsMembershipNote();
+
+  @override
+  Widget build(BuildContext context) {
+    return NamidaText(
+      lang.membershipYouNeedMembershipOfToAddMultipleAccounts(
+        name1: MembershipType.pookie.name,
+        name2: MembershipType.patootie.name,
+      ),
+      style: NText.small,
+      textAlign: TextAlign.center,
+    );
+  }
+}
+
+class _SessionIdentityTile extends StatelessWidget {
+  final ChannelInfoItem info;
+  final VoidCallback onTap;
+
+  const _SessionIdentityTile({
+    required this.info,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final thumbnailUrl = info.thumbnails.pick()?.url;
+    return CustomListTile(
+      leading: YoutubeThumbnail(
+        type: ThumbnailType.channel,
+        key: ValueKey(thumbnailUrl),
+        width: 38.0,
+        forceSquared: false,
+        isImportantInCache: false,
+        customUrl: thumbnailUrl,
+        isCircle: true,
+      ),
+      title: info.title ?? '',
+      subtitle: info.handler.nullifyEmpty(),
+      onTap: onTap,
     );
   }
 }

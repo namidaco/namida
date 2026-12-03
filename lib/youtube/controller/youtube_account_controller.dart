@@ -195,21 +195,23 @@ class YoutubeAccountController {
   }
 
   static Future<void> _executePendingRequestsImmediate() async {
-    final copy = Map<String, Future<void> Function()>.from(_pendingRequests);
-    for (final e in copy.entries) {
-      e
-          .value()
-          .then((value) {
-            _pendingRequests.remove(e.key);
-            if (_pendingRequests.isEmpty) {
-              ConnectivityController.inst.removeOnConnectionRestored(_executePendingRequestsImmediate);
-            }
-          })
-          .catchError((_) {});
-    }
+    final keys = _pendingRequests.keys.toFixedList();
+    await Future.wait(keys.map(_executePendingRequest));
+    if (_pendingRequests.isEmpty) return;
+    ConnectivityController.inst.registerOnConnectionRestored(_executePendingRequestsImmediate);
   }
 
-  static bool _checkCanSignIn() {
+  static Future<void> _executePendingRequest(String key) async {
+    try {
+      await _pendingRequests[key]?.call();
+    } catch (e) {
+      final shouldRetry = e is! SubscriptionRefusedException;
+      if (shouldRetry) return;
+    }
+    _pendingRequests.remove(key);
+  }
+
+  static bool _checkCanSignIn({UserChannelInfo? signInAgainAccount}) {
     final userMembershipType = membership.userMembershipTypeGlobal.value ?? MembershipType.unknown;
 
     if (userMembershipType == MembershipType.owner) {
@@ -222,7 +224,8 @@ class YoutubeAccountController {
 
     bool canSignIn = false;
     final accounts = current.signedInAccounts.value;
-    if (accounts.isNotEmpty) {
+    final hasOtherAccounts = accounts.any((e) => e != signInAgainAccount);
+    if (hasOtherAccounts) {
       if (userMembershipType == MembershipType.pookie || userMembershipType == MembershipType.patootie) {
         canSignIn = true;
         current.canAddMultiAccounts = true;
@@ -254,12 +257,14 @@ class YoutubeAccountController {
     required LoginPageConfiguration pageConfig,
     required bool forceSignIn,
     required YoutiLoginProgressCallback onProgress,
+    required SessionIdentityPicker pickIdentity,
   }) async {
     if (_checkCanSignIn()) {
       final signedInChannel = await YoutiAccountManager.signIn(
         pageConfig: pageConfig,
         onProgress: onProgress,
         forceSignIn: forceSignIn,
+        pickIdentity: pickIdentity,
       );
       return signedInChannel;
     } else {
@@ -305,19 +310,49 @@ class YoutubeAccountController {
     snackyy(message: msg, title: title ?? '', displayDuration: SnackDisplayDuration.long);
   }
 
-  static Future<UserChannelInfo?> signIn({required LoginPageConfiguration pageConfig, required bool forceSignIn}) async {
+  static void _onSignInProgress(YoutiLoginProgress p, [AccountCookiesValidity? cookiesValidity]) {
+    _signInProgress.value = p;
+    if (p == YoutiLoginProgress.canceled) {
+      _showInfo(lang.signInCanceled);
+    } else if (p == YoutiLoginProgress.failed) {
+      _showError("${lang.signInFailed}\nCookies validity: ${cookiesValidity?.name ?? "?"}", manageAccountButton: true);
+    }
+  }
+
+  static Future<UserChannelInfo?> signIn({
+    required LoginPageConfiguration pageConfig,
+    required bool forceSignIn,
+    required SessionIdentityPicker pickIdentity,
+  }) async {
+    try {
+      return await _youtubeSignInButton(
+        pageConfig: pageConfig,
+        forceSignIn: forceSignIn,
+        onProgress: _onSignInProgress,
+        pickIdentity: pickIdentity,
+      );
+    } finally {
+      _signInProgress.value = null;
+    }
+  }
+
+  static Future<bool> signInAgain({required UserChannelInfo userChannel, required LoginPageConfiguration pageConfig}) async {
+    final canSignIn = _checkCanSignIn(signInAgainAccount: userChannel);
+    if (!canSignIn) return false;
+
     void onProgress(YoutiLoginProgress p, [AccountCookiesValidity? cookiesValidity]) {
-      _signInProgress.value = p;
-      if (p == YoutiLoginProgress.canceled) {
-        _showInfo(lang.signInCanceled);
-      } else if (p == YoutiLoginProgress.failed) {
-        _showError("${lang.signInFailed}\nCookies validity: ${cookiesValidity?.name ?? "?"}", manageAccountButton: true);
+      _onSignInProgress(p, cookiesValidity);
+      if (p == YoutiLoginProgress.differentAccount) {
+        final accountName = userChannel.title?.addDQuotation() ?? '';
+        _showError('${lang.signInFailed}\n${lang.signInToYourAccount}: $accountName');
       }
     }
 
-    final res = await _youtubeSignInButton(pageConfig: pageConfig, forceSignIn: forceSignIn, onProgress: onProgress);
-    _signInProgress.value = null;
-    return res;
+    try {
+      return await YoutiAccountManager.signInAgain(userChannel, pageConfig: pageConfig, onProgress: onProgress);
+    } finally {
+      _signInProgress.value = null;
+    }
   }
 
   static void signOut({required UserChannelInfo userChannel}) {
