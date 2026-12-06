@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 
 import 'package:super_sliver_list/super_sliver_list.dart';
 import 'package:youtipie/class/comments/comment_info_item.dart';
+import 'package:youtipie/class/comments/comment_info_item_base.dart';
 import 'package:youtipie/class/execute_details.dart';
 import 'package:youtipie/class/result_wrapper/comment_reply_result.dart';
 import 'package:youtipie/class/result_wrapper/comment_result.dart';
@@ -61,12 +62,16 @@ class YTMiniplayerCommentRepliesSubpage extends StatefulWidget with NamidaRouteW
 }
 
 class _YTMiniplayerCommentRepliesSubpageState extends State<YTMiniplayerCommentRepliesSubpage> {
+  static const _kNestedIndent = 24.0;
+  static const _kMaxNestedIndentSteps = 2;
+
   late final ScrollController sc;
   late final _lastFetchWasCached = Rxn<bool>();
   late final _isLoadingCurrentReplies = Rxn<bool>();
   late final _isLoadingMoreReplies = Rxn<bool>();
   late final _currentReplies = Rxn<YoutiPieCommentReplyResult>();
   late final _currentMainComment = Rx<CommentInfoItem>(widget.initialComment);
+  final _loadedNestedRepliesIds = <String>{};
 
   @override
   void initState() {
@@ -129,10 +134,31 @@ class _YTMiniplayerCommentRepliesSubpageState extends State<YTMiniplayerCommentR
     );
     if (val != null) {
       _currentReplies.value?.transferLocalItemsTo(val);
+      _loadedNestedRepliesIds.clear();
       _currentReplies.value = val;
     } else {
       _lastFetchWasCached.value = true;
     }
+  }
+
+  Future<void> _fetchNestedReplies(CommentInfoItemBase reply) async {
+    if (!_hasConnection) return _showNetworkError();
+
+    final nested = await YoutubeInfoController.comment.fetchCommentReplies(
+      mainComment: reply,
+      details: ExecuteDetails.kForceRequest,
+    );
+    if (nested == null) return;
+    while (nested.canFetchNext) {
+      final countBefore = nested.length;
+      final didFetch = await nested.fetchNext();
+      if (!didFetch || nested.length == countBefore) break;
+    }
+
+    final didInsert = _currentReplies.value?.insertNestedReplies(parent: reply, nestedReplies: nested.items) ?? false;
+    if (!didInsert) return;
+    _loadedNestedRepliesIds.add(reply.commentId);
+    _currentReplies.refresh();
   }
 
   Future<bool> _fetchRepliesNext() async {
@@ -319,14 +345,22 @@ class _YTMiniplayerCommentRepliesSubpageState extends State<YTMiniplayerCommentR
                               itemCount: replies.length,
                               itemBuilder: (context, i) {
                                 final reply = replies.items[i];
+                                final nestedIndentSteps = ((reply.replyLevel ?? 1) - 1).withMinimum(0).withMaximum(_kMaxNestedIndentSteps);
+                                final margin = EdgeInsets.only(
+                                  left: 8.0 + nestedIndentSteps * _kNestedIndent,
+                                  right: 8.0,
+                                  top: 4.0,
+                                  bottom: 4.0,
+                                );
                                 return YTCommentCard(
                                   key: Key(reply.commentId),
-                                  margin: const EdgeInsets.symmetric(vertical: 4.0, horizontal: 8.0),
+                                  margin: margin,
                                   comment: reply,
                                   mainList: () => replies,
                                   videoId: currentId,
                                   mainCommentForReplies: () => _currentMainComment.value,
                                   mainRepliesList: _currentReplies,
+                                  onNestedRepliesTap: _loadedNestedRepliesIds.contains(reply.commentId) ? null : _fetchNestedReplies,
                                 );
                               },
                             );

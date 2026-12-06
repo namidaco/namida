@@ -88,12 +88,13 @@ class EditDeleteController {
   }
 
   /// returns save path if saved successfully
-  Future<String?> saveImageToStorage(File imageFile) async {
+  Future<String?> saveImageToStorage(File imageFile, {String? filename}) async {
     final saveDirPath = AppDirs.SAVED_ARTWORKS;
     if (!await requestManageStoragePermission(directoryToCreate: saveDirPath)) {
       return null;
     }
-    final newPath = FileParts.joinPath(saveDirPath, "${imageFile.path.getFilenameWOExt}.png");
+    final newFilename = filename ?? "${imageFile.path.getFilenameWOExt}.png";
+    final newPath = FileParts.joinPath(saveDirPath, newFilename);
     try {
       await imageFile.copy(newPath);
       NamidaChannel.inst.scanMediaFilesTry([newPath]);

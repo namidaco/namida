@@ -1,5 +1,8 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
+import 'package:youtipie/class/comments/comment_image_attachment.dart';
 import 'package:youtipie/class/comments/comment_info_item.dart';
 import 'package:youtipie/class/comments/comment_info_item_base.dart';
 import 'package:youtipie/class/result_wrapper/comment_reply_result.dart';
@@ -8,8 +11,11 @@ import 'package:youtipie/class/result_wrapper/list_wrapper_base.dart';
 import 'package:youtipie/core/enum.dart';
 import 'package:youtipie/youtipie.dart';
 
+import 'package:namida/class/faudiomodel.dart';
 import 'package:namida/class/route.dart';
+import 'package:namida/controller/edit_delete_controller.dart';
 import 'package:namida/controller/navigator_controller.dart';
+import 'package:namida/controller/thumbnail_manager.dart';
 import 'package:namida/controller/time_ago_controller.dart';
 import 'package:namida/core/constants.dart';
 import 'package:namida/core/extensions.dart';
@@ -43,6 +49,7 @@ class YTCommentCard<W extends YoutiPieListWrapper<CommentInfoItemBase>> extends 
 
   final RxBaseCore<YoutiPieCommentResult?>? commentsListForEdit;
   final void Function(CommentInfoItem comment)? onRepliesTap;
+  final Future<void> Function(CommentInfoItemBase reply)? onNestedRepliesTap;
 
   const YTCommentCard({
     super.key,
@@ -58,6 +65,7 @@ class YTCommentCard<W extends YoutiPieListWrapper<CommentInfoItemBase>> extends 
     this.onCommentDeleted,
     this.commentsListForEdit,
     this.onRepliesTap,
+    this.onNestedRepliesTap,
   });
 
   @override
@@ -245,6 +253,8 @@ class _YTCommentCardState extends State<YTCommentCard> {
     final commentContent = comment?.content;
     // -- a voice reply carries no content, youtube only serves its transcript.
     final voiceReplyTranscript = (commentContent?.rawText?.isEmpty ?? true) ? comment?.voiceReplyTranscript : null;
+    final imageAttachment = comment?.imageAttachment;
+    final onNestedRepliesTap = comment?.replyContinuation == null ? null : widget.onNestedRepliesTap;
     final isHearted = comment?.isHearted ?? false;
 
     const readmoreColor = NColors(.primary, opacity: 0.63);
@@ -398,7 +408,7 @@ class _YTCommentCardState extends State<YTCommentCard> {
                                         transcript: voiceReplyTranscript,
                                         color: authorTextColor,
                                       )
-                                    : commentContent.rawText == null
+                                    : (commentContent.rawText?.isEmpty ?? true)
                                     ? const SizedBox()
                                     : YoutubeDescriptionWidget(
                                         videoId: widget.videoId,
@@ -446,6 +456,10 @@ class _YTCommentCardState extends State<YTCommentCard> {
                                         },
                                       ),
                               ),
+                              if (imageAttachment != null) ...[
+                                const SizedBox(height: 6.0),
+                                _ImageAttachment(attachment: imageAttachment),
+                              ],
                               const SizedBox(height: 8.0),
                               FittedBox(
                                 fit: BoxFit.scaleDown,
@@ -506,22 +520,28 @@ class _YTCommentCardState extends State<YTCommentCard> {
                                               },
                                             ),
                                           ),
-                                        if (widget.showRepliesBox && comment is CommentInfoItem) const SizedBox(width: 8.0),
-                                        if (widget.showRepliesBox && comment is CommentInfoItem)
-                                          NBuilder(
-                                            selfAnimated: true,
-                                            builder: (context, colors) => NamidaInkWellButton(
-                                              sizeMultiplier: 0.8,
-                                              borderRadius: 6.0,
-                                              onTap: () => _onRepliesTap(comment: comment, repliesCount: comment.repliesCount),
-                                              bgColor: colors.secondaryContainer.withOpacityExt(0.2),
-                                              icon: Broken.document,
-                                              text: [
-                                                lang.replies,
-                                                if (comment.repliesCount != null) comment.repliesCount!,
-                                              ].join(' • '),
+                                        if (widget.showRepliesBox && comment is CommentInfoItem) ...[
+                                          const SizedBox(width: 8.0),
+                                          _RepliesButton(
+                                            text: [
+                                              lang.replies,
+                                              if (comment.repliesCount != null) comment.repliesCount!,
+                                            ].join(' • '),
+                                            onTap: () => _onRepliesTap(comment: comment, repliesCount: comment.repliesCount),
+                                          ),
+                                        ] else if (onNestedRepliesTap != null && comment != null) ...[
+                                          const SizedBox(width: 8.0),
+                                          NamidaLoadingSwitcher(
+                                            builder: (loadingController) => _RepliesButton(
+                                              text: lang.replies,
+                                              onTap: () async {
+                                                loadingController.startLoading();
+                                                await onNestedRepliesTap(comment);
+                                                loadingController.stopLoading();
+                                              },
                                             ),
                                           ),
+                                        ],
                                       ],
                                     );
                                   },
@@ -601,6 +621,86 @@ class _VoiceReplyText extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _RepliesButton extends StatelessWidget {
+  final String text;
+  final void Function() onTap;
+
+  const _RepliesButton({required this.text, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return NBuilder(
+      selfAnimated: true,
+      builder: (context, colors) => NamidaInkWellButton(
+        sizeMultiplier: 0.8,
+        borderRadius: 6.0,
+        onTap: onTap,
+        bgColor: colors.secondaryContainer.withOpacityExt(0.2),
+        icon: Broken.document,
+        text: text,
+      ),
+    );
+  }
+}
+
+class _ImageAttachment extends StatelessWidget {
+  final CommentImageAttachment attachment;
+
+  const _ImageAttachment({required this.attachment});
+
+  static const _kMaxHeight = 180.0;
+
+  Future<FArtwork> _fetchImage() async {
+    final file = await ThumbnailManager.inst.getYoutubeThumbnailAndCache(
+      customUrl: attachment.url,
+      isImportantInCache: false,
+      type: ThumbnailType.other,
+    );
+    return FArtwork(file: file);
+  }
+
+  Future<String?> _saveImage(File? imageFile) async {
+    if (imageFile == null) return null;
+    final urlFilename = attachment.url.splitFirst('?').splitLast('/');
+    return EditDeleteController.inst.saveImageToStorage(imageFile, filename: urlFilename);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final url = attachment.url;
+    final naturalWidth = attachment.width?.toDouble() ?? _kMaxHeight;
+    final naturalHeight = attachment.height?.toDouble() ?? _kMaxHeight;
+    return LayoutWidthProvider(
+      builder: (context, maxWidth) {
+        final scale = (maxWidth / naturalWidth).withMaximum(_kMaxHeight / naturalHeight).withMaximum(1.0);
+        final width = naturalWidth * scale;
+        final height = naturalHeight * scale;
+        final thumbnail = YoutubeThumbnail(
+          key: Key(url),
+          type: ThumbnailType.other,
+          customUrl: url,
+          width: width,
+          height: height,
+          isImportantInCache: false,
+          forceSquared: false,
+          displayFallbackIcon: false,
+          blur: 0.0,
+          borderRadius: 10.0,
+        );
+        return NamidaArtworkExpandableToFullscreen(
+          artwork: thumbnail,
+          heroTag: null,
+          imageFile: () => ThumbnailManager.inst.getYoutubeThumbnailFromCache(customUrl: url, type: ThumbnailType.other, isTemp: null),
+          fetchImage: _fetchImage,
+          onSave: (imgFile, _) => _saveImage(imgFile),
+          themeColor: null,
+          isAnimated: true,
+        );
+      },
     );
   }
 }

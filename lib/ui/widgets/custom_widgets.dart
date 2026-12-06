@@ -8470,6 +8470,7 @@ class NamidaArtworkExpandableToFullscreen extends StatelessWidget {
   final FutureOr<FArtwork?> Function() fetchImage;
   final FutureOr<String?> Function(File? imgFile, Uint8List? bytes) onSave;
   final Color? Function()? themeColor;
+  final bool isAnimated;
 
   const NamidaArtworkExpandableToFullscreen({
     super.key,
@@ -8479,6 +8480,7 @@ class NamidaArtworkExpandableToFullscreen extends StatelessWidget {
     required this.fetchImage,
     required this.onSave,
     required this.themeColor,
+    this.isAnimated = false,
   });
 
   Future<void> openInFullscreen() {
@@ -8487,6 +8489,7 @@ class NamidaArtworkExpandableToFullscreen extends StatelessWidget {
       fetchImage: fetchImage,
       onSave: onSave,
       placeholder: artwork,
+      isAnimated: isAnimated,
     );
     return NamidaArtworkFullscreen.open(
       images: [image],
@@ -8813,6 +8816,21 @@ class _FullscreenImagePageState extends State<_FullscreenImagePage> {
         ),
       );
     }
+    // -- the zoomable one decodes a single frame
+    if (widget.image.isAnimated) {
+      return TapDetector(
+        onTap: widget.onTap,
+        child: InteractiveViewer(
+          maxScale: 8.0,
+          child: SizedBox.expand(
+            child: Image(
+              image: resolved.provider,
+              fit: BoxFit.contain,
+            ),
+          ),
+        ),
+      );
+    }
     return ZoomableImage(
       imageProvider: resolved.provider,
       placeholder: placeholder,
@@ -8828,12 +8846,14 @@ class NamidaFullscreenImage {
   final FutureOr<FArtwork?> Function() fetchImage;
   final FutureOr<String?> Function(File? imgFile, Uint8List? bytes) onSave;
   final Widget? placeholder;
+  final bool isAnimated;
 
   const NamidaFullscreenImage({
     required this.imageFile,
     required this.fetchImage,
     required this.onSave,
     this.placeholder,
+    this.isAnimated = false,
   });
 
   Future<_ResolvedFullscreenImage?> _resolve() async {
