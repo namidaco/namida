@@ -10,6 +10,7 @@ import 'package:namida/class/lang.dart';
 import 'package:namida/controller/network_proxy_controller.dart';
 import 'package:namida/core/constants.dart';
 import 'package:namida/core/extensions.dart';
+import 'package:namida/core/translations/language.dart';
 import 'package:namida/youtube/class/download_task_base.dart';
 
 sealed class SubtitleTrack {
@@ -22,6 +23,9 @@ sealed class SubtitleTrack {
 
   /// empty when unknown.
   String get languageCode;
+
+  /// what `subtitlesLanguages` holds for this track, auto selection & manual picks go through it.
+  String get priorityCode => languageCode;
 
   /// native language name (`English`), falls back to the raw code.
   String get languageName => languageNameOf(languageCode);
@@ -186,6 +190,23 @@ class SubtitleTrackYoutube extends SubtitleTrack {
       client?.close().ignoreError();
     }
   }
+}
+
+/// the synced lyrics of the current item, drawn straight from `Lyrics.currentLyricsLRC`.
+class SubtitleTrackLyrics extends SubtitleTrack {
+  const SubtitleTrackLyrics();
+
+  @override
+  String get id => 'lyrics';
+
+  @override
+  String get displayName => lang.lyrics;
+
+  @override
+  String get languageCode => '';
+
+  @override
+  String get priorityCode => 'lyrics';
 }
 
 /// matroska/mp4 containers store ISO 639-2 three letter codes (both `B` and `T` variants),

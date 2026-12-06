@@ -1235,6 +1235,7 @@ class NamidaVideoControlsState extends State<NamidaVideoControls> with TickerPro
                       SubtitleTrackFile() => Broken.document,
                       SubtitleTrackPlayer() => Broken.video,
                       SubtitleTrackYoutube() => Broken.video_play,
+                      SubtitleTrackLyrics() => Broken.message_text,
                     },
                     onPlay: (_) => Subtitles.inst.selectTrack(track),
                     selected: selected?.id == track.id,

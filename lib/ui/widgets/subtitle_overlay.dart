@@ -36,6 +36,12 @@ class SubtitleOverlay extends StatelessWidget {
           maxLines: maxLines,
           style: style,
         ),
+        SubtitleRenderMode.lyrics => SimpleLyricsLineWidget(
+          respectEndTimestamps: true,
+          maxLines: maxLines,
+          softWrap: true,
+          style: style,
+        ),
         SubtitleRenderMode.playerText => ObxO(
           rx: Subtitles.inst.playerText,
           builder: (context, text) => AnimatedSwitcher(

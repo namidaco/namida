@@ -11,6 +11,7 @@ import 'package:namida/class/subtitle_cue.dart';
 import 'package:namida/class/subtitle_track.dart';
 import 'package:namida/class/track.dart';
 import 'package:namida/controller/logs_controller.dart';
+import 'package:namida/controller/lyrics_controller.dart';
 import 'package:namida/controller/navigator_controller.dart';
 import 'package:namida/controller/player_controller.dart';
 import 'package:namida/controller/settings_controller.dart';
@@ -39,10 +40,13 @@ enum SubtitleRenderMode {
 
   /// parsed on our side, keeping youtube's colors & karaoke, see [Subtitles.currentStyledSubtitle].
   styled,
+
+  /// the current lyrics, drawn like the lyrics line, see [SubtitleTrackLyrics].
+  lyrics,
 }
 
-/// tracks come from 3 places: the player demuxer (embedded), sidecar files next to local media,
-/// and youtube captions. the player owns whatever selection it was given and re-applies it on
+/// tracks come from 4 places: the player demuxer (embedded), sidecar files next to local media,
+/// youtube captions and the current lyrics. the player owns whatever selection it was given and re-applies it on
 /// reloads, so this controller only decides *what* to select and never re-applies on its own.
 ///
 /// the player keeps reporting the previous item's embedded tracks until the new one loads, and
@@ -59,7 +63,7 @@ class Subtitles {
   /// styled cues, only used when [renderMode] is [SubtitleRenderMode.styled].
   final currentStyledSubtitle = Rxn<SubtitleCues>();
 
-  /// sidecar files/embedded/youtube in that order, null until the item was looked up.
+  /// sidecar files/embedded/youtube/lyrics in that order, null until the item was looked up.
   final availableTracks = Rxn<List<SubtitleTrack>>();
 
   final selectedTrack = Rxn<SubtitleTrack>();
@@ -81,6 +85,9 @@ class Subtitles {
   /// invalidates in-flight selections.
   int _operationId = 0;
 
+  /// set while the selection came from [_maybeAutoSelect], null for manual picks.
+  int? _autoSelectedPriorityIndex;
+
   /// invalidates in-flight lookups.
   int _discoveryId = 0;
 
@@ -101,6 +108,7 @@ class Subtitles {
     YoutubeInfoController.current.currentYTStreams.addListener(_onYTStreamsChanged);
     VideoController.inst.currentVideo.addListener(_onLocalVideoChanged);
     Player.inst.textTracks.addListener(_onPlayerTextTracksChanged);
+    Lyrics.inst.currentLyricsLRC.addListener(_onLyricsChanged);
   }
 
   Future<void> onItemChange(Playable item) async {
@@ -165,35 +173,26 @@ class Subtitles {
       return;
     }
     if (!settings.enableSubtitles.value) settings.enableSubtitles.save(true);
-    _promoteLanguage(track.languageCode);
+    _promoteLanguage(track.priorityCode);
+    _autoSelectedPriorityIndex = null;
     await _apply(track, ++_operationId, notifyFailure: true);
   }
 
   // ------------------------ state ------------------------
 
   void _reset(Playable item) {
-    _operationId++;
     _discoveryId++;
     _currentItem = item;
     _staleTracks = _playerTracks;
     _playerTracks = null;
     _itemTracks = null;
-    currentSubtitle.value = null;
     availableTracks.value = null;
-    selectedTrack.value = null;
-    renderMode.value = SubtitleRenderMode.none;
-    isLoading.value = false;
-    _clearPlayerSelection();
+    _dropSelection();
   }
 
   void _deselect() {
-    _operationId++;
-    selectedTrack.value = null;
-    currentSubtitle.value = null;
-    renderMode.value = SubtitleRenderMode.none;
-    isLoading.value = false;
+    _dropSelection();
     if (settings.enableSubtitles.value) settings.enableSubtitles.save(false);
-    _clearPlayerSelection();
   }
 
   void _clearPlayerSelection() {
@@ -202,16 +201,19 @@ class Subtitles {
     Player.inst.setTextTrack(null).ignoreError();
   }
 
-  /// the embedded selection no longer exists in the player, auto selection will run again once it reports tracks.
-  void _dropPlayerSelection() {
+  /// auto selection runs again once something new gets listed.
+  void _dropSelection() {
     _operationId++;
+    _autoSelectedPriorityIndex = null;
     selectedTrack.value = null;
+    currentSubtitle.value = null;
+    currentStyledSubtitle.value = null;
     renderMode.value = SubtitleRenderMode.none;
     isLoading.value = false;
     _clearPlayerSelection();
   }
 
-  /// sidecar files first, then embedded, then youtube captions.
+  /// sidecar files first, then embedded, then youtube captions, lyrics last.
   List<SubtitleTrack> _allTracks() {
     final itemTracks = _itemTracks;
     final playerTracks = _playerTracks;
@@ -224,6 +226,7 @@ class Subtitles {
       }
     }
     if (!itemTracksFirst && itemTracks != null) tracks.addAll(itemTracks);
+    if (Lyrics.inst.currentLyricsLRC.value != null) tracks.add(const SubtitleTrackLyrics());
     return tracks;
   }
 
@@ -231,12 +234,16 @@ class Subtitles {
     availableTracks.value = _itemTracks == null ? null : _allTracks();
   }
 
+  /// an auto selected track gives way to one higher in the language priority that got listed later.
   void _maybeAutoSelect() {
     if (!settings.enableSubtitles.value) return;
-    if (selectedTrack.value != null) return;
+    final autoSelectedPriorityIndex = _autoSelectedPriorityIndex;
+    if (selectedTrack.value != null && autoSelectedPriorityIndex == null) return;
     final best = _pickByLanguagePriority(_allTracks());
     if (best == null) return;
-    _apply(best, ++_operationId, notifyFailure: false).ignoreError();
+    if (autoSelectedPriorityIndex != null && best.priorityIndex >= autoSelectedPriorityIndex) return;
+    _autoSelectedPriorityIndex = best.priorityIndex;
+    _apply(best.track, ++_operationId, notifyFailure: false).ignoreError();
   }
 
   // ------------------------ listeners ------------------------
@@ -249,7 +256,7 @@ class Subtitles {
       _staleTracks = null;
       _playerTracks = null;
       // -- null is a new source, an empty list is also reported while the same source gets remuxed.
-      if (tracks == null && selected is SubtitleTrackPlayer) _dropPlayerSelection();
+      if (tracks == null && selected is SubtitleTrackPlayer) _dropSelection();
       _rebuildAvailable();
       return;
     }
@@ -264,7 +271,7 @@ class Subtitles {
     canHaveSubtitles.value = true;
     if (selected is SubtitleTrackPlayer) {
       final fresh = tracks.firstWhereEff((t) => SubtitleTrackPlayer.idOf(t) == selected.playerTrackId);
-      if (fresh == null || !_sameTrack(fresh, selected.textTrack)) _dropPlayerSelection();
+      if (fresh == null || !_sameTrack(fresh, selected.textTrack)) _dropSelection();
     }
     _rebuildAvailable();
 
@@ -283,7 +290,7 @@ class Subtitles {
     if (streams == null || streams.videoId != item.id) return;
 
     if (streams.captions.isEmpty) {
-      if (_playerTracks == null) canHaveSubtitles.value = false;
+      if (_playerTracks == null && Lyrics.inst.currentLyricsLRC.value == null) canHaveSubtitles.value = false;
       return;
     }
     canHaveSubtitles.value = true;
@@ -310,6 +317,18 @@ class Subtitles {
     }
   }
 
+  void _onLyricsChanged() {
+    final hasLyrics = Lyrics.inst.currentLyricsLRC.value != null;
+    if (hasLyrics) {
+      canHaveSubtitles.value = true;
+    } else if (selectedTrack.value is SubtitleTrackLyrics) {
+      _dropSelection();
+    }
+    _rebuildAvailable();
+    // -- lyrics get cleared right before the next item resets everything here
+    if (Player.inst.currentItem.value == _currentItem) _maybeAutoSelect();
+  }
+
   // ------------------------ applying ------------------------
 
   Future<void> _apply(SubtitleTrack track, int opId, {required bool notifyFailure}) async {
@@ -325,6 +344,7 @@ class Subtitles {
       } catch (_) {}
       if (opId != _operationId) return;
       if (mode == null) {
+        _autoSelectedPriorityIndex = null;
         selectedTrack.value = null;
         if (notifyFailure) {
           snackyy(
@@ -348,6 +368,11 @@ class Subtitles {
       _playerHoldsSelection = true;
       await Player.inst.setTextTrack(track.playerTrackId);
       return Player.inst.rendersSubtitlesInternally ? SubtitleRenderMode.playerInternal : SubtitleRenderMode.playerText;
+    }
+
+    if (track is SubtitleTrackLyrics) {
+      _clearPlayerSelection();
+      return SubtitleRenderMode.lyrics;
     }
 
     // -- a sidecar file or a fetched youtube caption
@@ -542,23 +567,25 @@ class Subtitles {
 
   // ------------------------ language ------------------------
 
-  SubtitleTrack? _pickByLanguagePriority(List<SubtitleTrack> tracks) {
+  _PriorityPick? _pickByLanguagePriority(List<SubtitleTrack> tracks) {
     if (tracks.isEmpty) return null;
 
+    int priorityIndex = 0;
     for (final code in _languagePriority()) {
       SubtitleTrack? autoGeneratedMatch;
       for (final track in tracks) {
-        final trackCode = track.languageCode;
+        final trackCode = track.priorityCode;
         if (trackCode.isEmpty) continue;
         if (!_codesMatch(trackCode, code)) continue;
         if (!isTrackSupported(track)) continue;
         if (track.isAutoGenerated) {
           autoGeneratedMatch ??= track;
         } else {
-          return track;
+          return (track: track, priorityIndex: priorityIndex);
         }
       }
-      if (autoGeneratedMatch != null) return autoGeneratedMatch;
+      if (autoGeneratedMatch != null) return (track: autoGeneratedMatch, priorityIndex: priorityIndex);
+      priorityIndex++;
     }
 
     return null;
@@ -572,7 +599,7 @@ class Subtitles {
     }
     final appLanguageCode = settings.language.value?.codeOnly;
     if (appLanguageCode != null && appLanguageCode.isNotEmpty) yield appLanguageCode;
-    yield 'en';
+    if (appLanguageCode != 'en') yield 'en';
   }
 
   static bool _codesMatch(String a, String b) {
@@ -584,9 +611,11 @@ class Subtitles {
 
   void _promoteLanguage(String code) {
     if (code.isEmpty) return;
-    final current = settings.subtitlesLanguages.value;
+    final current = _languagePriority();
     if (current.firstOrNull == code) return;
     final newList = <String>[code, ...current.where((e) => e != code)];
     settings.subtitlesLanguages.replace(newList);
   }
 }
+
+typedef _PriorityPick = ({SubtitleTrack track, int priorityIndex});
