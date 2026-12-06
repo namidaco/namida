@@ -9,7 +9,7 @@ import 'package:namida/controller/settings_controller.dart';
 import 'package:namida/core/constants.dart';
 import 'package:namida/core/enums.dart';
 import 'package:namida/core/extensions.dart';
-import 'package:namida/youtube/class/download_task_base.dart';
+import 'package:namida/core/translations/language.dart';
 
 class NotificationManager {
   static final instance = NotificationManager._platform();
@@ -29,18 +29,19 @@ class NotificationManager {
 
   static const _historyImportID = 1;
   static const _historyImportPayload = 'history_import';
-  static const _historyImportChannelName = 'History Import';
-  static const _historyImportChannelDescription = 'Imports Tracks to History from a source';
 
   static const _youtubeDownloadID = 2;
   static const _youtubeDownloadPayload = 'youtube_download';
-  static const _youtubeDownloadChannelName = 'Downloads';
-  static const _youtubeDownloadChannelDescription = 'Downlaod content from youtube';
+  static const _youtubeDownloadTag = 'youtube_download';
 
   static const _serverCachePayload = 'server_cache';
   static const _serverCacheTag = 'server_cache';
 
-  /// requested once a notification is about to be shown, see [ensurePermissionGranted].
+  // -- old ones were high importance, which can't be lowered after creation
+  static const _legacyChannelsIds = ['1', '2'];
+  static bool _didDeleteLegacyChannels = false;
+
+  /// requested once a notification is about to be shown, see [ensureCanNotify].
   static const _darwinInitializationSettings = DarwinInitializationSettings(
     requestAlertPermission: false,
     requestBadgePermission: false,
@@ -70,10 +71,32 @@ class NotificationManager {
     return didInit;
   }
 
-  Future<void> ensurePermissionGranted() async {
+  Future<void> ensureCanNotify() async {
+    if (!_didDeleteLegacyChannels) {
+      _didDeleteLegacyChannels = true;
+      _deleteLegacyChannels();
+    }
     try {
       await PermissionManager.platform.requestNotificationsPermission();
     } catch (_) {}
+  }
+
+  static void _deleteLegacyChannels() {
+    final androidPlugin = _flutterLocalNotificationsPlugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+    if (androidPlugin == null) return;
+    for (final channelId in _legacyChannelsIds) {
+      androidPlugin.deleteNotificationChannel(channelId: channelId).ignoreError();
+    }
+  }
+
+  DownloadNotifications get _downloadNotifications => settings.youtube.downloadNotifications.value;
+
+  bool _shouldPostDownloadResult({required bool failed}) {
+    return switch (_downloadNotifications) {
+      DownloadNotifications.disableAll => false,
+      DownloadNotifications.showAll => true,
+      DownloadNotifications.showFailedOnly => failed,
+    };
   }
 
   static void mediaNotification({
@@ -126,81 +149,87 @@ class NotificationManager {
   }
 
   /// false when [downloadYoutubeNotification] shows nothing, its title & image don't need to be fetched.
-  bool get postsDownloadProgress => true;
+  bool get postsDownloadProgress => _downloadNotifications != DownloadNotifications.disableAll;
 
   void downloadYoutubeNotification({
-    required DownloadTaskFilename filenameWrapper,
     required String title,
-    required String Function(String progressText) subtitle,
     String? imagePath,
-    required int progress,
-    required int total,
+    required int doneCount,
+    required int itemsCount,
+    required double runningItemsFraction,
+    required int bytes,
+    required int totalBytes,
+    required int speedInBytes,
     required DateTime displayTime,
-    required bool isRunning,
   }) {
+    final bytesText = '${_bytesProgressText(bytes, totalBytes)} (${speedInBytes.fileSizeFormatted}/s)';
+    final body = itemsCount > 1 ? '$doneCount/$itemsCount • $bytesText' : bytesText;
+    final progress = ((doneCount + runningItemsFraction) * 1000).round();
     _createProgressNotification(
       id: _youtubeDownloadID,
       progress: progress,
-      maxProgress: total,
+      maxProgress: itemsCount * 1000,
       title: title,
-      subtitle: subtitle,
-      channelName: _youtubeDownloadChannelName,
-      channelDescription: _youtubeDownloadChannelDescription,
+      body: body,
       payload: _youtubeDownloadPayload,
       imagePath: imagePath,
-      isInBytes: true,
-      tag: filenameWrapper.key,
+      tag: _youtubeDownloadTag,
       displayTime: displayTime,
-      ongoing: isRunning,
     );
   }
 
-  Future<void> removeDownloadingYoutubeNotification({required DownloadTaskFilename filenameWrapper}) async {
-    await _flutterLocalNotificationsPlugin.cancel(id: _youtubeDownloadID, tag: filenameWrapper.key);
+  Future<void> _removeDownloadingYoutubeNotification() async {
+    await _flutterLocalNotificationsPlugin.cancel(id: _youtubeDownloadID, tag: _youtubeDownloadTag);
   }
 
   void doneDownloadingYoutubeNotification({
-    required DownloadTaskFilename filenameWrapper,
-    required String videoTitle,
-    required String subtitle,
-    required bool failed,
-    String? imagePath,
-  }) async {
-    final key = filenameWrapper.key;
-    await _flutterLocalNotificationsPlugin.cancel(id: _youtubeDownloadID, tag: key);
+    required List<String> finishedNames,
+    required List<String> failedNames,
+  }) {
+    final finishedCount = finishedNames.length;
+    final failedCount = failedNames.length;
+    final itemsCount = finishedCount + failedCount;
+    final failed = failedCount > 0;
+    if (itemsCount == 0 || !_shouldPostDownloadResult(failed: failed)) {
+      _removeDownloadingYoutubeNotification();
+      return;
+    }
+
+    final firstName = finishedNames.firstOrNull ?? failedNames.first;
+    final title = itemsCount == 1 ? firstName : lang.downloads;
+    final body = [
+      if (finishedCount > 0) lang.countVideos(count: finishedCount),
+      if (failed) '${lang.failed}: $failedCount',
+    ].join(' • ');
+    final names = failed ? failedNames : finishedNames;
     _createNotification(
       id: _youtubeDownloadID,
-      title: videoTitle,
-      body: subtitle,
+      channel: failed ? _NotificationChannel.failed : _NotificationChannel.finished,
+      title: title,
+      body: body,
       subText: failed ? 'error' : '100% ✓',
-      channelName: _youtubeDownloadChannelName,
-      channelDescription: _youtubeDownloadChannelDescription,
       payload: _youtubeDownloadPayload,
-      imagePath: imagePath,
-      isInBytes: true,
-      tag: key,
+      lines: itemsCount > 1 ? names : null,
+      tag: _youtubeDownloadTag,
       displayTime: DateTime.now(),
     );
   }
 
   void serverCacheNotification({
     required String title,
-    required String Function(String progressText) subtitle,
     required int progress,
     required int total,
     required DateTime displayTime,
     required bool isRunning,
   }) {
+    final body = _bytesProgressText(progress, total);
     _createProgressNotification(
       id: _youtubeDownloadID,
       progress: progress,
       maxProgress: total,
       title: title,
-      subtitle: subtitle,
-      channelName: _youtubeDownloadChannelName,
-      channelDescription: _youtubeDownloadChannelDescription,
+      body: body,
       payload: _serverCachePayload,
-      isInBytes: true,
       tag: _serverCacheTag,
       displayTime: displayTime,
       ongoing: isRunning,
@@ -215,33 +244,32 @@ class NotificationManager {
     required String title,
     required String subtitle,
     required bool failed,
-  }) async {
-    await removeServerCacheNotification();
+  }) {
+    if (!_shouldPostDownloadResult(failed: failed)) {
+      removeServerCacheNotification();
+      return;
+    }
     _createNotification(
       id: _youtubeDownloadID,
+      channel: failed ? _NotificationChannel.failed : _NotificationChannel.finished,
       title: title,
       body: subtitle,
       subText: failed ? 'error' : '100% ✓',
-      channelName: _youtubeDownloadChannelName,
-      channelDescription: _youtubeDownloadChannelDescription,
       payload: _serverCachePayload,
-      isInBytes: false,
       tag: _serverCacheTag,
       displayTime: DateTime.now(),
     );
   }
 
   void importHistoryNotification(String title, int parsed, int total, DateTime displayTime) {
+    final body = '${parsed.formatDecimal()} / ${total.formatDecimal()}';
     _createProgressNotification(
       id: _historyImportID,
       progress: parsed,
       maxProgress: total,
       title: title,
-      subtitle: (progressText) => progressText,
-      channelName: _historyImportChannelName,
-      channelDescription: _historyImportChannelDescription,
+      body: body,
       payload: _historyImportPayload,
-      isInBytes: false,
       displayTime: displayTime,
     );
   }
@@ -249,13 +277,11 @@ class NotificationManager {
   void doneImportingHistoryNotification(String title, String resultsText) {
     _createNotification(
       id: _historyImportID,
+      channel: _NotificationChannel.finished,
       title: title,
       body: resultsText,
-      channelName: _historyImportChannelName,
-      channelDescription: _historyImportChannelDescription,
       subText: '100% ✓',
       payload: _historyImportPayload,
-      isInBytes: false,
       displayTime: DateTime.now(),
     );
   }
@@ -263,13 +289,11 @@ class NotificationManager {
   void failedImportingHistoryNotification(String title, String error) {
     _createNotification(
       id: _historyImportID,
+      channel: _NotificationChannel.failed,
       title: title,
       body: error,
-      channelName: _historyImportChannelName,
-      channelDescription: _historyImportChannelDescription,
       subText: 'error',
       payload: '',
-      isInBytes: false,
       displayTime: DateTime.now(),
     );
   }
@@ -282,35 +306,30 @@ class NotificationManager {
 
   void _createNotification({
     required int id,
+    required _NotificationChannel channel,
     required String title,
     required String body,
     required String subText,
-    required String channelName,
-    required String channelDescription,
     required String payload,
-    String? imagePath,
-    required bool isInBytes,
+    List<String>? lines,
     String? tag,
     required DateTime? displayTime,
   }) {
-    final pic = imagePath == null ? null : BigPictureStyleInformation(FilePathAndroidBitmap(imagePath));
+    final style = lines == null ? null : InboxStyleInformation(lines, summaryText: body);
     _flutterLocalNotificationsPlugin.show(
       id: id,
       title: title,
       body: body,
       notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails(
-          '$id',
-          channelName,
-          channelDescription: channelDescription,
-          channelShowBadge: true,
-          importance: Importance.high,
-          priority: Priority.high,
-          onlyAlertOnce: true,
+          channel.id,
+          channel.channelName,
+          channelShowBadge: channel.showBadge,
+          importance: channel.importance,
+          priority: channel.priority,
           ongoing: false,
           visibility: NotificationVisibility.public,
-          styleInformation: pic,
-          largeIcon: pic?.bigPicture,
+          styleInformation: style,
           icon: 'ic_stat_musicnote',
           subText: subText,
           tag: tag,
@@ -322,46 +341,41 @@ class NotificationManager {
     );
   }
 
+  static String _bytesProgressText(int bytes, int totalBytes) => '${bytes.fileSizeFormatted} / ${totalBytes.fileSizeFormatted}';
+
   static void _createProgressNotification({
     required int id,
     required int progress,
     required int maxProgress,
     required String title,
-    required String Function(String progressText) subtitle,
-    required String channelName,
-    required String channelDescription,
+    required String body,
     required String payload,
-    required bool isInBytes,
     String? imagePath,
     String? tag,
     required DateTime? displayTime,
     bool ongoing = true,
   }) {
     final p = progress / maxProgress;
-    final sub = isInBytes ? '${progress.fileSizeFormatted} / ${maxProgress.fileSizeFormatted}' : '${progress.formatDecimal()} / ${maxProgress.formatDecimal()}';
-
     final pic = imagePath == null ? null : FilePathAndroidBitmap(imagePath);
+    const channel = _NotificationChannel.progress;
 
     _flutterLocalNotificationsPlugin.show(
       id: id,
       title: title,
-      body: subtitle(sub),
+      body: body,
       notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails(
-          '$id',
-          channelName,
-          channelDescription: channelDescription,
-          groupKey: '$id',
+          channel.id,
+          channel.channelName,
           category: AndroidNotificationCategory.progress,
-          setAsGroupSummary: true,
-          channelShowBadge: false,
-          importance: Importance.high,
-          priority: Priority.high,
+          channelShowBadge: channel.showBadge,
+          importance: channel.importance,
+          priority: channel.priority,
           onlyAlertOnce: true,
           showProgress: true,
           ongoing: ongoing,
           visibility: NotificationVisibility.public,
-          styleInformation: BigTextStyleInformation(subtitle(sub)), // this gets displayed instead of subtitle
+          styleInformation: BigTextStyleInformation(body), // this gets displayed instead of subtitle
           largeIcon: pic,
           maxProgress: maxProgress,
           icon: 'ic_stat_musicnote',
@@ -380,73 +394,52 @@ class NotificationManager {
 class _NotificationManagerSuppressed extends NotificationManager {
   const _NotificationManagerSuppressed._() : super._();
 
-  DownloadNotifications get _downloadNotifications => settings.youtube.downloadNotifications.value;
-
   @override
   bool get postsDownloadProgress => false;
 
   @override
   void downloadYoutubeNotification({
-    required DownloadTaskFilename filenameWrapper,
     required String title,
-    required String Function(String progressText) subtitle,
     String? imagePath,
-    required int progress,
-    required int total,
+    required int doneCount,
+    required int itemsCount,
+    required double runningItemsFraction,
+    required int bytes,
+    required int totalBytes,
+    required int speedInBytes,
     required DateTime displayTime,
-    required bool isRunning,
   }) {
     return;
-  }
-
-  @override
-  void doneDownloadingYoutubeNotification({
-    required DownloadTaskFilename filenameWrapper,
-    required String videoTitle,
-    required String subtitle,
-    required bool failed,
-    String? imagePath,
-  }) async {
-    if (_downloadNotifications == DownloadNotifications.disableAll) return;
-    if (_downloadNotifications == DownloadNotifications.showFailedOnly && !failed) return;
-    super.doneDownloadingYoutubeNotification(
-      filenameWrapper: filenameWrapper,
-      videoTitle: videoTitle,
-      subtitle: subtitle,
-      failed: failed,
-      imagePath: imagePath,
-    );
   }
 
   @override
   void serverCacheNotification({
     required String title,
-    required String Function(String progressText) subtitle,
     required int progress,
     required int total,
     required DateTime displayTime,
     required bool isRunning,
   }) {
     return;
-  }
-
-  @override
-  void doneServerCacheNotification({
-    required String title,
-    required String subtitle,
-    required bool failed,
-  }) async {
-    if (_downloadNotifications == DownloadNotifications.disableAll) return;
-    if (_downloadNotifications == DownloadNotifications.showFailedOnly && !failed) return;
-    super.doneServerCacheNotification(
-      title: title,
-      subtitle: subtitle,
-      failed: failed,
-    );
   }
 
   @override
   void importHistoryNotification(String title, int parsed, int total, DateTime displayTime) {
     return;
   }
+}
+
+enum _NotificationChannel {
+  progress('progress', 'Progress', Importance.low, Priority.low, false),
+  finished('finished', 'Finished', Importance.low, Priority.low, true),
+  failed('failed', 'Failed', Importance.defaultImportance, Priority.defaultPriority, true),
+  ;
+
+  final String id;
+  final String channelName;
+  final Importance importance;
+  final Priority priority;
+  final bool showBadge;
+
+  const _NotificationChannel(this.id, this.channelName, this.importance, this.priority, this.showBadge);
 }

@@ -535,7 +535,7 @@ class JsonToHistoryParser {
 
       await Future.delayed(Duration.zero);
 
-      NotificationManager.instance.ensurePermissionGranted();
+      NotificationManager.instance.ensureCanNotify();
       final startTime = DateTime.now();
       _notificationTimer?.cancel();
       _notificationTimer = Timer.periodic(const Duration(seconds: 1), (timer) {

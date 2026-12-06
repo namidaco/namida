@@ -74,6 +74,15 @@ class _YTNotificationDataHolder {
   late final _titlesLookupTemp = <DownloadTaskVideoId, String?>{};
   late final _imagesLookupTemp = <DownloadTaskVideoId, File?>{};
 
+  late final _finishedNames = <String>[];
+  late final _failedNames = <String>[];
+
+  int get doneCount => _finishedNames.length + _failedNames.length;
+
+  void addFinished(DownloadTaskFilename filename) => _finishedNames.add(filename.filename.getFilenameWOExt);
+
+  void addFailed(DownloadTaskFilename filename) => _failedNames.add(filename.filename.getFilenameWOExt);
+
   FutureOr<String?> titleCallback(DownloadTaskVideoId videoId) {
     final valInMap = _titlesLookupTemp[videoId];
     if (valInMap != null) return valInMap;
@@ -92,13 +101,6 @@ class _YTNotificationDataHolder {
         .then(
           (value) => _imagesLookupTemp[videoId] = value,
         );
-  }
-
-  void clearAll() {
-    _speedMapVideo.clear();
-    _speedMapAudio.clear();
-    _titlesLookupTemp.clear();
-    _imagesLookupTemp.clear();
   }
 }
 
@@ -158,7 +160,8 @@ class YoutubeController {
 
   Future<void> validateAllDownloadedFiles() => _downloadedFilesValidator.validateAll();
 
-  late final _notificationData = _YTNotificationDataHolder();
+  /// one per batch, a batch ends once the downloads queue is empty.
+  var _notificationData = _YTNotificationDataHolder();
   late final _downloadTasksMainDBManager = DBWrapperMain(AppDirs.YT_DOWNLOAD_TASKS);
 
   Future<void> renameConfigFilename({
@@ -394,131 +397,21 @@ class YoutubeController {
     }
   }
 
-  void _postProgressNotification({
-    required DownloadTaskVideoId videoId,
-    required DownloadTaskFilename filename,
-    required DownloadProgress progressInfo,
-    required String? title,
-    required File? image,
-    required bool isAudio,
-    required int? speedInBytes,
-  }) {
-    final isRunning = speedInBytes != null;
-    NotificationManager.instance.downloadYoutubeNotification(
-      filenameWrapper: filename,
-      title: "${isRunning ? 'Downloading' : 'Paused'} ${isAudio ? 'Audio' : 'Video'}: ${title ?? videoId.videoId}",
-      progress: progressInfo.progress,
-      total: progressInfo.totalProgress,
-      subtitle: isRunning ? (progressText) => "$progressText (${speedInBytes.fileSizeFormatted}/s)" : (progressText) => progressText,
-      imagePath: image?.path,
-      displayTime: _downloadNotificationStartTime ?? DateTime.now(),
-      isRunning: isRunning,
-    );
-  }
-
-  Future<void> _postDownloadingNotifications({required bool isAudio}) async {
-    final progressMaps = isAudio ? downloadsAudioProgressMap.value : downloadsVideoProgressMap.value;
-    final speedMap = isAudio ? _notificationData._speedMapAudio : _notificationData._speedMapVideo;
-
-    final downloading = <(DownloadTaskVideoId, DownloadTaskFilename)>[];
-    for (final entry in isDownloading.value.entries) {
-      final progressMap = progressMaps[entry.key]?.value;
-      if (progressMap == null) continue;
-      for (final filename in entry.value.value.keys) {
-        if (progressMap.containsKey(filename)) downloading.add((entry.key, filename));
-      }
-    }
-
-    final postsProgress = NotificationManager.instance.postsDownloadProgress;
-    for (final (videoId, filename) in downloading) {
-      String? title;
-      File? image;
-      if (postsProgress) {
-        title = await _notificationData.titleCallback(videoId);
-        image = await _notificationData.imageCallback(videoId);
-        // -- re-checking since it could have finished while awaiting
-        if (isDownloading.value[videoId]?.value[filename] != true) continue;
-      }
-      final progressInfo = progressMaps[videoId]?.value[filename];
-      if (progressInfo == null) continue;
-
-      final p = progressInfo.progress;
-      final percentage = p / progressInfo.totalProgress;
-      if (percentage >= 1 || percentage.isNaN || percentage.isInfinite) continue;
-
-      final previousProgress = speedMap[filename];
-      speedMap[filename] = p;
-      final speedB = previousProgress == null ? 0 : (p - previousProgress).withMinimum(0);
-
-      final speedsMap = currentSpeedsInByte.value[videoId];
-      if (speedsMap == null) {
-        currentSpeedsInByte.value[videoId] = <DownloadTaskFilename, int>{filename: speedB}.obs;
-        currentSpeedsInByte.refresh();
-      } else {
-        speedsMap[filename] = speedB;
-      }
-
-      if (!postsProgress) continue;
-      _postProgressNotification(
-        videoId: videoId,
-        filename: filename,
-        progressInfo: progressInfo,
-        title: title,
-        image: image,
-        isAudio: isAudio,
-        speedInBytes: speedB,
-      );
-    }
-  }
-
-  void _doneDownloadingNotification({
+  void _onRawDownloadResult({
     required DownloadTaskVideoId videoId,
     required DownloadTaskFilename filename,
     required File? downloadedFile,
     required bool isPaused,
     required bool isStopped,
-  }) async {
+  }) {
     if (downloadedFile != null) {
-      final size = downloadedFile.fileSizeFormatted();
-      final image = await _notificationData.imageCallback(videoId);
-      NotificationManager.instance.doneDownloadingYoutubeNotification(
-        filenameWrapper: filename,
-        videoTitle: filename.filename.getFilenameWOExt,
-        subtitle: size == null ? '' : 'Downloaded: $size',
-        imagePath: image?.path,
-        failed: false,
-      );
+      _notificationData.addFinished(filename);
       // -- remove progress only if succeeded.
       _clearDownloadProgress(videoId, filename);
-    } else if (isPaused) {
-      final audioProgress = downloadsAudioProgressMap.value[videoId]?.value[filename];
-      final progressInfo = audioProgress ?? downloadsVideoProgressMap.value[videoId]?.value[filename];
-      if (progressInfo == null) {
-        NotificationManager.instance.removeDownloadingYoutubeNotification(filenameWrapper: filename);
-        return;
-      }
-      final title = await _notificationData.titleCallback(videoId);
-      final image = await _notificationData.imageCallback(videoId);
-      _postProgressNotification(
-        videoId: videoId,
-        filename: filename,
-        progressInfo: progressInfo,
-        title: title,
-        image: image,
-        isAudio: audioProgress != null,
-        speedInBytes: null,
-      );
-    } else if (isStopped) {
+    } else if (!isStopped) {
+      _notificationData.addFailed(filename);
+    } else if (!isPaused) {
       _clearDownloadProgress(videoId, filename);
-    } else {
-      final image = await _notificationData.imageCallback(videoId);
-      NotificationManager.instance.doneDownloadingYoutubeNotification(
-        filenameWrapper: filename,
-        videoTitle: filename.filename,
-        subtitle: 'Download Failed',
-        imagePath: image?.path,
-        failed: true,
-      );
     }
   }
 
@@ -534,30 +427,9 @@ class YoutubeController {
   /// ios 26 keeps downloads running after leaving the app with a system progress ui, a task that stops reporting is ended.
   static final _reportsBackgroundWorkProgress = Platform.isIOS;
 
-  void _reportBackgroundWorkProgress() {
-    int progress = 0;
-    int totalProgress = 0;
-    for (final entry in isDownloading.value.entries) {
-      final videoId = entry.key;
-      final audioProgressMap = downloadsAudioProgressMap.value[videoId]?.value;
-      final videoProgressMap = downloadsVideoProgressMap.value[videoId]?.value;
-      for (final filename in entry.value.value.keys) {
-        final progressInfo = audioProgressMap?[filename] ?? videoProgressMap?[filename];
-        if (progressInfo == null) continue;
-        progress += progressInfo.progress;
-        totalProgress += progressInfo.totalProgress;
-      }
-    }
-    NamidaChannel.inst.updateBackgroundWorkProgress(
-      progress: progress,
-      totalProgress: totalProgress,
-      itemsCount: _activeRawDownloadsCount,
-    );
-  }
-
   void _startNotificationTimer() {
     if (_downloadNotificationTimer != null) return;
-    NotificationManager.instance.ensurePermissionGranted();
+    NotificationManager.instance.ensureCanNotify();
     _downloadNotificationStartTime = DateTime.now();
     _scheduleNotificationTick();
   }
@@ -569,18 +441,94 @@ class YoutubeController {
 
   Future<void> _onNotificationTick() async {
     try {
-      await _postDownloadingNotifications(isAudio: false);
-      await _postDownloadingNotifications(isAudio: true);
-      if (_reportsBackgroundWorkProgress) _reportBackgroundWorkProgress();
+      await _updateDownloadsProgress();
     } finally {
-      if (_activeRawDownloadsCount > 0) {
+      if (YoutubeParallelDownloadsHandler.inst.tasksCount.value > 0) {
         _scheduleNotificationTick();
       } else {
         _downloadNotificationTimer = null;
         _downloadNotificationStartTime = null;
-        _notificationData.clearAll();
+        final notificationData = _notificationData;
+        _notificationData = _YTNotificationDataHolder();
+        NotificationManager.instance.doneDownloadingYoutubeNotification(
+          finishedNames: notificationData._finishedNames,
+          failedNames: notificationData._failedNames,
+        );
       }
     }
+  }
+
+  Future<void> _updateDownloadsProgress() async {
+    final notificationData = _notificationData;
+    int progress = 0;
+    int totalProgress = 0;
+    int speedInBytes = 0;
+    double runningItemsFraction = 0.0;
+    DownloadTaskVideoId? firstVideoId;
+
+    for (final entry in isDownloading.value.entries) {
+      final videoId = entry.key;
+      final audioProgressMap = downloadsAudioProgressMap.value[videoId]?.value;
+      final videoProgressMap = downloadsVideoProgressMap.value[videoId]?.value;
+      for (final filename in entry.value.value.keys) {
+        final audioProgress = audioProgressMap?[filename];
+        final progressInfo = audioProgress ?? videoProgressMap?[filename];
+        if (progressInfo == null) continue;
+
+        final p = progressInfo.progress;
+        final total = progressInfo.totalProgress;
+        progress += p;
+        totalProgress += total;
+
+        final fraction = p / total;
+        if (!fraction.isFinite) continue;
+        runningItemsFraction += fraction.withMaximum(1.0);
+        firstVideoId ??= videoId;
+        if (fraction >= 1) continue;
+
+        final speedMap = audioProgress != null ? notificationData._speedMapAudio : notificationData._speedMapVideo;
+        final previousProgress = speedMap[filename];
+        speedMap[filename] = p;
+        final speedB = previousProgress == null ? 0 : (p - previousProgress).withMinimum(0);
+        speedInBytes += speedB;
+
+        final speedsMap = currentSpeedsInByte.value[videoId];
+        if (speedsMap == null) {
+          currentSpeedsInByte.value[videoId] = <DownloadTaskFilename, int>{filename: speedB}.obs;
+          currentSpeedsInByte.refresh();
+        } else {
+          speedsMap[filename] = speedB;
+        }
+      }
+    }
+
+    if (_reportsBackgroundWorkProgress) {
+      NamidaChannel.inst.updateBackgroundWorkProgress(
+        progress: progress,
+        totalProgress: totalProgress,
+        itemsCount: _activeRawDownloadsCount,
+      );
+    }
+
+    if (firstVideoId == null || !NotificationManager.instance.postsDownloadProgress) return;
+
+    final title = await notificationData.titleCallback(firstVideoId);
+    final image = await notificationData.imageCallback(firstVideoId);
+    final doneCount = notificationData.doneCount;
+    final itemsCount = doneCount + YoutubeParallelDownloadsHandler.inst.tasksCount.value;
+    final effectiveTitle = title ?? firstVideoId.videoId;
+    final displayTime = _downloadNotificationStartTime ?? DateTime.now();
+    NotificationManager.instance.downloadYoutubeNotification(
+      title: effectiveTitle,
+      imagePath: image?.path,
+      doneCount: doneCount,
+      itemsCount: itemsCount,
+      runningItemsFraction: runningItemsFraction,
+      bytes: progress,
+      totalBytes: totalProgress,
+      speedInBytes: speedInBytes,
+      displayTime: displayTime,
+    );
   }
 
   void _onRawDownloadStarted(DownloadTaskVideoId id, DownloadTaskFilename filename) {
@@ -592,7 +540,6 @@ class YoutubeController {
       map[filename] = true;
     }
     _activeRawDownloadsCount++;
-    _startNotificationTimer();
   }
 
   void _onRawDownloadEnded(DownloadTaskVideoId id, DownloadTaskFilename filename) {
@@ -936,7 +883,6 @@ class YoutubeController {
         _downloadManager.stopDownload(file: _downloadClientsMap[groupName]?[c.filename]);
         _downloadClientsMap[groupName]?.remove(c.filename);
         _breakRetrievingInfoRequest(c);
-        NotificationManager.instance.removeDownloadingYoutubeNotification(filenameWrapper: c.filename);
         _clearDownloadProgress(c.id, c.filename); // -- a canceled task would otherwise keep showing its last progress
         downloadTasksGroupDB.delete(c.filename.key);
         if (!keepInListIfRemoved) {
@@ -1125,6 +1071,7 @@ class YoutubeController {
         }
         printy(e, isError: true);
         snackyy(title: lang.error, message: e.toString(), isError: true);
+        _notificationData.addFailed(config.filename);
         _registerAutoResumeOnConnectionRestored(groupName, config);
         return;
       }
@@ -1303,7 +1250,10 @@ class YoutubeController {
     }
 
     // -- asked here, the user's action, ios only grants the continued work for one. the queue lets go once it's empty
-    if (itemsConfig.isNotEmpty) NamidaChannel.inst.setKeepRunningInBackground(true);
+    if (itemsConfig.isNotEmpty) {
+      NamidaChannel.inst.setKeepRunningInBackground(true);
+      _startNotificationTimer();
+    }
     await Future.wait(
       itemsConfig.map(
         (config) => YoutubeParallelDownloadsHandler.inst.add(
@@ -1742,7 +1692,7 @@ class YoutubeController {
     }
 
     _onRawDownloadEnded(id, filename);
-    _doneDownloadingNotification(
+    _onRawDownloadResult(
       videoId: id,
       filename: filename,
       downloadedFile: cachedFile,
@@ -2132,7 +2082,7 @@ class YoutubeController {
     if (reservedOutputKey != null) _activeOutputFilenames.remove(reservedOutputKey);
     if (didStartDownloading) _onRawDownloadEnded(id, filenameWrapper);
 
-    _doneDownloadingNotification(
+    _onRawDownloadResult(
       videoId: id,
       filename: filenameWrapper,
       downloadedFile: df,

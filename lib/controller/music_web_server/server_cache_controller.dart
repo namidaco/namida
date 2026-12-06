@@ -482,12 +482,13 @@ class ServerCacheController {
 
   void _startNotificationTimer() {
     if (_notificationTimer != null || isPaused.value) return;
-    NotificationManager.instance.ensurePermissionGranted();
+    NotificationManager.instance.ensureCanNotify();
     _batchStartTime ??= DateTime.now();
     _notificationTimer = Timer.periodic(const Duration(seconds: 1), (_) => _postProgressNotification());
   }
 
   void _postProgressNotification() {
+    if (!NotificationManager.instance.postsDownloadProgress) return;
     final startTime = _batchStartTime;
     if (startTime == null) return;
     int totalBytes = _batchCompletedBytes;
@@ -502,7 +503,6 @@ class ServerCacheController {
     final completed = _batchCompletedCount;
     NotificationManager.instance.serverCacheNotification(
       title: '${lang.cache} ($completed/${completed + remainingCount})',
-      subtitle: (progressText) => progressText,
       progress: doneBytes,
       total: totalBytes,
       displayTime: startTime,

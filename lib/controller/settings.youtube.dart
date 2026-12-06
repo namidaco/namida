@@ -64,8 +64,12 @@ class _YoutubeSettings extends _SettingsKeysWriter {
   late final downloadThreadsCount = _key('downloadThreadsCount', 3, sync: false);
   late final initialDefaultMetadataTags = _keyMap<String, String>('initialDefaultMetadataTags', const {});
 
-  // -- currently used for windows
-  late final downloadNotifications = _keyEnum('downloadNotifications', DownloadNotifications.showFailedOnly, DownloadNotifications.values);
+  late final downloadNotifications = _keyEnum(
+    'downloadNotifications',
+    Platform.isAndroid ? DownloadNotifications.showAll : DownloadNotifications.showFailedOnly,
+    DownloadNotifications.values,
+    sync: false,
+  );
 
   late final markVideoWatched = _key('markVideoWatched', true);
   late final linkLikeButtonWithFavourites = _key('linkLikeButtonWithFavourites', true);
@@ -86,6 +90,7 @@ class _YoutubeSettings extends _SettingsKeysWriter {
     _dropKey('innertubeClient');
     _dropKey('downloadParallelCount');
     _dropKey('maxPageCacheDurationMin');
+    if (Platform.isAndroid) _dropKey('downloadNotifications'); // -- the old default, it was hidden on android
   }
 
   @override
