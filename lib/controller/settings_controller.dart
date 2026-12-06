@@ -469,7 +469,7 @@ class _SettingsController extends _SettingsKeysWriter {
     'homePageItems',
     const [
       HomePageItems.mixes, HomePageItems.recentListens, HomePageItems.topRecentListens, HomePageItems.lostMemories, //
-      HomePageItems.recentQueues, HomePageItems.recentlyAdded, HomePageItems.recentAlbums, HomePageItems.recentArtists,
+      HomePageItems.recentQueues, HomePageItems.recentlyAdded, HomePageItems.recentlyAddedAlbums, HomePageItems.recentAlbums, HomePageItems.recentArtists,
       HomePageItems.pinned,
     ],
     HomePageItems.values,

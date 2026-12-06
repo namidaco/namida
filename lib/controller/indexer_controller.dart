@@ -159,8 +159,8 @@ class Indexer<T extends Track> {
     final alltracks = tracksInfoList.value.toList();
     alltracks.sortByAltsPrecomputed(
       [
-        (tr) => tr.toTrackExt().dateModified,
         (tr) => tr.toTrackExt().dateAdded,
+        (tr) => tr.toTrackExt().dateModified,
       ],
       reverse: true,
     );

@@ -678,10 +678,12 @@ abstract class _HomePageStateBase<T extends ItemWithDate, E, S extends StatefulW
 
                                   case HomePageItems.recentQueues:
                                   case HomePageItems.recentlyAdded:
+                                  case HomePageItems.recentlyAddedAlbums:
                                   case HomePageItems.recentAlbums:
                                   case HomePageItems.recentArtists:
                                   case HomePageItems.topRecentAlbums:
                                   case HomePageItems.topRecentArtists:
+                                  case HomePageItems.forgottenAlbums:
                                   case HomePageItems.pinned:
                                     return buildOtherSectionSliver(context, element);
                                 }
@@ -729,6 +731,7 @@ class _TracksHomePageState extends _HomePageStateBase<TrackWithDate, Track, Home
 
   @override
   void saveHomePageItems(List<HomePageItems> activeItems) {
+    if (historyManager.isHistoryLoaded) _fillAlbumsSections(activeItems, DateTime.now());
     settings.homePageItems.replace(activeItems);
   }
 
@@ -768,6 +771,11 @@ class _TracksHomePageState extends _HomePageStateBase<TrackWithDate, Track, Home
   final _topRecentAlbums = <AlbumIdentifierWrapper, int>{};
   final _topRecentArtists = <String, int>{};
 
+  Map<AlbumIdentifierWrapper, int>? _recentlyAddedAlbumsDateAdded;
+  Map<AlbumIdentifierWrapper, int>? _forgottenAlbumsLastListen;
+
+  static const _kAlbumsSectionMaxCount = 25;
+
   var _recentsItemsList = <Queue>[];
   QueueSourceEnum? currentRecentsSourceType = QueueSourceEnum.playlist;
   late final ScrollController _recentsScrollController;
@@ -790,6 +798,8 @@ class _TracksHomePageState extends _HomePageStateBase<TrackWithDate, Track, Home
     _recentArtists.clear();
     _topRecentAlbums.clear();
     _topRecentArtists.clear();
+    _recentlyAddedAlbumsDateAdded = null;
+    _forgottenAlbumsLastListen = null;
   }
 
   @override
@@ -814,23 +824,93 @@ class _TracksHomePageState extends _HomePageStateBase<TrackWithDate, Track, Home
       }
     }
 
-    _topRecentAlbums.sortByReverse((e) => e.value);
-    _topRecentArtists.sortByReverse((e) => e.value);
+    _fillAlbumsSections(homePageItemsRx.value, timeNow);
+  }
+
+  void _fillAlbumsSections(List<HomePageItems> activeItems, DateTime timeNow) {
+    if (_recentlyAddedAlbumsDateAdded == null && activeItems.contains(HomePageItems.recentlyAddedAlbums)) {
+      _recentlyAddedAlbumsDateAdded = _computeRecentlyAddedAlbums();
+    }
+    if (_forgottenAlbumsLastListen == null && activeItems.contains(HomePageItems.forgottenAlbums)) {
+      _forgottenAlbumsLastListen = _computeForgottenAlbums(timeNow);
+    }
+  }
+
+  Map<AlbumIdentifierWrapper, int> _computeRecentlyAddedAlbums() {
+    final albumsDateAdded = <MapEntry<AlbumIdentifierWrapper, int>>[];
+    for (final e in Indexer.inst.mainMapAlbums.value.entries) {
+      final dateAdded = e.value.getDateAddedEffective();
+      if (dateAdded != null) albumsDateAdded.add(MapEntry(e.key, dateAdded));
+    }
+    albumsDateAdded.sortByReverse((e) => e.value);
+    return Map.fromEntries(albumsDateAdded.take(_kAlbumsSectionMaxCount));
+  }
+
+  Map<AlbumIdentifierWrapper, int> _computeForgottenAlbums(DateTime timeNow) {
+    final topTracksMapListens = historyManager.topTracksMapListens.value;
+    final albumsListens = <_AlbumListens>[];
+    for (final e in Indexer.inst.mainMapAlbums.value.entries) {
+      int listensCount = 0;
+      int listenedTracksCount = 0;
+      int lastListen = 0;
+      for (final tr in e.value) {
+        final listens = topTracksMapListens[tr];
+        if (listens == null || listens.isEmpty) continue;
+        listensCount += listens.length;
+        listenedTracksCount++;
+        final trackLastListen = listens.last;
+        if (trackLastListen > lastListen) lastListen = trackLastListen;
+      }
+      if (listenedTracksCount < 2) continue;
+      albumsListens.add((album: e.key, listensCount: listensCount, lastListen: lastListen));
+    }
+
+    final forgottenAlbums = <AlbumIdentifierWrapper, int>{};
+    if (albumsListens.isEmpty) return forgottenAlbums;
+    albumsListens.sortByReverse((e) => e.listensCount);
+
+    int topListensTotal = 0;
+    int topListensEntries = 0;
+    for (final e in albumsListens.take(20)) {
+      topListensTotal += e.listensCount;
+      topListensEntries++;
+    }
+    final topListensRatio = LogScaledRatio(topListensTotal ~/ topListensEntries);
+    final forgottenBeforeMSSE = timeNow.subtract(const Duration(days: 30 * 3)).millisecondsSinceEpoch;
+
+    for (final e in albumsListens) {
+      if (topListensRatio.of(e.listensCount) < 0.50) break; // not loved enough, nor the rest
+      if (e.lastListen > forgottenBeforeMSSE) continue;
+      forgottenAlbums[e.album] = e.lastListen;
+      if (forgottenAlbums.length >= _kAlbumsSectionMaxCount) break;
+    }
+    return forgottenAlbums;
+  }
+
+  static String? _dateFromNowOf(int? dateMSSE) {
+    if (dateMSSE == null) return null;
+    return TimeAgoController.dateMSSEFromNow(dateMSSE, long: false);
   }
 
   @override
   void onTopRecentsUpdated() {
+    _topRecentAlbums.clear();
+    _topRecentArtists.clear();
     for (var e in _topRecentListened) {
+      final listensCount = e.value.length;
+
       // -- Top Recent Albums --
       for (var identifier in e.key.albumsIdentifiersModified) {
-        _topRecentAlbums.update(identifier, (value) => value + 1, ifAbsent: () => 1);
+        _topRecentAlbums.update(identifier, (value) => value + listensCount, ifAbsent: () => listensCount);
       }
 
       // -- Top Recent Artists --
       for (var e in e.key.artistsList) {
-        _topRecentArtists.update(e, (value) => value + 1, ifAbsent: () => 1);
+        _topRecentArtists.update(e, (value) => value + listensCount, ifAbsent: () => listensCount);
       }
     }
+    _topRecentAlbums.sortByReverse((e) => e.value);
+    _topRecentArtists.sortByReverse((e) => e.value);
   }
 
   Future<void> _updateCurrentRecentsSourceTypeAndSetState(QueueSourceEnum? type) async {
@@ -1033,6 +1113,18 @@ class _TracksHomePageState extends _HomePageStateBase<TrackWithDate, Track, Home
           ),
         );
 
+      case HomePageItems.recentlyAddedAlbums:
+        final recentlyAddedAlbums = _recentlyAddedAlbumsDateAdded ?? const {};
+        final keys = recentlyAddedAlbums.keys.toList();
+        return _AlbumsList(
+          isLoading: _isLoading,
+          homepageItem: element,
+          mainIcon: element.toMainIcon(),
+          title: element.toText(),
+          albums: _listOrShimmer(keys),
+          extraInfo: (album) => _dateFromNowOf(recentlyAddedAlbums[album]),
+        );
+
       case HomePageItems.recentAlbums:
         return _AlbumsList(
           isLoading: _isLoading,
@@ -1040,7 +1132,7 @@ class _TracksHomePageState extends _HomePageStateBase<TrackWithDate, Track, Home
           mainIcon: element.toMainIcon(),
           title: element.toText(),
           albums: _listOrShimmer(_recentAlbums),
-          listens: null,
+          extraInfo: null,
         );
 
       case HomePageItems.topRecentAlbums:
@@ -1051,7 +1143,19 @@ class _TracksHomePageState extends _HomePageStateBase<TrackWithDate, Track, Home
           mainIcon: element.toMainIcon(),
           title: element.toText(),
           albums: _listOrShimmer(keys),
-          listens: (album) => _topRecentAlbums[album] ?? 0,
+          extraInfo: (album) => "${_topRecentAlbums[album] ?? 0}",
+        );
+
+      case HomePageItems.forgottenAlbums:
+        final forgottenAlbums = _forgottenAlbumsLastListen ?? const {};
+        final keys = forgottenAlbums.keys.toList();
+        return _AlbumsList(
+          isLoading: _isLoading,
+          homepageItem: element,
+          mainIcon: element.toMainIcon(),
+          title: element.toText(),
+          albums: _listOrShimmer(keys),
+          extraInfo: (album) => _dateFromNowOf(forgottenAlbums[album]),
         );
 
       case HomePageItems.recentArtists:
@@ -1414,7 +1518,7 @@ class _AlbumsList extends StatelessWidget {
   final String title;
   final IconData mainIcon;
   final List<AlbumIdentifierWrapper?> albums;
-  final int Function(AlbumIdentifierWrapper? album)? listens;
+  final String? Function(AlbumIdentifierWrapper? album)? extraInfo;
   final HomePageItems homepageItem;
 
   const _AlbumsList({
@@ -1423,7 +1527,7 @@ class _AlbumsList extends StatelessWidget {
     required this.title,
     required this.mainIcon,
     required this.albums,
-    required this.listens,
+    required this.extraInfo,
     required this.homepageItem,
   });
 
@@ -1455,7 +1559,7 @@ class _AlbumsList extends StatelessWidget {
               identifier: albumId,
               album: albumId?.getAlbumTracks() ?? [],
               staggered: false,
-              extraInfo: listens == null ? null : "${listens!(albumId)}",
+              extraInfo: extraInfo?.call(albumId),
               forceExtraInfoAtTopRight: true,
               additionalHeroTag: "$title$index",
               width: 106.0,
@@ -2036,10 +2140,10 @@ class _HorizontalList extends StatelessWidget {
                           HomePageItems.mixes => '',
                           HomePageItems.recentListens || HomePageItems.topRecentListens => lang.noTracksInHistory,
                           HomePageItems.lostMemories => lang.noTracksFoundBetweenDates,
-                          HomePageItems.recentlyAdded || HomePageItems.recentQueues => lang.noTracksFound,
+                          HomePageItems.recentlyAdded || HomePageItems.recentlyAddedAlbums || HomePageItems.recentQueues => lang.noTracksFound,
                           HomePageItems.recentAlbums || HomePageItems.recentArtists => "${lang.none}: ${lang.noTracksInHistory}",
                           HomePageItems.topRecentAlbums || HomePageItems.topRecentArtists => "${lang.none}: ${lang.noTracksInHistory}",
-                          HomePageItems.pinned => lang.none,
+                          HomePageItems.forgottenAlbums || HomePageItems.pinned => lang.none,
                         },
                         style: NText.medium,
                         softWrap: false,
@@ -3152,3 +3256,5 @@ class _HomePageChip extends StatelessWidget {
     );
   }
 }
+
+typedef _AlbumListens = ({AlbumIdentifierWrapper album, int listensCount, int lastListen});

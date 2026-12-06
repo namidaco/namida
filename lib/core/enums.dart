@@ -1059,10 +1059,12 @@ enum HomePageItems {
   lostMemories,
   recentQueues,
   recentlyAdded,
+  recentlyAddedAlbums,
   recentAlbums,
   recentArtists,
   topRecentAlbums,
   topRecentArtists,
+  forgottenAlbums,
   pinned,
   ;
 

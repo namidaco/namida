@@ -2801,10 +2801,12 @@ extension HomePageItemsL10n on HomePageItems {
     HomePageItems.lostMemories => lang.lostMemories,
     HomePageItems.recentQueues => lang.recentQueues,
     HomePageItems.recentlyAdded => lang.recentlyAdded,
+    HomePageItems.recentlyAddedAlbums => lang.recentlyAddedAlbums,
     HomePageItems.recentAlbums => lang.recentAlbums,
     HomePageItems.recentArtists => lang.recentArtists,
     HomePageItems.topRecentAlbums => lang.topRecentAlbums,
     HomePageItems.topRecentArtists => lang.topRecentArtists,
+    HomePageItems.forgottenAlbums => lang.forgottenAlbums,
     HomePageItems.pinned => lang.pinned,
   };
 
@@ -2814,11 +2816,12 @@ extension HomePageItemsL10n on HomePageItems {
     HomePageItems.topRecentListens => Broken.crown_1,
     HomePageItems.lostMemories => Broken.link_21,
     HomePageItems.recentQueues => Broken.undo,
-    HomePageItems.recentlyAdded => Broken.back_square,
+    HomePageItems.recentlyAdded || HomePageItems.recentlyAddedAlbums => Broken.back_square,
     HomePageItems.recentAlbums => Broken.undo,
     HomePageItems.recentArtists => Broken.undo,
     HomePageItems.topRecentAlbums => Broken.crown_1,
     HomePageItems.topRecentArtists => Broken.crown_1,
+    HomePageItems.forgottenAlbums => Broken.link_21,
     HomePageItems.pinned => Broken.paperclip,
   };
 
@@ -2829,8 +2832,7 @@ extension HomePageItemsL10n on HomePageItems {
     HomePageItems.lostMemories => null,
     HomePageItems.recentQueues => Broken.driver,
     HomePageItems.recentlyAdded => null,
-    HomePageItems.recentAlbums => Broken.music_dashboard,
-    HomePageItems.topRecentAlbums => Broken.music_dashboard,
+    HomePageItems.recentlyAddedAlbums || HomePageItems.recentAlbums || HomePageItems.topRecentAlbums || HomePageItems.forgottenAlbums => Broken.music_dashboard,
     HomePageItems.recentArtists => Broken.user,
     HomePageItems.topRecentArtists => Broken.user,
     HomePageItems.pinned => null,
