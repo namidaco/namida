@@ -1133,7 +1133,14 @@ class _SliderTextWidget extends StatelessWidget {
     return math.pow(2.0, semitones / 12.0).toDouble();
   }
 
-  void _showPreciseValueConfig({required double initial, required void Function(double val) onChanged}) {
+  static void _showPreciseValueConfig({
+    required String title,
+    required double min,
+    required double max,
+    bool useMaxToLimitPreciseValue = true,
+    required double initial,
+    required void Function(double val) onChanged,
+  }) {
     showNamidaBottomSheetWithTextField(
       title: title,
       textfieldConfig: BottomSheetTextFieldConfig(
@@ -1174,6 +1181,10 @@ class _SliderTextWidget extends StatelessWidget {
             onPressed: onManualChange == null
                 ? null
                 : () => _showPreciseValueConfig(
+                    title: title,
+                    min: min,
+                    max: max,
+                    useMaxToLimitPreciseValue: useMaxToLimitPreciseValue,
                     initial: valueActual,
                     onChanged: onManualChange!,
                   ),

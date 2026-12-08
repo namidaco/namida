@@ -47,7 +47,10 @@ class _ParametricEqualizerSectionState extends State<_ParametricEqualizerSection
     final band = EqualizerBand(id: id, frequency: frequency, gain: gain);
     _setEqualizer(equalizer.withBand(band));
     _selectedBandId.value = band.id;
-    _openBandEditor(band.id);
+  }
+
+  void _toggleSelectedBand(int id) {
+    _selectedBandId.value = _selectedBandId.value == id ? null : id;
   }
 
   /// the log-center of the widest empty stretch, a new band lands where nothing is shaped yet.
@@ -67,22 +70,6 @@ class _ParametricEqualizerSectionState extends State<_ParametricEqualizerSection
       }
     }
     return best.roundDecimals(0);
-  }
-
-  void _openBandEditor(int id) {
-    NamidaNavigator.inst.showSheet(
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (context, bottomPadding, maxWidth, maxHeight) => _EqualizerBandEditor(
-        bandId: id,
-        equalizerRx: _config.equalizerRx,
-        onChanged: _updateBand,
-        onDelete: () {
-          _deleteBand(id);
-          Navigator.pop(context);
-        },
-      ),
-    );
   }
 
   @override
@@ -144,7 +131,6 @@ class _ParametricEqualizerSectionState extends State<_ParametricEqualizerSection
                               selectedBandId: selectedId,
                               onBandChanged: _updateBand,
                               onBandSelected: (id) => _selectedBandId.value = id,
-                              onBandEditRequested: _openBandEditor,
                               onBandAddRequested: _addBandAt,
                             );
                     },
@@ -155,12 +141,28 @@ class _ParametricEqualizerSectionState extends State<_ParametricEqualizerSection
                   (context) => _EqualizerBandsRow(
                     equalizer: _config.equalizerRx.valueR,
                     selectedBandId: _selectedBandId.valueR,
-                    onBandTap: (id) {
-                      _selectedBandId.value = id;
-                      _openBandEditor(id);
-                    },
+                    onBandTap: _toggleSelectedBand,
                     onAddTap: _addBand,
                   ),
+                ),
+                Obx(
+                  (context) {
+                    final selectedId = _selectedBandId.valueR;
+                    final band = selectedId == null ? null : _config.equalizerRx.valueR.bands.firstWhereEff((b) => b.id == selectedId);
+                    final editor = band == null
+                        ? const SizedBox(width: double.infinity)
+                        : _EqualizerBandEditor(
+                            band: band,
+                            onChanged: _updateBand,
+                            onDelete: () => _deleteBand(band.id),
+                          );
+                    return AnimatedSize(
+                      duration: const Duration(milliseconds: 250),
+                      curve: Curves.fastEaseInToSlowEaseOut,
+                      alignment: Alignment.topCenter,
+                      child: editor,
+                    );
+                  },
                 ),
                 const SizedBox(height: 6.0),
                 Obx(
@@ -226,11 +228,19 @@ class _EqualizerScale {
     return _kHorizontalInset + position * _plotWidth;
   }
 
+  double frequencyAtUnclamped(double x) => kMinFrequency * math.exp((x - _kHorizontalInset) / _plotWidth * _logSpan);
+
   double yOf(double db) => size.height / 2 - db.clampDouble(-dbRange, dbRange) / dbRange * _halfPlotHeight;
 
   double frequencyAt(double x) {
     final position = ((x - _kHorizontalInset) / _plotWidth).clampDouble(0.0, 1.0);
     return kMinFrequency * math.exp(position * _logSpan);
+  }
+
+  /// [frequency] moved by [dx] pixels along the axis, works for bands outside the drawn range too.
+  double frequencyMovedBy(double frequency, double dx) {
+    final moved = frequency * math.exp(dx / _plotWidth * _logSpan);
+    return moved.clampDouble(EqualizerBand.kMinFrequency, EqualizerBand.kMaxFrequency);
   }
 
   double dbAt(double y) => (size.height / 2 - y) / _halfPlotHeight * dbRange;
@@ -248,7 +258,6 @@ class _EqualizerCurve extends StatefulWidget {
   final int? selectedBandId;
   final void Function(EqualizerBand band) onBandChanged;
   final void Function(int? id) onBandSelected;
-  final void Function(int id) onBandEditRequested;
   final void Function(double frequency, double gain) onBandAddRequested;
 
   const _EqualizerCurve({
@@ -256,7 +265,6 @@ class _EqualizerCurve extends StatefulWidget {
     required this.selectedBandId,
     required this.onBandChanged,
     required this.onBandSelected,
-    required this.onBandEditRequested,
     required this.onBandAddRequested,
   });
 
@@ -269,6 +277,8 @@ class _EqualizerCurveState extends State<_EqualizerCurve> {
   static const _kTouchRadius = 26.0;
 
   int? _draggingBandId;
+  double _dragStartFrequency = 0.0;
+  double _dragStartX = 0.0;
   double _dragStartGain = 0.0;
   double _dragStartDb = 0.0;
 
@@ -295,16 +305,19 @@ class _EqualizerCurveState extends State<_EqualizerCurve> {
     _draggingBandId = band?.id;
     widget.onBandSelected(band?.id);
     if (band == null) return;
+    _dragStartFrequency = band.frequency;
+    _dragStartX = position.dx;
     _dragStartGain = band.gain;
     _dragStartDb = scale.dbAt(position.dy);
     _dragDbRange = scale.dbRange;
   }
 
-  /// the gain follows the finger's movement rather than its position, the node sits on the combined curve, not on the band's own gain.
+  /// the band follows the finger's movement rather than its position, the node sits on the combined curve, not on the band's own gain,
+  /// and a band outside the drawn range is pinned to the edge.
   void _dragTo(Offset position, _EqualizerScale scale) {
     final band = _bandById(_draggingBandId);
     if (band == null) return;
-    final frequencyRaw = scale.frequencyAt(position.dx);
+    final frequencyRaw = scale.frequencyMovedBy(_dragStartFrequency, position.dx - _dragStartX);
     final frequency = frequencyRaw.roundDecimals(frequencyDecimals(frequencyRaw));
     double? gain;
     if (band.type.hasGain) {
@@ -323,13 +336,12 @@ class _EqualizerCurveState extends State<_EqualizerCurve> {
   void _onTapUp(Offset position, _EqualizerScale scale) {
     final band = _bandAt(position, scale);
     widget.onBandSelected(band?.id);
-    if (band != null) widget.onBandEditRequested(band.id);
   }
 
   void _onLongPress(Offset position, _EqualizerScale scale) {
     final band = _bandAt(position, scale);
     if (band != null) {
-      widget.onBandEditRequested(band.id);
+      widget.onBandSelected(band.id);
       return;
     }
     final frequencyRaw = scale.frequencyAt(position.dx);
@@ -340,11 +352,19 @@ class _EqualizerCurveState extends State<_EqualizerCurve> {
 
   static int frequencyDecimals(double frequency) => frequency < 100 ? 1 : 0;
 
-  void _onScroll(PointerSignalEvent event) {
-    if (event is! PointerScrollEvent) return;
+  /// only on the selected node, scrolling the page over the graph shouldn't reshape it.
+  void _onScroll(PointerSignalEvent event, _EqualizerScale scale) {
+    if (event is! PointerScrollEvent || event.scrollDelta.dy == 0.0) return;
     final band = _bandById(widget.selectedBandId);
     if (band == null) return;
-    final factor = event.scrollDelta.dy < 0 ? 1.1 : 1 / 1.1;
+    final distance = (scale.nodeOf(widget.equalizer, band) - event.localPosition).distance;
+    if (distance >= _kTouchRadius) return;
+    final scrollDy = event.scrollDelta.dy;
+    GestureBinding.instance.pointerSignalResolver.register(event, (_) => _changeQ(band, scrollDy));
+  }
+
+  void _changeQ(EqualizerBand band, double scrollDy) {
+    final factor = scrollDy < 0 ? 1.1 : 1 / 1.1;
     final q = (band.q * factor).clampDouble(EqualizerBand.kMinQ, EqualizerBand.kMaxQ);
     widget.onBandChanged(band.copyWith(q: q.roundDecimals(3)));
   }
@@ -393,7 +413,7 @@ class _EqualizerCurveState extends State<_EqualizerCurve> {
               ),
             },
             child: Listener(
-              onPointerSignal: _onScroll,
+              onPointerSignal: (event) => _onScroll(event, scale),
               child: NBuilder(
                 builder: (context, colors) => CustomPaint(
                   size: scale.size,
@@ -419,6 +439,7 @@ class _EqualizerCurveState extends State<_EqualizerCurve> {
 
 /// only joins the gesture arena when the pointer lands on a band, so the page keeps scrolling everywhere else.
 /// it claims the drag after a few pixels, well before the page's own scroll and tab swipe would.
+/// a mouse drags the page after 1px, so a mouse gets that same distance, this one sees each move first and wins the tie.
 class _NodePanGestureRecognizer extends PanGestureRecognizer {
   static const _kAcceptDistance = 4.0;
 
@@ -446,7 +467,10 @@ class _NodePanGestureRecognizer extends PanGestureRecognizer {
   }
 
   @override
-  bool hasSufficientGlobalDistanceToAccept(PointerDeviceKind pointerDeviceKind, double? deviceTouchSlop) => _movedDistance > _kAcceptDistance;
+  bool hasSufficientGlobalDistanceToAccept(PointerDeviceKind pointerDeviceKind, double? deviceTouchSlop) {
+    final acceptDistance = math.min(_kAcceptDistance, computeHitSlop(pointerDeviceKind, gestureSettings));
+    return _movedDistance > acceptDistance;
+  }
 }
 
 class _EqualizerCurvePainter extends CustomPainter {
@@ -475,7 +499,8 @@ class _EqualizerCurvePainter extends CustomPainter {
     (1000.0, '1k'), (2000.0, '2k'), (5000.0, '5k'), (10000.0, '10k'), (20000.0, '20k'),
   ];
 
-  static final _curveFrequenciesByCount = <int, List<double>>{};
+  static double? _curveFrequenciesWidth;
+  static var _curveFrequencies = const <double>[];
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -498,14 +523,13 @@ class _EqualizerCurvePainter extends CustomPainter {
       _drawLabel(canvas, label, Offset(2.0, y - 12.0));
     }
 
-    final pointsCount = size.width.round().clamp(64, 400);
-    final frequencies = _curveFrequenciesByCount[pointsCount] ??= ParametricEqualizer.logFrequencies(_EqualizerScale.kMinFrequency, _EqualizerScale.kMaxFrequency, pointsCount);
+    final frequencies = _getCurveFrequencies();
     if (equalizer.hasChannelSpecificBands()) {
       final rightCurve = equalizer.responseCurve(frequencies, channel: EqualizerChannel.right);
-      _drawCurve(canvas, frequencies, rightCurve, rightCurveColor, fill: false);
+      _drawCurve(canvas, rightCurve, rightCurveColor, fill: false);
     }
     final leftCurve = equalizer.responseCurve(frequencies);
-    _drawCurve(canvas, frequencies, leftCurve, curveColor, fill: true);
+    _drawCurve(canvas, leftCurve, curveColor, fill: true);
 
     for (int i = 0; i < equalizer.bands.length; i++) {
       final band = equalizer.bands[i];
@@ -535,10 +559,27 @@ class _EqualizerCurvePainter extends CustomPainter {
     }
   }
 
-  void _drawCurve(Canvas canvas, List<double> frequencies, List<double> curve, Color color, {required bool fill}) {
+  /// one point per [_curvePointX], edge to edge past 20 Hz and 20 kHz.
+  /// capped at the highest band frequency, closer to nyquist the response folds back.
+  List<double> _getCurveFrequencies() {
+    final width = scale.size.width;
+    if (width == _curveFrequenciesWidth) return _curveFrequencies;
+    final pointsCount = width.round().clamp(64, 400);
+    final frequencies = List<double>.generate(
+      pointsCount,
+      (i) => scale.frequencyAtUnclamped(_curvePointX(i, pointsCount)).withMaximum(EqualizerBand.kMaxFrequency),
+    );
+    _curveFrequenciesWidth = width;
+    _curveFrequencies = frequencies;
+    return frequencies;
+  }
+
+  double _curvePointX(int index, int pointsCount) => index * scale.size.width / (pointsCount - 1);
+
+  void _drawCurve(Canvas canvas, List<double> curve, Color color, {required bool fill}) {
     final path = Path();
-    for (int i = 0; i < frequencies.length; i++) {
-      final point = Offset(scale.xOf(frequencies[i]), scale.yOf(curve[i]));
+    for (int i = 0; i < curve.length; i++) {
+      final point = Offset(_curvePointX(i, curve.length), scale.yOf(curve[i]));
       if (i == 0) {
         path.moveTo(point.dx, point.dy);
       } else {
@@ -548,8 +589,8 @@ class _EqualizerCurvePainter extends CustomPainter {
     if (fill) {
       final zeroY = scale.yOf(0.0);
       final area = Path.from(path)
-        ..lineTo(scale.xOf(frequencies.last), zeroY)
-        ..lineTo(scale.xOf(frequencies.first), zeroY)
+        ..lineTo(scale.size.width, zeroY)
+        ..lineTo(0.0, zeroY)
         ..close();
       canvas.drawPath(area, Paint()..color = color.withOpacityExt(0.15));
     }
@@ -1340,73 +1381,49 @@ class _OpenSystemEqualizerButton extends StatelessWidget {
 }
 
 class _EqualizerBandEditor extends StatelessWidget {
-  final int bandId;
-  final RxBaseCore<ParametricEqualizer> equalizerRx;
+  final EqualizerBand band;
   final void Function(EqualizerBand band) onChanged;
   final VoidCallback onDelete;
 
   const _EqualizerBandEditor({
-    required this.bandId,
-    required this.equalizerRx,
+    required this.band,
     required this.onChanged,
     required this.onDelete,
   });
 
-  static const _kMinFrequencyLog = 1.0; // log10(10)
-  static final _kMaxFrequencyLog = math.log(EqualizerBand.kMaxFrequency) / math.ln10;
-  static final _kMinQLog = math.log(EqualizerBand.kMinQ) / math.ln10;
-  static final _kMaxQLog = math.log(EqualizerBand.kMaxQ) / math.ln10;
-
-  static double _log10(double value) => math.log(value) / math.ln10;
-  static double _pow10(double value) => math.pow(10, value).toDouble();
+  static final _frequencySteps = _EqualizerWheelSteps.log(
+    anchor: 1000.0,
+    stepsPerOctave: 24,
+    min: EqualizerBand.kMinFrequency,
+    max: EqualizerBand.kMaxFrequency,
+    decimalsOf: _EqualizerCurveState.frequencyDecimals,
+  );
+  static final _gainSteps = _EqualizerWheelSteps.linear(
+    stepsPerUnit: 10,
+    min: EqualizerBand.kMinGain,
+    max: EqualizerBand.kMaxGain,
+    decimalsOf: (_) => 1,
+  );
+  static final _qSteps = _EqualizerWheelSteps.log(
+    anchor: EqualizerBand.kDefaultQ,
+    stepsPerOctave: 12,
+    min: EqualizerBand.kMinQ,
+    max: EqualizerBand.kMaxQ,
+    decimalsOf: (_) => 3,
+  );
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12.0).add(const EdgeInsets.only(bottom: 18.0)),
-      child: Obx(
-        (context) {
-          final equalizer = equalizerRx.valueR;
-          final index = equalizer.bands.indexWhere((b) => b.id == bandId);
-          if (index < 0) return const SizedBox();
-          final band = equalizer.bands[index];
-          final supportedTypes = _EqualizerCapabilities.getBandTypes();
-          final shownTypes = EqualizerBandType.values.where((type) => type == band.type || supportedTypes.contains(type)).toFixedList();
-          return Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                children: [
-                  const SizedBox(width: 12.0),
-                  Expanded(
-                    child: NamidaText(
-                      '${index + 1} · ${band.type.toText()}',
-                      style: NText.large,
-                    ),
-                  ),
-                  NamidaIconButton(
-                    icon: Broken.trash,
-                    tooltip: () => lang.delete,
-                    onPressed: onDelete,
-                  ),
-                  NamidaInkWell(
-                    borderRadius: 8.0,
-                    padding: const EdgeInsets.all(6.0),
-                    onTap: () => onChanged(band.copyWith(enabled: !band.enabled)),
-                    child: CustomSwitch(
-                      active: band.enabled,
-                    ),
-                  ),
-                  const SizedBox(width: 8.0),
-                ],
-              ),
-              if (shownTypes.length > 1) ...[
-                const SizedBox(height: 8.0),
-                Wrap(
-                  spacing: 6.0,
-                  runSpacing: 6.0,
-                  alignment: WrapAlignment.center,
-                  children: shownTypes.map(
+    final supportedTypes = _EqualizerCapabilities.getBandTypes();
+    final shownTypes = EqualizerBandType.values.where((type) => type == band.type || supportedTypes.contains(type)).toFixedList();
+    final hasQ = !band.type.hasOrder || band.order == 2;
+    final typesRow = shownTypes.length > 1
+        ? SmoothSingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.fromLTRB(8.0, 0.0, 8.0, 10.0),
+            child: Row(
+              children: shownTypes
+                  .map(
                     (type) {
                       final isSupported = supportedTypes.contains(type);
                       return Tooltip(
@@ -1421,115 +1438,260 @@ class _EqualizerBandEditor extends StatelessWidget {
                         ),
                       );
                     },
-                  ).toFixedList(),
+                  )
+                  .addSeparators(separator: const SizedBox(width: 6.0))
+                  .toFixedList(),
+            ),
+          )
+        : null;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 12.0),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ?typesRow,
+          Row(
+            children: [
+              Expanded(
+                child: _EqualizerBandWheel(
+                  icon: Broken.sound,
+                  title: lang.frequency,
+                  value: band.frequency,
+                  valueText: _EqualizerFormat.frequency(band.frequency),
+                  steps: _frequencySteps,
+                  onChanged: (value) => onChanged(band.copyWith(frequency: value)),
                 ),
-              ],
-              const SizedBox(height: 12.0),
-              _SliderTextWidget(
-                icon: Broken.sound,
-                title: lang.frequency,
-                value: band.frequency,
-                min: EqualizerBand.kMinFrequency,
-                max: EqualizerBand.kMaxFrequency,
-                valToText: _EqualizerFormat.frequency,
-                onManualChange: (value) => onChanged(band.copyWith(frequency: value.clampDouble(EqualizerBand.kMinFrequency, EqualizerBand.kMaxFrequency))),
               ),
-              Slider.adaptive(
-                min: _kMinFrequencyLog,
-                max: _kMaxFrequencyLog,
-                value: _log10(band.frequency.clampDouble(EqualizerBand.kMinFrequency, EqualizerBand.kMaxFrequency)),
-                onChanged: (value) {
-                  final frequencyRaw = _pow10(value);
-                  final frequency = frequencyRaw.roundDecimals(_EqualizerCurveState.frequencyDecimals(frequencyRaw));
-                  onChanged(band.copyWith(frequency: frequency));
-                },
-              ),
-              if (band.type.hasGain) ...[
-                _SliderTextWidget(
-                  icon: Broken.volume_high,
-                  title: lang.gain,
-                  value: band.gain,
-                  min: EqualizerBand.kMinGain,
-                  max: EqualizerBand.kMaxGain,
-                  valToText: _EqualizerFormat.gain,
-                  onManualChange: (value) => onChanged(band.copyWith(gain: value.clampDouble(EqualizerBand.kMinGain, EqualizerBand.kMaxGain))),
-                  restoreDefault: () => onChanged(band.copyWith(gain: 0.0)),
+              if (band.type.hasGain)
+                Expanded(
+                  child: _EqualizerBandWheel(
+                    icon: Broken.volume_high,
+                    title: lang.gain,
+                    value: band.gain,
+                    valueText: _EqualizerFormat.gain(band.gain),
+                    steps: _gainSteps,
+                    onChanged: (value) => onChanged(band.copyWith(gain: value)),
+                    restoreDefault: () => onChanged(band.copyWith(gain: 0.0)),
+                  ),
                 ),
-                Slider.adaptive(
-                  min: EqualizerBand.kMinGain,
-                  max: EqualizerBand.kMaxGain,
-                  divisions: 600,
-                  value: band.gain.clampDouble(EqualizerBand.kMinGain, EqualizerBand.kMaxGain),
-                  label: _EqualizerFormat.gain(band.gain),
-                  onChanged: (value) => onChanged(band.copyWith(gain: value.roundDecimals(1))),
+              if (hasQ)
+                Expanded(
+                  child: _EqualizerBandWheel(
+                    icon: Broken.candle,
+                    title: lang.qFactor,
+                    value: band.q,
+                    valueText: '${band.q.roundDecimals(3)}',
+                    steps: _qSteps,
+                    onChanged: (value) => onChanged(band.copyWith(q: value)),
+                    restoreDefault: () => onChanged(band.copyWith(q: EqualizerBand.kDefaultQ)),
+                  ),
                 ),
-              ],
-              if (band.type.hasOrder) ...[
-                _SliderTextWidget(
-                  icon: Broken.chart_1,
-                  title: lang.slope,
-                  value: 0.0,
-                  displayValue: false,
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
+            ],
+          ),
+          const SizedBox(height: 4.0),
+          Row(
+            children: [
+              Expanded(
+                child: SmoothSingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 8.0),
+                  child: Row(
                     children: [
-                      for (final order in EqualizerBand.kOrders)
-                        Padding(
-                          padding: const EdgeInsets.only(left: 4.0),
-                          child: _EqualizerToggleChip(
-                            title: _EqualizerFormat.slope(order),
-                            active: band.order == order,
-                            onTap: () => onChanged(band.copyWith(order: order)),
-                          ),
+                      const Icon(
+                        Broken.airpods,
+                        size: 18.0,
+                      ),
+                      const SizedBox(width: 6.0),
+                      ...EqualizerChannel.values
+                          .map(
+                            (channel) => _EqualizerToggleChip(
+                              title: channel.toText(),
+                              active: band.channel == channel,
+                              onTap: () => onChanged(band.copyWith(channel: channel)),
+                            ),
+                          )
+                          .addSeparators(separator: const SizedBox(width: 4.0)),
+                      if (band.type.hasOrder) ...[
+                        const SizedBox(width: 16.0),
+                        const Icon(
+                          Broken.chart_1,
+                          size: 18.0,
                         ),
+                        const SizedBox(width: 6.0),
+                        ...EqualizerBand.kOrders
+                            .map(
+                              (order) => _EqualizerToggleChip(
+                                title: _EqualizerFormat.slope(order),
+                                active: band.order == order,
+                                onTap: () => onChanged(band.copyWith(order: order)),
+                              ),
+                            )
+                            .addSeparators(separator: const SizedBox(width: 4.0)),
+                      ],
                     ],
                   ),
                 ),
-                const SizedBox(height: 8.0),
-              ],
-              if (!band.type.hasOrder || band.order == 2) ...[
-                _SliderTextWidget(
-                  icon: Broken.candle,
-                  title: lang.qFactor,
-                  value: band.q,
-                  min: EqualizerBand.kMinQ,
-                  max: EqualizerBand.kMaxQ,
-                  valToText: (value) => value.roundDecimals(3).toString(),
-                  onManualChange: (value) => onChanged(band.copyWith(q: value.clampDouble(EqualizerBand.kMinQ, EqualizerBand.kMaxQ))),
-                  restoreDefault: () => onChanged(band.copyWith(q: EqualizerBand.kDefaultQ)),
-                ),
-                Slider.adaptive(
-                  min: _kMinQLog,
-                  max: _kMaxQLog,
-                  value: _log10(band.q.clampDouble(EqualizerBand.kMinQ, EqualizerBand.kMaxQ)),
-                  onChanged: (value) => onChanged(band.copyWith(q: _pow10(value).roundDecimals(3))),
-                ),
-              ],
-              _SliderTextWidget(
-                icon: Broken.airpods,
-                title: lang.channel,
-                value: 0.0,
-                displayValue: false,
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    for (final channel in EqualizerChannel.values)
-                      Padding(
-                        padding: const EdgeInsets.only(left: 4.0),
-                        child: _EqualizerToggleChip(
-                          title: channel.toText(),
-                          active: band.channel == channel,
-                          onTap: () => onChanged(band.copyWith(channel: channel)),
-                        ),
-                      ),
-                  ],
+              ),
+              NamidaIconButton(
+                icon: Broken.trash,
+                iconSize: 20.0,
+                tooltip: () => lang.delete,
+                onPressed: onDelete,
+              ),
+              NamidaInkWell(
+                borderRadius: 8.0,
+                padding: const EdgeInsets.all(6.0),
+                onTap: () => onChanged(band.copyWith(enabled: !band.enabled)),
+                child: CustomSwitch(
+                  active: band.enabled,
                 ),
               ),
             ],
-          );
-        },
+          ),
+        ],
       ),
     );
+  }
+}
+
+class _EqualizerBandWheel extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final double value;
+  final String valueText;
+  final _EqualizerWheelSteps steps;
+  final void Function(double value) onChanged;
+  final VoidCallback? restoreDefault;
+
+  const _EqualizerBandWheel({
+    required this.icon,
+    required this.title,
+    required this.value,
+    required this.valueText,
+    required this.steps,
+    required this.onChanged,
+    this.restoreDefault,
+  });
+
+  void _showPreciseValueConfig() {
+    _SliderTextWidget._showPreciseValueConfig(
+      title: title,
+      min: steps.min,
+      max: steps.max,
+      initial: value,
+      onChanged: (typedValue) => onChanged(typedValue.clampDouble(steps.min, steps.max)),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final restoreDefault = this.restoreDefault;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Flexible(
+              child: NamidaInkWell(
+                borderRadius: 8.0,
+                padding: const EdgeInsets.symmetric(horizontal: 6.0, vertical: 2.0),
+                onTap: _showPreciseValueConfig,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          icon,
+                          size: 14.0,
+                        ),
+                        const SizedBox(width: 4.0),
+                        Flexible(
+                          child: NamidaText(
+                            title,
+                            style: NText.small,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    ),
+                    NamidaText(
+                      valueText,
+                      style: const NText(.medium, weight: FontWeight.w700),
+                      maxLines: 1,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            if (restoreDefault != null)
+              NamidaIconButton(
+                icon: Broken.refresh,
+                iconSize: 16.0,
+                horizontalPadding: 4.0,
+                tooltip: () => lang.restoreDefaults,
+                onPressed: restoreDefault,
+              ),
+          ],
+        ),
+        const SizedBox(height: 4.0),
+        NamidaWheelSlider(
+          width: double.infinity,
+          max: steps.maxIndex,
+          initValue: steps.indexOf(value),
+          onValueChanged: (index) => onChanged(steps.valueAt(index)),
+        ),
+      ],
+    );
+  }
+}
+
+/// log steps count from [anchor] so it and its octaves land on a step (1 kHz, Q 0.707).
+class _EqualizerWheelSteps {
+  final double min;
+  final double max;
+  final double anchor;
+  final int stepsPerUnit;
+  final bool isLog;
+  final int Function(double value) decimalsOf;
+
+  late final int _firstStep = _stepOf(min).ceil();
+  late final int maxIndex = _stepOf(max).floor() - _firstStep;
+
+  _EqualizerWheelSteps.log({
+    required this.anchor,
+    required int stepsPerOctave,
+    required this.min,
+    required this.max,
+    required this.decimalsOf,
+  }) : stepsPerUnit = stepsPerOctave,
+       isLog = true;
+
+  _EqualizerWheelSteps.linear({
+    required this.stepsPerUnit,
+    required this.min,
+    required this.max,
+    required this.decimalsOf,
+  }) : anchor = 0.0,
+       isLog = false;
+
+  double _stepOf(double value) {
+    final position = isLog ? math.log(value / anchor) / math.ln2 : value - anchor;
+    return position * stepsPerUnit;
+  }
+
+  int indexOf(double value) {
+    final step = _stepOf(value.clampDouble(min, max)).round();
+    return (step - _firstStep).withMinimum(0).withMaximum(maxIndex);
+  }
+
+  double valueAt(int index) {
+    final position = (index + _firstStep) / stepsPerUnit;
+    final value = isLog ? anchor * math.pow(2, position) : anchor + position;
+    return value.roundDecimals(decimalsOf(value));
   }
 }
 

@@ -2505,8 +2505,8 @@ class NamidaWheelSlider extends StatefulWidget {
 class _NamidaWheelSliderState extends State<NamidaWheelSlider> {
   late final _controller = FixedExtentScrollController(initialItem: _itemOf(widget.initValue));
 
-  /// the last value sent through [NamidaWheelSlider.onValueChanged], in [NamidaWheelSlider.initValue] form.
-  int? _reportedInitValue;
+  /// the value the wheel sits on, from its own report through [NamidaWheelSlider.onValueChanged] or the last outside jump, in [NamidaWheelSlider.initValue] form.
+  int? _shownInitValue;
 
   /// the owner already has the value it passed, reporting it back would snap/clamp it while being built.
   bool _isJumpingToInitValue = false;
@@ -2520,15 +2520,24 @@ class _NamidaWheelSliderState extends State<NamidaWheelSlider> {
     super.didUpdateWidget(oldWidget);
     final initValue = widget.initValue;
     // -- outside changes only, our own report can map back to another item (extra value)
-    if (initValue == oldWidget.initValue || initValue == _reportedInitValue) return;
+    if (initValue == oldWidget.initValue || initValue == _shownInitValue) return;
     _isJumpingToInitValue = true;
     _controller.jumpToItem(_itemOf(initValue));
     _isJumpingToInitValue = false;
+    _shownInitValue = initValue;
   }
+
+  /// a mouse that got here because the page scrolled under it, its scrolls go on to the page until it moves.
+  final _isMouseScrollPassedThrough = ValueNotifier(false);
+
+  void _onMouseEnter(PointerEnterEvent _) => _isMouseScrollPassedThrough.value = true;
+  void _onMouseHover(PointerHoverEvent _) => _isMouseScrollPassedThrough.value = false;
+  void _onMouseExit(PointerExitEvent _) => _isMouseScrollPassedThrough.value = false;
 
   @override
   void dispose() {
     _controller.dispose();
+    _isMouseScrollPassedThrough.dispose();
     super.dispose();
   }
 
@@ -2552,64 +2561,77 @@ class _NamidaWheelSliderState extends State<NamidaWheelSlider> {
               height: widget.topTextPadding,
             ),
           ],
-          Stack(
-            alignment: Alignment.center,
-            children: [
-              SizedBox(
-                height: 38.0,
-                child: RotatedBox(
-                  quarterTurns: 3,
-                  child: ListWheelScrollView.useDelegate(
-                    controller: _controller,
-                    childDelegate: ListWheelChildBuilderDelegate(
-                      childCount: totalCount + 1,
-                      builder: (context, index) {
-                        final multipleOfFive = _isMultipleOfFive(index);
-                        return Align(
-                          alignment: Alignment.center,
-                          child: SizedBox(
-                            width: multipleOfFive ? 35.0 : 20.0,
-                            height: 1.5,
+          MouseRegion(
+            onEnter: _onMouseEnter,
+            onHover: _onMouseHover,
+            onExit: _onMouseExit,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                SizedBox(
+                  height: 38.0,
+                  child: RotatedBox(
+                    quarterTurns: 3,
+                    child: ListWheelScrollView.useDelegate(
+                      controller: _controller,
+                      childDelegate: ListWheelChildBuilderDelegate(
+                        childCount: totalCount + 1,
+                        builder: (context, index) {
+                          final multipleOfFive = _isMultipleOfFive(index);
+                          return Align(
+                            alignment: Alignment.center,
                             child: SizedBox(
                               width: multipleOfFive ? 35.0 : 20.0,
                               height: 1.5,
-                              child: const NColoredBox(
-                                color: NColors.icon,
+                              child: SizedBox(
+                                width: multipleOfFive ? 35.0 : 20.0,
+                                height: 1.5,
+                                child: const NColoredBox(
+                                  color: NColors.icon,
+                                ),
                               ),
                             ),
-                          ),
-                        );
+                          );
+                        },
+                      ),
+                      onSelectedItemChanged: (val) {
+                        if (_isJumpingToInitValue) return;
+                        int finalValue = (val * widget.stepper * widget.multiplier + widget.min);
+                        if ((widget.extraValue && finalValue > widget.max)) finalValue = -1;
+                        _shownInitValue = finalValue < widget.min ? widget.max + 1 : finalValue - widget.min;
+                        widget.onValueChanged(finalValue);
+                        HapticFeedback.lightImpact();
                       },
-                    ),
-                    onSelectedItemChanged: (val) {
-                      if (_isJumpingToInitValue) return;
-                      int finalValue = (val * widget.stepper * widget.multiplier + widget.min);
-                      if ((widget.extraValue && finalValue > widget.max)) finalValue = -1;
-                      _reportedInitValue = finalValue < widget.min ? widget.max + 1 : finalValue - widget.min;
-                      widget.onValueChanged(finalValue);
-                      HapticFeedback.lightImpact();
-                    },
-                    perspective: widget.perspective,
-                    squeeze: widget.squeeze,
-                    useMagnifier: true,
-                    itemExtent: widget.itemSize,
-                  ),
-                ),
-              ),
-              IgnorePointer(
-                ignoring: true,
-                child: SizedBox(
-                  height: 38.0,
-                  width: 2.5,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(4.0.multipliedRadius),
-                      color: colors.listTileText,
+                      perspective: widget.perspective,
+                      squeeze: widget.squeeze,
+                      useMagnifier: true,
+                      itemExtent: widget.itemSize,
                     ),
                   ),
                 ),
-              ),
-            ],
+                IgnorePointer(
+                  ignoring: true,
+                  child: SizedBox(
+                    height: 38.0,
+                    width: 2.5,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(4.0.multipliedRadius),
+                        color: colors.listTileText,
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned.fill(
+                  child: ValueListenableBuilder(
+                    valueListenable: _isMouseScrollPassedThrough,
+                    builder: (context, isPassedThrough, _) => AbsorbPointer(
+                      absorbing: isPassedThrough,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
           if (widget.text != null) ...[
             SizedBox(
