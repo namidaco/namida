@@ -43,8 +43,9 @@ class _NamidaChannelAndroid extends NamidaChannel {
   }
 
   @override
-  Future<void> setPipAspectRatio({required int? width, required int? height}) async {
-    await _channel.invokeMethod('setPipAspectRatio', {'width': width, 'height': height});
+  Future<void> setPipState({required int? width, required int? height, required bool isPlaying, required Rect? sourceRect}) async {
+    final sourceRectLTRB = sourceRect == null ? null : [sourceRect.left.toInt(), sourceRect.top.toInt(), sourceRect.right.toInt(), sourceRect.bottom.toInt()];
+    await _channel.invokeMethod('setPipState', {'width': width, 'height': height, 'isPlaying': isPlaying, 'sourceRect': sourceRectLTRB});
   }
 
   @override

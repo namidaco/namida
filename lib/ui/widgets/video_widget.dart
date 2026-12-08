@@ -22,6 +22,7 @@ import 'package:namida/controller/connectivity.dart';
 import 'package:namida/controller/current_color.dart';
 import 'package:namida/controller/miniplayer_controller.dart';
 import 'package:namida/controller/navigator_controller.dart';
+import 'package:namida/controller/pip_controller.dart';
 import 'package:namida/controller/platform/namida_channel/namida_channel.dart';
 import 'package:namida/controller/player_controller.dart';
 import 'package:namida/controller/settings_controller.dart';
@@ -789,7 +790,7 @@ class NamidaVideoControlsState extends State<NamidaVideoControls> with TickerPro
       rx: VideoController.inst.displayedVideoInfo,
       builder: (context, info) {
         if (info != null && info.isInitialized) {
-          return NamidaAspectRatio(
+          final videoBox = NamidaAspectRatio(
             aspectRatio: info.aspectRatio,
             child: ObxO(
               rx: VideoController.inst.videoZoomAdditionalScale,
@@ -800,6 +801,8 @@ class NamidaVideoControlsState extends State<NamidaVideoControls> with TickerPro
               ),
             ),
           );
+          if (PipController.kEnableSourceRectHint && !isFullScreen) return PipVideoBox(child: videoBox);
+          return videoBox;
         }
         if (widget.isLocal && !isFullScreen) {
           return Container(

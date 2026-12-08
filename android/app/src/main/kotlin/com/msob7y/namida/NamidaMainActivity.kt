@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.graphics.Rect
 import android.media.MediaScannerConnection
 import android.media.RingtoneManager
 import android.media.audiofx.AudioEffect
@@ -35,6 +36,8 @@ class NamidaMainActivity : FlutterActivity() {
     var currentLifecycle: Lifecycle? = null
     var currentApplicationContext : Context? = null
     private var pipAspectRatio: Rational? = null
+    private var pipIsPlaying = false
+    private var pipSourceRect: Rect? = null
     private const val SPLASH_EXIT_DURATION_MS = 300L
   }
 
@@ -64,6 +67,7 @@ class NamidaMainActivity : FlutterActivity() {
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       pipBuilder = PictureInPictureParams.Builder()
+      if (pipAspectRatio != null) applyPipParams()
     }
 
 
@@ -142,12 +146,14 @@ class NamidaMainActivity : FlutterActivity() {
           result.success(true)
         }
 
-        "setPipAspectRatio" -> {
+        "setPipState" -> {
           val width = call.argument<Int?>("width")
           val height = call.argument<Int?>("height")
-          val ratio = if (width != null && height != null) Rational(width, height) else null
-          pipAspectRatio = ratio
-          if (ratio != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && isInPip()) updatePipAspectRatio(ratio)
+          pipAspectRatio = if (width != null && height != null) Rational(width, height) else null
+          pipIsPlaying = call.argument<Boolean>("isPlaying") == true
+          val sourceRect = call.argument<List<Int>?>("sourceRect")
+          pipSourceRect = if (sourceRect != null) Rect(sourceRect[0], sourceRect[1], sourceRect[2], sourceRect[3]) else null
+          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) applyPipParams()
           result.success(null)
         }
 
@@ -378,14 +384,9 @@ class NamidaMainActivity : FlutterActivity() {
   override fun onUserLeaveHint() {
     channel.invokeMethod("onUserLeaveHint", null)
     val ratio = pipAspectRatio
-    if (ratio != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-      try {
-        if (com.ryanheise.just_audio.MainMethodCallHandler.willPlayWhenReady() && !isInPip()) {
-          enterPip(ratio)
-        }
-      } catch (_: Exception) {
-        // -- non initialized handler
-      }
+    val isAutoEntering = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    if (!isAutoEntering && ratio != null && pipIsPlaying && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !isInPip()) {
+      enterPip(ratio)
     }
     super.onUserLeaveHint()
   }
@@ -493,15 +494,24 @@ class NamidaMainActivity : FlutterActivity() {
     val pipB = pipBuilder
     if (pipB != null) {
       pipB.setAspectRatio(ratio)
+      pipB.setSourceRectHint(pipSourceRect)
       activity.enterPictureInPictureMode(pipB.build())
     }
   }
 
+  // -- 12+ enters on its own, some launchers never call onUserLeaveHint for the home gesture
   @RequiresApi(api = Build.VERSION_CODES.O)
-  private fun updatePipAspectRatio(ratio: Rational) {
+  private fun applyPipParams() {
     val pipB = pipBuilder
     if (pipB == null) return
-    pipB.setAspectRatio(ratio)
+    val ratio = pipAspectRatio
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+      pipB.setAutoEnterEnabled(ratio != null && pipIsPlaying)
+    } else if (ratio == null || !isInPip()) {
+      return
+    }
+    if (ratio != null) pipB.setAspectRatio(ratio)
+    pipB.setSourceRectHint(pipSourceRect)
     activity.setPictureInPictureParams(pipB.build())
   }
 

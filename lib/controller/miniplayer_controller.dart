@@ -8,6 +8,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:namida/base/queue_search.dart';
 import 'package:namida/class/queue_scroll_follower.dart';
 import 'package:namida/controller/navigator_controller.dart';
+import 'package:namida/controller/pip_controller.dart';
 import 'package:namida/controller/platform/namida_channel/namida_channel.dart';
 import 'package:namida/controller/player_controller.dart';
 import 'package:namida/controller/scroll_search_controller.dart';
@@ -69,6 +70,7 @@ class MiniPlayerController {
       lowerBound: -0.2,
       value: 0.0,
     );
+    if (PipController.kEnableSourceRectHint) animation.addStatusListener(PipController.inst.onMiniplayerAnimationStatus);
     return animation;
   }
 

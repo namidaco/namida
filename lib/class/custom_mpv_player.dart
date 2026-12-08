@@ -17,8 +17,6 @@ import 'package:namida/controller/platform/namida_channel/namida_channel.dart';
 import 'package:namida/core/extensions.dart';
 import 'package:namida/core/utils.dart';
 
-// Missing features: quick settings tile, picture in picture
-// `isPlaying()`, `hasVideo()`, `getVideoRational()`.
 class CustomMPVPlayer implements AVPlayer {
   // features: skip silence, looping animations, equalizer, equalizer presets, loudness enhancer
   // by claude

@@ -26,6 +26,7 @@ import 'package:namida/controller/lyrics_controller.dart';
 import 'package:namida/controller/miniplayer_controller.dart';
 import 'package:namida/controller/navigator_controller.dart';
 import 'package:namida/controller/party/party_controller.dart';
+import 'package:namida/controller/pip_controller.dart';
 import 'package:namida/controller/player_controller.dart';
 import 'package:namida/controller/playlist_controller.dart';
 import 'package:namida/controller/settings_controller.dart';
@@ -1030,6 +1031,16 @@ class _AnimatingThumnailWidgetState extends State<_AnimatingThumnailWidget> {
     final isLocal = widget.isLocal;
     final lyricsMaxSize = widget.lyricsMaxSize;
     final showLyricsOverlay = widget.showLyricsOverlay;
+
+    Widget? videoBox;
+    if (videoInfo != null) {
+      videoBox = NamidaAspectRatio(
+        aspectRatio: videoInfo.aspectRatio,
+        child: Texture(textureId: videoInfo.textureId),
+      );
+      if (PipController.kEnableSourceRectHint) videoBox = PipVideoBox(child: videoBox);
+    }
+
     return ObxO(
       rx: settings.animatingThumbnailInversed,
       builder: (context, isInversed) => ObxO(
@@ -1038,15 +1049,12 @@ class _AnimatingThumnailWidgetState extends State<_AnimatingThumnailWidget> {
           final videoOrImage = Stack(
             alignment: Alignment.center,
             children: [
-              videoInfo != null
+              videoBox != null
                   ? ClipRRect(
                       clipper: _ExpandingRadiusClipper(NamidaMiniPlayerBase.clampedAnimationBCP),
                       child: DoubleTapDetector(
                         onDoubleTap: () => VideoController.inst.toggleFullScreenVideoView(isLocal: isLocal),
-                        child: NamidaAspectRatio(
-                          aspectRatio: videoInfo.aspectRatio,
-                          child: Texture(textureId: videoInfo.textureId),
-                        ),
+                        child: videoBox,
                       ),
                     )
                   : widget.fallback,

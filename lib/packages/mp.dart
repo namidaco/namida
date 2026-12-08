@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:namida/controller/pip_controller.dart';
 import 'package:namida/controller/scroll_search_controller.dart';
 import 'package:namida/controller/wakelock_controller.dart';
 import 'package:namida/core/extensions.dart';
@@ -71,6 +72,7 @@ class NamidaYTMiniplayerState extends State<NamidaYTMiniplayer> with SingleTicke
       upperBound: 1,
       value: startExpanded ? 1.0 : widget.minHeight / _maxHeight,
     );
+    if (PipController.kEnableSourceRectHint) controller.addStatusListener(PipController.inst.onMiniplayerAnimationStatus);
 
     if (widget.onHeightChange != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _listenerHeightChange());
