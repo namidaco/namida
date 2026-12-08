@@ -271,6 +271,26 @@ class Indexer<T extends Track> {
       completer?.completeIfWasnt();
       refreshLibraryAndCheckForDiff(forceReIndex: true, useMediaStore: _defaultUseMediaStore);
     }
+
+    // -- only after the library loaded, an empty one would get a full re-index
+    NamidaChannel.inst.listenLibraryRefreshRequests(_onLibraryRefreshRequested);
+  }
+
+  bool _isLibraryRefreshRequestQueued = false;
+
+  void _onLibraryRefreshRequested() {
+    if (isIndexing.value) {
+      _isLibraryRefreshRequestQueued = true;
+      return;
+    }
+    _refreshAfterOutsideChanges();
+  }
+
+  /// the listing only imports new m3u files, known ones are re-read here.
+  Future<void> _refreshAfterOutsideChanges() async {
+    await refreshLibraryAndCheckForDiff(allowDeletion: false, showFinishedSnackbar: false, reorganizeIfUnchanged: false);
+    await PlaylistController.inst.waitForM3UPlaylistsLoad;
+    await PlaylistController.inst.prepareM3UPlaylists();
   }
 
   void rebuildTracksAfterSplitConfigChanges() => _rederiveAllTracks();
@@ -339,6 +359,10 @@ class Indexer<T extends Track> {
       await _tracksDBManager.checkpoint().ignoreError();
     } finally {
       isIndexing.value = false;
+      if (_isLibraryRefreshRequestQueued) {
+        _isLibraryRefreshRequestQueued = false;
+        _refreshAfterOutsideChanges();
+      }
     }
 
     final isEmpty = tracksInfoList.value.isEmpty;

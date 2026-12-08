@@ -79,6 +79,14 @@ class _NamidaChannelAndroid extends NamidaChannel {
     _channel.invokeMethod('listenSystemProxy');
   }
 
+  void Function()? _onLibraryRefreshRequested;
+
+  @override
+  void listenLibraryRefreshRequests(void Function() onRequested) {
+    _onLibraryRefreshRequested = onRequested;
+    _channel.invokeMethod('listenLibraryRefreshRequests');
+  }
+
   @override
   Future<void> setAppProxy(NetworkProxy? proxy) async {
     final args = proxy?.toPlatformMap();
@@ -215,6 +223,9 @@ class _NamidaChannelAndroid extends NamidaChannel {
 
         case 'onSystemProxyChanged':
           _onSystemProxyChanged?.call();
+
+        case 'onLibraryRefreshRequested':
+          _onLibraryRefreshRequested?.call();
 
         case 'onActivityAttached':
           _hasActivity = true;

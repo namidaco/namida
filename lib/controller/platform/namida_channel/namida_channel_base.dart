@@ -111,6 +111,9 @@ abstract class NamidaChannel {
   /// [onChanged] re-reads [getSystemProxy], called only by native change events.
   void listenSystemProxyChanges(Future<void> Function() onChanged) {}
 
+  /// automation apps ask for it after changing files outside namida. [onRequested] is called only by native events.
+  void listenLibraryRefreshRequests(void Function() onRequested) {}
+
   /// the proxy for networking outside dart & rhttp (android player streams, notification artwork). null restores the system behavior.
   Future<void> setAppProxy(NetworkProxy? proxy) async {}
 

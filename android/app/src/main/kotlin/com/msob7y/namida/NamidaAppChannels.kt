@@ -1,8 +1,10 @@
 package com.msob7y.namida
 
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.net.wifi.WifiManager
@@ -22,6 +24,7 @@ class NamidaAppChannels private constructor(private val context: Context) {
   companion object {
     const val CHANNELNAME = "namida"
     const val CHANNELNAME_STORAGE = "namida/storage"
+    private const val ACTION_REFRESH_LIBRARY = "com.msob7y.namida.REFRESH_LIBRARY"
 
     private var instance: NamidaAppChannels? = null
 
@@ -128,6 +131,10 @@ class NamidaAppChannels private constructor(private val context: Context) {
         NetworkProxyManager.setAppProxy(call.arguments as Map<*, *>?)
         result.success(null)
       }
+      "listenLibraryRefreshRequests" -> {
+        listenLibraryRefreshRequests { channel.invokeMethod("onLibraryRefreshRequested", null) }
+        result.success(null)
+      }
       "setUsbDacHandlerEnabled" -> {
         val enabled = call.argument<Boolean>("enabled") ?: false
         val state = if (enabled) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED
@@ -147,6 +154,27 @@ class NamidaAppChannels private constructor(private val context: Context) {
       else -> return false
     }
     return true
+  }
+
+  private var libraryRefreshReceiver: BroadcastReceiver? = null
+  private var onLibraryRefreshRequested: (() -> Unit)? = null
+
+  /** exported, automation apps send it after changing files. stays registered for the process, a new engine replaces [onRequested]. */
+  private fun listenLibraryRefreshRequests(onRequested: () -> Unit) {
+    onLibraryRefreshRequested = onRequested
+    if (libraryRefreshReceiver != null) return
+    val receiver = object : BroadcastReceiver() {
+      override fun onReceive(receiverContext: Context, intent: Intent) {
+        onLibraryRefreshRequested?.invoke()
+      }
+    }
+    val filter = IntentFilter(ACTION_REFRESH_LIBRARY)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      context.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
+    } else {
+      context.registerReceiver(receiver, filter)
+    }
+    libraryRefreshReceiver = receiver
   }
 
   fun handleStorageCall(call: MethodCall, result: MethodChannel.Result): Boolean {
