@@ -17,6 +17,10 @@ class _EqualizerSettings extends _SettingsKeysWriter {
 
   /// [AudioOutputDevice.key] -> [EqualizerPreset.name], applied when that device becomes the output.
   late final devicePresets = _keyMap<String, String>('devicePresets', const {}, sync: false);
+
+  /// what devices without a preset play, held only while a device preset is applied.
+  late final unlinkedEqualizer = _keyObject<ParametricEqualizer?>('unlinkedEqualizer', null, ParametricEqualizer.fromMap, (v) => v?.toMap(), sync: false);
+  late final unlinkedPreset = _keyObject<EqualizerPreset?>('unlinkedPreset', null, EqualizerPreset.fromMap, (v) => v?.toMap(), sync: false);
   late final configPresets = _keyList('configPresets', const <PlayerConfigPreset>[], item: _ObjectCodec(PlayerConfigPreset.fromMap, (v) => v.toMap()));
   late final uiTapToUpdate = _key('uiTapToUpdate', isKuru ? false : true);
 

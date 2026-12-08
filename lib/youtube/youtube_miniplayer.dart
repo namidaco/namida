@@ -336,10 +336,7 @@ class YoutubeMiniPlayerState extends State<YoutubeMiniPlayer> {
                                   canShowToggleFullscreenButton: false,
                                   verticalPadding: 64.0,
                                   bottomPadding: const SizedBox(height: kYTQueueSheetMinHeight),
-                                  onCloseFullscreenButtonTap: () {
-                                    settings.enableLyrics.save(false);
-                                    Lyrics.inst.resetLyrics();
-                                  },
+                                  onCloseFullscreenButtonTap: () => Lyrics.inst.setLyricsViewEnabled(false),
                                 ),
                               )
                             : KeyedSubtree(
@@ -953,7 +950,7 @@ class _YTMiniplayerInfoBody extends StatelessWidget {
                     String? channelID = channel?.id ?? videoInfoStream?.channelId;
                     if (channelID == null || channelID.isEmpty) channelID = YoutubeInfoController.utils.getVideoChannelIDSync(currentId, checkFromStorage: false);
 
-                    final videoViewCount = videoInfo?.viewsCount;
+                    final videoViewCount = videoInfo?.viewsCount ?? videoInfoStream?.viewsCount;
 
                     final description = videoInfo?.description;
                     final descriptionWidget = description == null

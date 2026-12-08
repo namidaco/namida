@@ -6,6 +6,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderSliver;
 import 'package:flutter/services.dart';
 
 // ignore: depend_on_referenced_packages
@@ -1324,6 +1325,21 @@ extension ScrollerPerf on ScrollController {
         jumpitator: jumpitator,
       );
     } catch (_) {}
+  }
+
+  /// [sliverContext] is the context of the fixed extent sliver holding the item, so items before it count.
+  void animateToFixedExtentItem(BuildContext? sliverContext, int index, double itemExtent) {
+    final sliver = sliverContext?.findRenderObject();
+    if (!hasClients || sliver is! RenderSliver) return;
+    final position = this.position;
+    final itemOffset = sliver.constraints.precedingScrollExtent + index * itemExtent;
+    final targetPre = itemOffset - position.viewportDimension * 0.3;
+    final target = targetPre.withMinimum(position.minScrollExtent).withMaximum(position.maxScrollExtent);
+    animateToEff(
+      target,
+      duration: const Duration(milliseconds: 400),
+      curve: Curves.fastLinearToSlowEaseIn,
+    );
   }
 }
 

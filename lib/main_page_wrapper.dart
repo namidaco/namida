@@ -643,14 +643,7 @@ class NamidaDesktopAppBarState extends State<NamidaDesktopAppBar> with WindowLis
                 width: buttonWidth * 0.95,
                 child: WindowCaptionButton.minimize(
                   brightness: brightness,
-                  onPressed: () async {
-                    final isMinimized = await windowManager.isMinimized();
-                    if (isMinimized) {
-                      windowManager.restore();
-                    } else {
-                      windowManager.minimize();
-                    }
-                  },
+                  onPressed: () => WindowController.instance?.toggleMinimized(),
                 ),
               ),
               SizedBox(
@@ -695,14 +688,7 @@ class NamidaDesktopAppBarState extends State<NamidaDesktopAppBar> with WindowLis
                     width: buttonWidth,
                     height: buttonHeight,
                     type: buttonsType,
-                    onPressed: () async {
-                      bool isMinimized = await windowManager.isMinimized();
-                      if (isMinimized) {
-                        windowManager.restore();
-                      } else {
-                        windowManager.minimize();
-                      }
-                    },
+                    onPressed: () => WindowController.instance?.toggleMinimized(),
                   ),
                   DecoratedMaximizeButton(
                     width: buttonWidth,

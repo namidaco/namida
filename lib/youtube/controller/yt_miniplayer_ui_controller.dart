@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 
 import 'package:youtipie/core/enum.dart';
 
+import 'package:namida/controller/lyrics_controller.dart';
 import 'package:namida/controller/miniplayer_controller.dart';
 import 'package:namida/controller/navigator_controller.dart';
-import 'package:namida/controller/settings_controller.dart';
 import 'package:namida/core/utils.dart';
 import 'package:namida/youtube/youtube_miniplayer.dart';
 
@@ -32,7 +32,7 @@ class YoutubeMiniplayerUiController {
     if (NamidaNavigator.inst.isInFullScreen) {
       await NamidaNavigator.inst.exitFullScreen();
     }
-    if (settings.enableLyrics.value) settings.enableLyrics.save(false);
+    Lyrics.inst.setLyricsViewEnabled(false);
     MiniPlayerController.inst.ytMiniplayerKey.currentState?.animateToState(true, dur: Duration.zero);
     final ytQueue = NamidaNavigator.inst.ytQueueSheetKey.currentState;
     if (ytQueue != null && ytQueue.isOpened) ytQueue.dismissSheet();

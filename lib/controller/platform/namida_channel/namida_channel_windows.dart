@@ -18,6 +18,11 @@ class _NamidaChannelWindows extends NamidaChannel {
     );
   }
 
+  @override
+  Future<void> minimizeWindow() {
+    return _channel.invokeMethod('minimizeWindow');
+  }
+
   static const _kInternetSettingsPath = r'Software\Microsoft\Windows\CurrentVersion\Internet Settings';
 
   @override

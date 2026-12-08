@@ -16,6 +16,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.util.Rational
+import android.view.MotionEvent
 import android.view.animation.DecelerateInterpolator
 import android.widget.Toast
 import android.window.SplashScreenView
@@ -25,6 +26,7 @@ import androidx.core.app.ActivityCompat
 import androidx.lifecycle.Lifecycle
 import com.ryanheise.audioservice.AudioServicePlugin
 import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterView
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.FlutterEngineCache
 import io.flutter.plugin.common.MethodChannel
@@ -431,6 +433,21 @@ class NamidaMainActivity : FlutterActivity() {
     // -- some roms reset the window attributes while the app is in the background
     if (hasFocus) DisplayRefreshRate.applyMax(this)
     super.onWindowFocusChanged(hasFocus)
+  }
+
+  // -- flutter ignores HOVER_EXIT, a lifted stylus or a mouse leaving kept its last hover until the next one
+  override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
+    if (ev.actionMasked == MotionEvent.ACTION_HOVER_EXIT) {
+      val toolType = ev.getToolType(ev.actionIndex)
+      if (toolType == MotionEvent.TOOL_TYPE_STYLUS || toolType == MotionEvent.TOOL_TYPE_ERASER || toolType == MotionEvent.TOOL_TYPE_MOUSE) {
+        val offWindowHover = MotionEvent.obtain(ev)
+        offWindowHover.action = MotionEvent.ACTION_HOVER_MOVE
+        offWindowHover.setLocation(-1f, -1f)
+        findViewById<FlutterView>(FlutterActivity.FLUTTER_VIEW_ID)?.onGenericMotionEvent(offWindowHover)
+        offWindowHover.recycle()
+      }
+    }
+    return super.dispatchGenericMotionEvent(ev)
   }
 
   override fun onResume() {

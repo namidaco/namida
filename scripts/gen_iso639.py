@@ -18,6 +18,7 @@ MAX_LINE = 176
 NAME_OVERRIDES = {
     'zxx': 'Instrumental',
     'ell': 'Greek',
+    'iku': 'Inuktitut',  # -- sil renamed it, labels are stored keys
 }
 
 # -- only languages with a 639-2 code are kept, plus these 639-3 only ones common in music tags
@@ -31,7 +32,7 @@ EXTRA_CODES = {
     'vec', 'egl', 'rgn', 'lmo', 'lij', 'pms',  # italy
     'pcm', 'jam', 'kea', 'gcf', 'mfe', 'rcf', 'lou', 'kri',  # creoles
     'tzm', 'shi', 'rif', 'ses',  # amazigh, songhai
-    'hbs', 'szl', 'rue', 'aii', 'bar', 'ksh', 'ryu', 'mnk', 'taq', 'sju',
+    'hbs', 'szl', 'rue', 'aii', 'bar', 'ksh', 'ryu', 'mnk', 'taq', 'sju', 'acv', 'dje', 'fia',
 }
 
 

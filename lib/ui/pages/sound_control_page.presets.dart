@@ -94,11 +94,11 @@ class _ConfigPresetChip extends StatelessWidget {
     return NamidaPopupWrapper(
       openOnTap: false,
       childrenDefault: _getMenuItems,
-      child: _ConfigPresetChipBox(
+      childBuilder: (openMenu) => _ConfigPresetChipBox(
         icon: Broken.layer,
         title: preset.name,
         isActive: isActive,
-        onTap: () => config.applyConfig(preset.config),
+        onTap: isActive ? openMenu : () => config.applyConfig(preset.config),
       ),
     );
   }

@@ -85,6 +85,9 @@ void FlutterWindow::HandleNamidaCall(
   } else if (method == "changeAppIcon" && key) {
     app_icon_switcher_->Change(*key);
     result->Success();
+  } else if (method == "minimizeWindow") {
+    PostMessage(GetHandle(), WM_SYSCOMMAND, SC_MINIMIZE, 0);
+    result->Success();
   } else {
     result->NotImplemented();
   }

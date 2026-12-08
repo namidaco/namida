@@ -41,12 +41,14 @@ class YoutubePlaylistsView extends StatefulWidget with NamidaRouteWidget {
 
   final Iterable<String> idsToAdd;
   final bool isInsideAddSheet;
+  final Rxn<String>? createdNameRx;
   final bool? minimalView;
 
   const YoutubePlaylistsView({
     super.key,
     this.idsToAdd = const <String>[],
     this.isInsideAddSheet = false,
+    this.createdNameRx,
     this.minimalView,
   });
 
@@ -111,11 +113,37 @@ class _YoutubePlaylistsViewState extends State<YoutubePlaylistsView> {
   }
 
   final _searchBoxManager = SearchBoxManager();
+  final _playlistsSliverKey = GlobalKey();
+  ScrollController? _addSheetScrollController;
+  List<String> _shownNames = const [];
+
+  static const _playlistsItemExtent = Dimensions.youtubeCardItemExtent * 0.9;
+
+  @override
+  void initState() {
+    super.initState();
+    final createdNameRx = widget.createdNameRx;
+    if (createdNameRx != null) {
+      _addSheetScrollController = NamidaScrollController.create();
+      createdNameRx.addListener(_scrollToCreated);
+    }
+  }
 
   @override
   void dispose() {
     super.dispose();
     _searchBoxManager.dispose();
+    widget.createdNameRx?.removeListener(_scrollToCreated);
+    _addSheetScrollController?.dispose();
+  }
+
+  void _scrollToCreated() async {
+    final name = widget.createdNameRx?.value;
+    if (name == null) return;
+    await WidgetsBinding.instance.endOfFrame; // -- list rebuilds with it first
+    final index = _shownNames.indexOf(name);
+    if (index == -1) return;
+    _addSheetScrollController?.animateToFixedExtentItem(_playlistsSliverKey.currentContext, index, _playlistsItemExtent);
   }
 
   bool _isReordering = false;
@@ -229,13 +257,14 @@ class _YoutubePlaylistsViewState extends State<YoutubePlaylistsView> {
     final disableSortOrEdit = widget.isInsideAddSheet;
     final disableMenu = widget.isInsideAddSheet;
 
-    const playlistsItemExtent = Dimensions.youtubeCardItemExtent * 0.9;
+    const playlistsItemExtent = _playlistsItemExtent;
     const playlistThumbnailHeight = playlistsItemExtent - Dimensions.tileBottomMargin - (Dimensions.youtubeCardItemVerticalPadding * 2);
     const playlistThumbnailWidth = playlistThumbnailHeight * 16 / 9;
 
     final searchBoxManager = _searchBoxManager;
 
     return NamidaScrollbarWithController(
+      controller: _addSheetScrollController,
       libraryTab: widget.isInsideAddSheet ? null : LibraryTab.ytPlaylists,
       child: (sc) => SmoothCustomScrollView(
         controller: sc,
@@ -661,8 +690,10 @@ class _YoutubePlaylistsViewState extends State<YoutubePlaylistsView> {
                           final tagsFilter = YoutubePlaylistController.inst.tagsFilter;
                           tagsFilter.revision.valueR;
                           playlistsNames = tagsFilter.apply(playlistsNames);
+                          _shownNames = playlistsNames;
 
                           return SliverFixedExtentList.builder(
+                            key: _playlistsSliverKey,
                             itemExtent: playlistsItemExtent,
                             itemCount: playlistsNames.length,
                             itemBuilder: (context, index) {

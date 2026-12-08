@@ -18,7 +18,9 @@ int _openedDialogsCount = 0;
 void showAddToPlaylistDialog(List<Track> tracks) async {
   _openedDialogsCount++;
   EggHunt.onAddToPlaylistDialogOpened(_openedDialogsCount);
+  final createdNameRx = Rxn<String>();
   await NamidaNavigator.inst.navigateDialog(
+    onDisposing: createdNameRx.close,
     dialog: CustomBlurryDialog(
       horizontalInset: 30.0,
       verticalInset: 30.0,
@@ -52,10 +54,13 @@ void showAddToPlaylistDialog(List<Track> tracks) async {
           overflow: TextOverflow.ellipsis,
         ),
       ),
-      actions: const [
+      actions: [
         SizedBox(
           width: 128.0,
-          child: CreatePlaylistButton(),
+          child: CreatePlaylistButton(
+            tracks: tracks,
+            onCreated: (playlistName) => createdNameRx.value = playlistName,
+          ),
         ),
       ],
       child: SizedBox(
@@ -81,6 +86,7 @@ void showAddToPlaylistDialog(List<Track> tracks) async {
               child: PlaylistsPage(
                 enableHero: true,
                 tracksToAdd: tracks,
+                createdNameRx: createdNameRx,
                 countPerRow: const CountPerRow(1),
               ),
             ),

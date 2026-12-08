@@ -5,6 +5,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
@@ -160,6 +161,18 @@ class Lyrics {
       }
     }
   }
+
+  /// turning off leaves the lyrics in place, the views fade out with them.
+  void setLyricsViewEnabled(bool enabled) {
+    if (enabled == settings.enableLyrics.value) return;
+    final wereLyricsResolved = _lyricsEnabled;
+    settings.enableLyrics.save(enabled);
+    if (!enabled || wereLyricsResolved) return;
+    final currentItem = Player.inst.currentItem.value;
+    if (currentItem != null) updateLyrics(currentItem);
+  }
+
+  void toggleLyricsView() => setLyricsViewEnabled(!settings.enableLyrics.value);
 
   String _cleanPlainLyrics(String lyrics) {
     return LrcParser.cleanPlainLyrics(lyrics);
@@ -1003,19 +1016,15 @@ class _LRCProvidersSearcher {
       if (id == '' || accesskey == '') continue;
       if (!seenInfo.add('${c['song']}|${c['singer']}|${c['duration']}')) continue;
 
-      final downloadUri = Uri.https('lyrics.kugou.com', '/download', {
-        'ver': '1',
-        'client': 'pc',
-        'id': id,
-        'accesskey': accesskey,
-        'fmt': 'lrc',
-        'charset': 'utf8',
-      });
       try {
-        final downloadJson = await _getJson(session, downloadUri);
-        final content = downloadJson?['content'] as String? ?? '';
-        if (content == '') continue;
-        final lrc = utf8.decode(base64Decode(content)).trim();
+        final krcBase64 = await _downloadKuGouBase64(session, id: id, accesskey: accesskey, format: 'krc');
+        if (krcBase64 == '') continue;
+        var lrc = _krcToLrc(krcBase64);
+        if (lrc == null) {
+          final lrcBase64 = await _downloadKuGouBase64(session, id: id, accesskey: accesskey, format: 'lrc');
+          final lrcBytes = base64Decode(lrcBase64);
+          lrc = utf8.decode(lrcBytes).trim();
+        }
         if (lrc == '') continue;
         final durMS = c['duration'] is num ? (c['duration'] as num).round() : targetMS;
         final lyrics = lrc.contains('[length:') || durMS <= 0 ? lrc : '[length:${Lyrics.formatLengthTag(durMS)}]\n$lrc';
@@ -1026,6 +1035,39 @@ class _LRCProvidersSearcher {
     }
     LyricsModel.removeDuplicateLyrics(fetched);
     return fetched;
+  }
+
+  Future<String> _downloadKuGouBase64(_LRCSearchSession session, {required String id, required String accesskey, required String format}) async {
+    final downloadUri = Uri.https('lyrics.kugou.com', '/download', {
+      'ver': '1',
+      'client': 'pc',
+      'id': id,
+      'accesskey': accesskey,
+      'fmt': format,
+      'charset': 'utf8',
+    });
+    final downloadJson = await _getJson(session, downloadUri);
+    return downloadJson?['content'] as String? ?? '';
+  }
+
+  static const _kKRCHeaderLength = 4;
+  static const _kKRCKey = [64, 71, 97, 119, 94, 50, 116, 71, 81, 54, 49, 45, 206, 210, 110, 105];
+
+  static String? _krcToLrc(String krcBase64) {
+    try {
+      final bytes = base64Decode(krcBase64);
+      final data = Uint8List.sublistView(bytes, _kKRCHeaderLength);
+      final dataLength = data.length;
+      for (int i = 0; i < dataLength; i++) {
+        data[i] ^= _kKRCKey[i & 15];
+      }
+      final krcBytes = zlib.decode(data);
+      final krc = utf8.decode(krcBytes);
+      final lrc = QrcParser.parse(krc);
+      return lrc?.format();
+    } catch (_) {
+      return null;
+    }
   }
 }
 

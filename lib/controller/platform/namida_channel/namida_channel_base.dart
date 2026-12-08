@@ -41,12 +41,15 @@ abstract class NamidaChannel {
   bool get canOpenFileInExplorer;
   Future<void>? openFileInExplorer(String filePath, {bool isDirectory = false});
 
+  /// windows only, also minimizes a fullscreen window which window_manager refuses.
+  Future<void> minimizeWindow() async {}
+
   bool get supportsAppIcons => false;
   Future<String?> _getEnabledAppIconKey() async => null;
   Future<void> _changeAppIcon(NamidaAppIcons type) async {}
 
-  /// null disables entering pip.
-  Future<void> setPipAspectRatio({required int? width, required int? height}) async {}
+  /// a null ratio disables entering pip, [sourceRect] is in physical pixels.
+  Future<void> setPipState({required int? width, required int? height, required bool isPlaying, required Rect? sourceRect}) async {}
 
   /// an in-app snackbar where the system has no toasts.
   Future<void> showToast({required String message, required SnackDisplayDuration duration}) async {

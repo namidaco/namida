@@ -192,11 +192,19 @@ class AlbumsPage extends StatelessWidget with NamidaRouteWidget {
 
                   final finalAlbumsLength = finalAlbums.length;
                   final totalAlbumsLength = Indexer.inst.mainMapAlbums.valueR.length;
-                  final leftText = finalAlbumsLength != totalAlbumsLength ? '$finalAlbumsLength/${totalAlbumsLength.displayAlbumKeyword}' : finalAlbumsLength.displayAlbumKeyword;
-
                   final activeAlbumTypes = settings.activeAlbumTypes.valueR;
-                  final shownAlbumTypes = AlbumType.values.where((e) => activeAlbumTypes[e] != false).toFixedList();
-                  final chipIcon = shownAlbumTypes.length == 1 ? shownAlbumTypes.first.toIcon() : MediaType.album.toIcon();
+                  final onlyShownAlbumType = SearchSortController.onlyShownAlbumTypeOf(activeAlbumTypes);
+
+                  final String leftText;
+                  if (onlyShownAlbumType == null) {
+                    leftText = finalAlbumsLength != totalAlbumsLength ? '$finalAlbumsLength/${totalAlbumsLength.displayAlbumKeyword}' : finalAlbumsLength.displayAlbumKeyword;
+                  } else {
+                    final typeTotal = SearchSortController.inst.albumsOfOnlyShownTypeTotal;
+                    final countText = typeTotal == null || typeTotal == finalAlbumsLength ? finalAlbumsLength.formatDecimal() : '$finalAlbumsLength/${typeTotal.formatDecimal()}';
+                    leftText = '${onlyShownAlbumType.toText()}: $countText';
+                  }
+
+                  final chipIcon = onlyShownAlbumType?.toIcon() ?? MediaType.album.toIcon();
 
                   return ExpandableBox(
                     enableHero: enableHero,

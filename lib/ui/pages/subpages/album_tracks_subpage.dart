@@ -231,7 +231,6 @@ class _AlbumTracksPageState extends State<AlbumTracksPage> with PortsProvider<Tr
 class AlbumTracksSections {
   static const kDiscHeaderHeight = 36.0;
   static const kDiscSeparatorHeight = 24.0;
-  static const kWorkCaptionHeight = 44.0;
 
   final List<AlbumDiscSection> discs;
   final bool showDiscHeaders;
@@ -252,7 +251,11 @@ class AlbumTracksSections {
     for (int i = 0; i < tracks.length; i++) {
       final trExt = tracks[i].track.toTrackExt();
       final discNo = trExt.discNo;
-      if (disc == null || disc.discNo != discNo) {
+      final discSubtitle = trExt.discSubtitle;
+      final discName = disc?.name;
+      // -- ex: mono & stereo mixes on one disc
+      final isOtherDiscName = discSubtitle != null && discName != null && discSubtitle != discName;
+      if (disc == null || disc.discNo != discNo || isOtherDiscName) {
         disc = AlbumDiscSection._(discNo, i);
         discs.add(disc);
         previousMovement = null;
@@ -261,7 +264,6 @@ class AlbumTracksSections {
       }
       disc.end = i + 1;
 
-      final discSubtitle = trExt.discSubtitle;
       if (discSubtitle != null && disc.name == null) {
         disc.name = discSubtitle;
         showDiscHeaders = true;
@@ -283,23 +285,45 @@ class AlbumTracksSections {
     }
 
     if (!showDiscHeaders && !hasWorks) return null;
+
+    if (hasWorks) {
+      for (int i = 0; i < discs.length; i++) {
+        if (i > 0 && !showDiscHeaders) break;
+        final firstSegment = discs[i].segments.first;
+        if (firstSegment is AlbumWorkSegment) firstSegment.isBelowHeader = true;
+      }
+    }
+
     return AlbumTracksSections._(discs, showDiscHeaders);
   }
 
-  double computeHeadersExtentBefore(int index) {
+  double computeHeadersExtentBefore(int index, BuildContext listContext) {
+    final listWidth = listContext.size?.width ?? 0.0;
+    _HeaderTextMeasurer? textMeasurer;
     double extent = 0.0;
     for (int i = 0; i < discs.length; i++) {
       final disc = discs[i];
       if (index < disc.start) break;
       if (showDiscHeaders) {
-        extent += kDiscHeaderHeight;
+        final discName = disc.name;
+        if (discName == null) {
+          extent += kDiscHeaderHeight;
+        } else {
+          textMeasurer ??= _HeaderTextMeasurer(listContext, listWidth);
+          final numberText = _DiscHeader._numberTextOf(disc);
+          extent += textMeasurer.computeDiscHeaderExtent(numberText, discName);
+        }
         if (i > 0) extent += kDiscSeparatorHeight;
       }
       for (final segment in disc.segments) {
         if (index < segment.start) break;
-        if (segment is AlbumWorkSegment) extent += kWorkCaptionHeight;
+        if (segment is AlbumWorkSegment) {
+          textMeasurer ??= _HeaderTextMeasurer(listContext, listWidth);
+          extent += textMeasurer.computeWorkCaptionExtent(segment);
+        }
       }
     }
+    textMeasurer?.dispose();
     return extent;
   }
 }
@@ -397,6 +421,9 @@ class AlbumWorkSegment extends AlbumTracksSegment {
   /// the titles without the work, by index from [start].
   final List<String> movementTitles;
 
+  /// right below a disc header or the top of the list, with no tracks above it.
+  bool isBelowHeader = false;
+
   AlbumWorkSegment._(super.start, _TitleMovement firstMovement) : work = firstMovement.work, movementTitles = [firstMovement.movement], super._();
 
   void _addMovement(_TitleMovement movement) {
@@ -447,17 +474,78 @@ class _DiscHeader extends StatelessWidget {
     required this.tracks,
   });
 
+  static const _kNameMaxLines = 2;
+  static const _kNameVerticalPadding = 6.0;
+  static const _kBottomPadding = 4.0;
+  static const _kIconSize = 20.0;
+  static const _kNameStartGap = 8.0;
+  static const _kIconGap = 4.0;
+  static const _kNameEndGap = 12.0;
+  static const _kNameHorizontalSpace = _kNameStartGap + _kIconSize + _kIconGap + _kNameEndGap;
+
+  static String _numberTextOf(AlbumDiscSection disc) => disc.name == null ? ' ${disc.discNo}' : ' ${disc.discNo} - ';
+
+  @override
+  Widget build(BuildContext context) {
+    final numberText = _numberTextOf(disc);
+    final discName = disc.name;
+    if (discName == null) {
+      return _DiscHeaderBox(
+        disc: disc,
+        tracks: tracks,
+        numberText: numberText,
+        extent: AlbumTracksSections.kDiscHeaderHeight,
+      );
+    }
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final textMeasurer = _HeaderTextMeasurer(context, constraints.maxWidth);
+        final extent = textMeasurer.computeDiscHeaderExtent(numberText, discName);
+        textMeasurer.dispose();
+        return _DiscHeaderBox(
+          disc: disc,
+          tracks: tracks,
+          numberText: numberText,
+          extent: extent,
+        );
+      },
+    );
+  }
+}
+
+class _DiscHeaderBox extends StatelessWidget {
+  final AlbumDiscSection disc;
+  final List<Track> tracks;
+  final String numberText;
+  final double extent;
+
+  const _DiscHeaderBox({
+    required this.disc,
+    required this.tracks,
+    required this.numberText,
+    required this.extent,
+  });
+
   @override
   Widget build(BuildContext context) {
     final sectionTracks = tracks.getRange(disc.start, disc.end);
     final discName = disc.name;
-    final discText = discName == null ? ' ${disc.discNo}' : ' ${disc.discNo} - $discName';
+    final nameWidget = discName == null
+        ? null
+        : Flexible(
+            child: NamidaText(
+              discName,
+              style: NText.medium,
+              maxLines: _DiscHeader._kNameMaxLines,
+              overflow: TextOverflow.ellipsis,
+            ),
+          );
     return SizedBox(
-      height: AlbumTracksSections.kDiscHeaderHeight,
+      height: extent,
       child: Padding(
-        padding: const EdgeInsets.only(bottom: 4.0),
+        padding: const EdgeInsets.only(bottom: _DiscHeader._kBottomPadding),
         child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Flexible(
@@ -469,42 +557,39 @@ class _DiscHeader extends StatelessWidget {
                   ),
                 ),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 6.0),
+                  padding: const EdgeInsets.symmetric(vertical: _DiscHeader._kNameVerticalPadding),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const SizedBox(width: 8.0),
+                      const SizedBox(width: _DiscHeader._kNameStartGap),
                       const Icon(
                         Broken.cd,
-                        size: 20.0,
+                        size: _DiscHeader._kIconSize,
                       ),
-                      const SizedBox(width: 4.0),
-                      Flexible(
-                        child: NamidaText(
-                          discText,
-                          style: NText.medium,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
+                      const SizedBox(width: _DiscHeader._kIconGap),
+                      NamidaText(
+                        numberText,
+                        style: NText.medium,
                       ),
-                      const SizedBox(width: 12.0),
+                      ?nameWidget,
+                      const SizedBox(width: _DiscHeader._kNameEndGap),
                     ],
                   ),
                 ),
               ),
             ),
             Flexible(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: NDecoratedBox(
-                  decoration: (colors) => BoxDecoration(
-                    color: colors.scaffold,
-                    borderRadius: BorderRadius.only(
-                      bottomLeft: Radius.circular(6.0.multipliedRadius),
-                    ),
+              child: NDecoratedBox(
+                decoration: (colors) => BoxDecoration(
+                  color: colors.scaffold,
+                  borderRadius: BorderRadius.only(
+                    bottomLeft: Radius.circular(6.0.multipliedRadius),
                   ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 6.0),
+                ),
+                child: Align(
+                  widthFactor: 1.0,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -528,6 +613,46 @@ class _DiscHeader extends StatelessWidget {
       ),
     );
   }
+}
+
+class _HeaderTextMeasurer {
+  final BuildContext _context;
+  final double _rowWidth;
+  final TextPainter _painter;
+
+  _HeaderTextMeasurer(this._context, this._rowWidth)
+    : _painter = TextPainter(
+        textDirection: Directionality.of(_context),
+        textScaler: MediaQuery.textScalerOf(_context),
+      );
+
+  late final _defaultStyle = DefaultTextStyle.of(_context).style;
+  late final _discNameStyle = _defaultStyle.merge(NText.medium.of(_context));
+  late final _workCaptionStyle = _defaultStyle.merge(_WorkCaption._kStyle.of(_context));
+
+  double computeDiscHeaderExtent(String numberText, String discName) {
+    final style = _discNameStyle;
+    _painter.maxLines = _DiscHeader._kNameMaxLines;
+    _painter.text = TextSpan(text: numberText, style: style);
+    _painter.layout();
+    final maxTextWidth = _rowWidth / 2 - _DiscHeader._kNameHorizontalSpace;
+    final maxNameWidth = (maxTextWidth - _painter.width).withMinimum(0.0);
+    _painter.text = TextSpan(text: discName, style: style);
+    _painter.layout(maxWidth: maxNameWidth);
+    final extent = _painter.height + 2 * _DiscHeader._kNameVerticalPadding + _DiscHeader._kBottomPadding;
+    return extent.withMinimum(AlbumTracksSections.kDiscHeaderHeight);
+  }
+
+  double computeWorkCaptionExtent(AlbumWorkSegment segment) {
+    _painter.maxLines = _WorkCaption._kMaxLines;
+    _painter.text = TextSpan(text: segment.work, style: _workCaptionStyle);
+    final maxWidth = (_rowWidth - 2 * _WorkCaption._kHorizontalPadding).withMinimum(0.0);
+    _painter.layout(maxWidth: maxWidth);
+    final topGap = _WorkCaption._topGapOf(segment);
+    return topGap + _painter.height + _WorkCaption._kBottomGap;
+  }
+
+  void dispose() => _painter.dispose();
 }
 
 class _SegmentSliver extends StatelessWidget {
@@ -555,7 +680,7 @@ class _SegmentSliver extends StatelessWidget {
       AlbumWorkSegment() => SliverMainAxisGroup(
         slivers: [
           SliverToBoxAdapter(
-            child: _WorkCaption(work: segment.work),
+            child: _WorkCaption(segment: segment),
           ),
           _TracksRangeSliver(
             start: segment.start,
@@ -611,25 +736,34 @@ class _TracksRangeSliver extends StatelessWidget {
 }
 
 class _WorkCaption extends StatelessWidget {
-  final String work;
+  final AlbumWorkSegment segment;
 
-  const _WorkCaption({required this.work});
+  const _WorkCaption({required this.segment});
+
+  static const _kStyle = NText(.medium, size: .s13);
+  static const _kMaxLines = 2;
+  static const _kHorizontalPadding = 12.0;
+  static const _kTopGapBelowHeader = 4.0;
+  static const _kTopGapBelowTracks = 12.0;
+  static const _kBottomGap = 4.0;
+
+  static double _topGapOf(AlbumWorkSegment segment) => segment.isBelowHeader ? _kTopGapBelowHeader : _kTopGapBelowTracks;
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: AlbumTracksSections.kWorkCaptionHeight,
-      child: Padding(
-        padding: const EdgeInsets.only(left: 12.0, right: 12.0, bottom: 4.0),
-        child: Align(
-          alignment: Alignment.bottomLeft,
-          child: NamidaText(
-            work,
-            style: const NText(.medium, size: .s13),
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
+    final topGap = _topGapOf(segment);
+    return Padding(
+      padding: EdgeInsets.only(
+        left: _kHorizontalPadding,
+        right: _kHorizontalPadding,
+        top: topGap,
+        bottom: _kBottomGap,
+      ),
+      child: NamidaText(
+        segment.work,
+        style: _kStyle,
+        maxLines: _kMaxLines,
+        overflow: TextOverflow.ellipsis,
       ),
     );
   }

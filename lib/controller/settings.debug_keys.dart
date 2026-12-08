@@ -13,6 +13,8 @@ extension EqualizerSettingsDebugKeys on _EqualizerSettings {
     soundEffectIntensities,
     eqPresets,
     devicePresets,
+    unlinkedEqualizer,
+    unlinkedPreset,
     configPresets,
     uiTapToUpdate,
   ];

@@ -2170,6 +2170,7 @@ class NamidaAudioVideoHandler<Q extends Playable> extends BasicAudioHandler<Q> w
     WaveformController.inst.resetWaveform();
     Lyrics.inst.resetLyrics(hide: false);
     VideoController.inst.currentVideoConfig.resetAll();
+    YoutubeInfoController.current.resetAll();
     SponsorBlockController.inst.clearSegmentsIfVideoIsDifferent(item.id);
 
     currentVideoStream.value = null;

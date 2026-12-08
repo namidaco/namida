@@ -273,10 +273,32 @@ class AudioOutputController {
     final deviceKey = keyForDevicePreset(routedDevice);
     if (deviceKey == _presetAppliedForDeviceKey) return;
     _presetAppliedForDeviceKey = deviceKey;
-    final presetName = settings.equalizer.devicePresets.value[deviceKey];
-    if (presetName == null) return;
-    final preset = settings.equalizer.eqPresets.value.firstWhereEff((p) => p.name == presetName);
-    if (preset != null) Player.inst.setGlobalEqualizer(preset.equalizer, preset: preset);
+    final eqSettings = settings.equalizer;
+    final presetName = eqSettings.devicePresets.value[deviceKey];
+    final preset = presetName == null ? null : eqSettings.eqPresets.value.firstWhereEff((p) => p.name == presetName);
+    if (preset == null) {
+      _restoreUnlinkedEqualizer();
+      return;
+    }
+    if (eqSettings.unlinkedEqualizer.value == null) {
+      eqSettings.transaction(() {
+        eqSettings.unlinkedEqualizer.save(eqSettings.equalizer.value);
+        eqSettings.unlinkedPreset.save(eqSettings.preset.value);
+      });
+    }
+    Player.inst.setGlobalEqualizer(preset.equalizer, preset: preset);
+  }
+
+  void _restoreUnlinkedEqualizer() {
+    final eqSettings = settings.equalizer;
+    final equalizer = eqSettings.unlinkedEqualizer.value;
+    if (equalizer == null) return;
+    final preset = eqSettings.unlinkedPreset.value;
+    eqSettings.transaction(() {
+      eqSettings.unlinkedEqualizer.save(null);
+      eqSettings.unlinkedPreset.save(null);
+    });
+    Player.inst.setGlobalEqualizer(equalizer, preset: preset);
   }
 }
 

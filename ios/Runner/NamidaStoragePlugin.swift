@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 
 /// the `namida/storage` channel: folders picked outside the app stay readable across launches through security-scoped bookmarks,
 /// and caches are kept out of the icloud backup.
-final class NamidaStoragePlugin: NSObject, FlutterPlugin, UIDocumentPickerDelegate, UIAdaptivePresentationControllerDelegate {
+final class NamidaStoragePlugin: NSObject, FlutterPlugin, UIDocumentPickerDelegate {
   private static let bookmarksKey = "namida_picked_directories"
 
   /// keyed by the path dart last acknowledged, a folder the system moved keeps its old key until dart rewrote the paths it stored.
@@ -15,6 +15,7 @@ final class NamidaStoragePlugin: NSObject, FlutterPlugin, UIDocumentPickerDelega
   private var resolveCompletions: [() -> Void]?
   private var offlineFolderPaths = Set<String>()
   private var pendingPickResult: FlutterResult?
+  private weak var pendingPicker: UIDocumentPickerViewController?
 
   private struct ResolvedFolder {
     let url: URL
@@ -241,9 +242,13 @@ final class NamidaStoragePlugin: NSObject, FlutterPlugin, UIDocumentPickerDelega
   // MARK: - picker
 
   private func pickDirectory(initialDirectory: String?, result: @escaping FlutterResult) {
-    guard pendingPickResult == nil else {
-      result(FlutterError(code: "busy", message: "a folder picker is already open", details: nil))
-      return
+    if pendingPickResult != nil {
+      guard pendingPicker?.presentingViewController == nil else {
+        result(FlutterError(code: "busy", message: "a folder picker is already open", details: nil))
+        return
+      }
+      // -- swiping the sheet down doesn't always reach documentPickerWasCancelled
+      completePickAsCancelled()
     }
     guard let presenter = NamidaPaths.topViewController() else {
       result(nil)
@@ -255,9 +260,8 @@ final class NamidaStoragePlugin: NSObject, FlutterPlugin, UIDocumentPickerDelega
     if let initialDirectory {
       picker.directoryURL = URL(fileURLWithPath: initialDirectory, isDirectory: true)
     }
-    // -- swiping the sheet down doesn't always reach documentPickerWasCancelled
-    picker.presentationController?.delegate = self
     pendingPickResult = result
+    pendingPicker = picker
     presenter.present(picker, animated: true)
     // -- a presenter that's busy (presenting or dismissing) silently refuses
     if picker.presentingViewController == nil {
@@ -301,10 +305,6 @@ final class NamidaStoragePlugin: NSObject, FlutterPlugin, UIDocumentPickerDelega
   }
 
   func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
-    completePickAsCancelled()
-  }
-
-  func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
     completePickAsCancelled()
   }
 

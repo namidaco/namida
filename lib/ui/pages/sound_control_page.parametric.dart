@@ -1014,13 +1014,13 @@ class _EqualizerPresetsRow extends StatelessWidget {
                   NamidaPopupWrapper(
                     openOnTap: false,
                     childrenDefault: () => _getPresetMenuItems(preset),
-                    child: NamidaInkWell(
+                    childBuilder: (openMenu) => NamidaInkWell(
                       animationDurationMS: 200,
                       borderRadius: 5.0,
                       margin: const EdgeInsets.symmetric(horizontal: 4.0),
                       padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 4.0),
                       bgColor: activePreset?.name == preset.name ? activeColor : inactiveColor,
-                      onTap: () => config.setEqualizer(preset.equalizer, preset),
+                      onTap: activePreset?.name == preset.name ? openMenu : () => config.setEqualizer(preset.equalizer, preset),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [

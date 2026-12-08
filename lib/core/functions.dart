@@ -530,13 +530,7 @@ class NamidaOnTaps {
       onSortChange: (activeSorters) {
         newSorts = activeSorters;
       },
-      onSortReverseChange: (reverse) {
-        newSortReverse = reverse;
-        final pl = playlistManager.getPlaylist(playlistName);
-        if (pl != null && pl.sortReverse != reverse) {
-          playlistManager.updatePropertyInPlaylist(playlistName, itemsSortReverse: reverse);
-        }
-      },
+      onSortReverseChange: (reverse) => newSortReverse = reverse,
       onDone: () {
         final pl = playlistManager.getPlaylist(playlistName);
         final sorts = newSorts;
@@ -572,6 +566,8 @@ class NamidaOnTaps {
                 ),
               );
             }
+          } else if (newSortReverse != null && newSortReverse != pl.sortReverse) {
+            onFinalUpdatePropertySort(sorts, newSortReverse);
           }
         }
       },

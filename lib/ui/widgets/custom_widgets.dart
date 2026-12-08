@@ -1998,7 +1998,14 @@ class _ExpansionChildrenRail extends StatelessWidget {
 }
 
 class CreatePlaylistButton extends StatelessWidget {
-  const CreatePlaylistButton({super.key});
+  final List<Track> tracks;
+  final void Function(String playlistName)? onCreated;
+
+  const CreatePlaylistButton({
+    super.key,
+    this.tracks = const <Track>[],
+    this.onCreated,
+  });
 
   Future<void> promptCreate() async {
     final controller = TextEditingController();
@@ -2034,7 +2041,8 @@ class CreatePlaylistButton extends StatelessWidget {
                   if (exportAsM3u && !await requestManageStoragePermission()) return;
                   final m3uPath = exportAsM3u ? PlaylistController.getUnusedM3uFilePath(name, m3uDirectoryRx.value) : null;
 
-                  final pl = await PlaylistController.inst.addNewPlaylist(name, m3uPath: m3uPath);
+                  final pl = await PlaylistController.inst.addNewPlaylist(name, tracks: tracks, m3uPath: m3uPath);
+                  if (pl != null) onCreated?.call(pl.name);
                   if (pl != null && m3uPath != null) {
                     await PlaylistController.inst.exportPlaylistToM3UFile(pl, m3uPath);
                     snackyy(
@@ -5909,6 +5917,7 @@ class HistoryListensGroupingButton extends StatelessWidget {
       childBuilder: (openMenu) => ObxO(
         rx: settings.historyListensGrouping,
         builder: (context, grouping) => NamidaIconButton(
+          horizontalPadding: 6.0,
           icon: grouping.toIcon(),
           iconSize: 18.0,
           tooltip: () => lang.group,

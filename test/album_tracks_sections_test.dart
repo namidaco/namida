@@ -1,6 +1,7 @@
 // by claude
 import 'dart:io';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:namida/class/track.dart';
@@ -196,6 +197,50 @@ void main() {
       expectSegmentsCoverTracks(sections, tracks.length);
     });
 
+    test('another name inside a disc starts a new section', () {
+      final tracks = [
+        trackOf('a', discSubtitle: 'Mono'),
+        trackOf('b', discSubtitle: 'Mono'),
+        trackOf('c'),
+        trackOf('a', discSubtitle: 'Stereo'),
+        trackOf('b', discSubtitle: 'Stereo'),
+        trackOf('x', discNo: 2, discSubtitle: 'Bonus'),
+      ];
+      final sections = sectionsOf(tracks)!;
+      expect(sections.showDiscHeaders, true);
+      expect(sections.discs.map((e) => '${e.discNo} ${e.name} ${e.end - e.start}'), ['1 Mono 3', '1 Stereo 2', '2 Bonus 1']);
+      expectSegmentsCoverTracks(sections, tracks.length);
+    });
+
+    test('works restart in a new section', () {
+      final tracks = [
+        trackOf('A: I. x', discSubtitle: 'Mono'),
+        trackOf('A: II. y', discSubtitle: 'Stereo'),
+        trackOf('A: III. z', discSubtitle: 'Stereo'),
+      ];
+      final sections = sectionsOf(tracks)!;
+      expect(describe(sections), ['-1', 'A: [II. y, III. z]']);
+    });
+
+    test('a caption is below a header only when no tracks come before it', () {
+      final withHeaders = sectionsOf([
+        ...tracksOf(['A: I. x', 'A: II. y', 'Pop'], discNo: 1),
+        ...tracksOf(['Pop', 'B: I. x', 'B: II. y'], discNo: 2),
+      ])!;
+      final withoutHeaders = sectionsOf([
+        ...tracksOf(['A: I. x', 'A: II. y'], discNo: 0),
+        ...tracksOf(['B: I. x', 'B: II. y'], discNo: 1),
+      ])!;
+      List<bool> belowHeaderOf(AlbumTracksSections sections) => [
+        for (final disc in sections.discs)
+          for (final segment in disc.segments)
+            if (segment is AlbumWorkSegment) segment.isBelowHeader,
+      ];
+      expect(belowHeaderOf(withHeaders), [true, false]);
+      expect(withoutHeaders.showDiscHeaders, false);
+      expect(belowHeaderOf(withoutHeaders), [true, false]);
+    });
+
     test('another first sort shows nothing', () {
       final tracks = [trackOf('a', discNo: 1), trackOf('b', discNo: 2)];
       expect(AlbumTracksSections.ofAlbumTracks(tracks, firstSort: SortType.title), null);
@@ -204,7 +249,40 @@ void main() {
   });
 
   group('headers extent before a track', () {
-    test('counts disc headers, separators and captions above the index', () {
+    const listWidth = 400.0;
+    const nameFontSize = 15.0;
+
+    Future<BuildContext> pumpListContext(WidgetTester tester) async {
+      late BuildContext listContext;
+      final theme = ThemeData(
+        textTheme: const TextTheme(displayMedium: TextStyle(fontSize: nameFontSize, height: 1.0)),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: Center(
+            child: SizedBox(
+              width: listWidth,
+              height: listWidth,
+              child: Builder(
+                builder: (context) {
+                  listContext = context;
+                  return const SizedBox.expand();
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+      return listContext;
+    }
+
+    const captionFontSize = 13.0;
+    const captionBelowTracks = 12.0 + captionFontSize + 4.0;
+    const captionBelowHeader = 4.0 + captionFontSize + 4.0;
+
+    testWidgets('counts disc headers, separators and captions above the index', (tester) async {
+      final listContext = await pumpListContext(tester);
       final tracks = [
         ...tracksOf(['Overture', 'A: I. x', 'A: II. y'], discNo: 1),
         ...tracksOf(['B: I. x', 'B: II. y', 'Encore'], discNo: 2),
@@ -212,20 +290,57 @@ void main() {
       final sections = sectionsOf(tracks)!;
       const disc = AlbumTracksSections.kDiscHeaderHeight;
       const separator = AlbumTracksSections.kDiscSeparatorHeight;
-      const caption = AlbumTracksSections.kWorkCaptionHeight;
-      expect(sections.computeHeadersExtentBefore(0), disc);
-      expect(sections.computeHeadersExtentBefore(1), disc + caption);
-      expect(sections.computeHeadersExtentBefore(2), disc + caption);
-      expect(sections.computeHeadersExtentBefore(3), disc + caption + separator + disc + caption);
-      expect(sections.computeHeadersExtentBefore(5), disc + caption + separator + disc + caption);
+      expect(sections.computeHeadersExtentBefore(0, listContext), disc);
+      expect(sections.computeHeadersExtentBefore(1, listContext), disc + captionBelowTracks);
+      expect(sections.computeHeadersExtentBefore(2, listContext), disc + captionBelowTracks);
+      expect(sections.computeHeadersExtentBefore(3, listContext), disc + captionBelowTracks + separator + disc + captionBelowHeader);
+      expect(sections.computeHeadersExtentBefore(5, listContext), disc + captionBelowTracks + separator + disc + captionBelowHeader);
     });
 
-    test('captions only, without disc headers', () {
+    testWidgets('captions only, without disc headers', (tester) async {
+      final listContext = await pumpListContext(tester);
       final sections = sectionsOf(tracksOf(['Intro', 'A: I. x', 'A: II. y', 'Outro']))!;
       expect(sections.showDiscHeaders, false);
-      expect(sections.computeHeadersExtentBefore(0), 0.0);
-      expect(sections.computeHeadersExtentBefore(1), AlbumTracksSections.kWorkCaptionHeight);
-      expect(sections.computeHeadersExtentBefore(3), AlbumTracksSections.kWorkCaptionHeight);
+      expect(sections.computeHeadersExtentBefore(0, listContext), 0.0);
+      expect(sections.computeHeadersExtentBefore(1, listContext), captionBelowTracks);
+      expect(sections.computeHeadersExtentBefore(3, listContext), captionBelowTracks);
+    });
+
+    testWidgets('a caption at the top of the list and a long caption', (tester) async {
+      final listContext = await pumpListContext(tester);
+      const longWork = 'Sonata No. 13 in E-flat major, Op. 27 No. 1';
+      final sections = sectionsOf(tracksOf(['$longWork: I. x', '$longWork: II. y', 'Outro']))!;
+      expect(sections.computeHeadersExtentBefore(0, listContext), 4.0 + 2 * captionFontSize + 4.0);
+    });
+
+    testWidgets('long disc names take a second line, at most', (tester) async {
+      final listContext = await pumpListContext(tester);
+      final tracks = [
+        trackOf('a', discNo: 1, discSubtitle: 'Mono'),
+        trackOf('b', discNo: 2, discSubtitle: 'Sertões Veredas - Tributo à Miscigenação'),
+        trackOf('c', discNo: 3, discSubtitle: 'Sertões Veredas - Tributo à Miscigenação - Sertões Veredas - Tributo à Miscigenação'),
+        trackOf('d', discNo: 4),
+      ];
+      final sections = sectionsOf(tracks)!;
+      const disc = AlbumTracksSections.kDiscHeaderHeight;
+      const separator = AlbumTracksSections.kDiscSeparatorHeight;
+      const twoLinesDisc = 2 * nameFontSize + 2 * 6.0 + 4.0;
+      expect(sections.computeHeadersExtentBefore(0, listContext), disc);
+      expect(sections.computeHeadersExtentBefore(1, listContext), disc + separator + twoLinesDisc);
+      expect(sections.computeHeadersExtentBefore(2, listContext), disc + 2 * (separator + twoLinesDisc));
+      expect(sections.computeHeadersExtentBefore(3, listContext), disc + 2 * (separator + twoLinesDisc) + separator + disc);
+    });
+
+    testWidgets('the name gets the width left after the number', (tester) async {
+      final listContext = await pumpListContext(tester);
+      final tracks = [
+        trackOf('a', discNo: 1, discSubtitle: 'Monosss'),
+        trackOf('b', discNo: 2),
+      ];
+      final sections = sectionsOf(tracks)!;
+      const separator = AlbumTracksSections.kDiscSeparatorHeight;
+      const twoLinesDisc = 2 * nameFontSize + 2 * 6.0 + 4.0;
+      expect(sections.computeHeadersExtentBefore(1, listContext), twoLinesDisc + separator + AlbumTracksSections.kDiscHeaderHeight);
     });
   });
 }

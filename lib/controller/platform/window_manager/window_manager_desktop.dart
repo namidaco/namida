@@ -77,6 +77,14 @@ class _WindowManagerDesktop extends NamidaWindowManager {
     await windowManager.focus();
   }
 
+  @override
+  Future<void> toggleMinimized() async {
+    final isMinimized = await windowManager.isMinimized();
+    if (isMinimized) return windowManager.restore();
+    if (Platform.isWindows) return NamidaChannel.inst.minimizeWindow();
+    return windowManager.minimize();
+  }
+
   Future<void> _restoreBounds() async {
     final bounds = settings.extra.windowBounds.value;
     if (bounds == null) return;
@@ -112,7 +120,7 @@ class _WindowManagerDesktop extends NamidaWindowManager {
       });
     }
 
-    settings.enableLyrics.save(true);
+    Lyrics.inst.setLyricsViewEnabled(true);
 
     NamidaWindowManager.isMiniLyricsMode.value = true;
 

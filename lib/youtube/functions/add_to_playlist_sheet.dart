@@ -44,7 +44,8 @@ void showAddToPlaylistSheet({
           .join(', ') +
       (ids.length > 3 ? '... + ${ids.length - 3}' : '');
 
-  NamidaNavigator.inst.showSheet(
+  final createdNameRx = Rxn<String>();
+  await NamidaNavigator.inst.showSheet(
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
     heightPercentage: 0.68,
@@ -113,6 +114,7 @@ void showAddToPlaylistSheet({
                         child: YoutubePlaylistsView(
                           idsToAdd: ids,
                           isInsideAddSheet: true,
+                          createdNameRx: createdNameRx,
                         ),
                       ),
                       const SizedBox(height: 12.0),
@@ -125,7 +127,10 @@ void showAddToPlaylistSheet({
                               bgColor: NColors.fixed(NamidaNavigator.inheritedColorOf(context).withOpacityExt(0.16)),
                               height: 48.0,
                               borderRadius: 12.0,
-                              onTap: YTUtils.showCreateLocalYTPlaylistSheet,
+                              onTap: () => YTUtils.showCreateLocalYTPlaylistSheet(
+                                videoIds: ids,
+                                onCreated: (playlistName) => createdNameRx.value = playlistName,
+                              ),
                               child: Row(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
@@ -186,6 +191,7 @@ void showAddToPlaylistSheet({
       );
     },
   );
+  createdNameRx.close.executeAfterDelay();
 }
 
 class _PlaylistsForVideoPage extends StatefulWidget {
@@ -339,6 +345,14 @@ class __PlaylistsForVideoPageState extends State<_PlaylistsForVideoPage> {
 
   void _onUserPlaylistUpdated(PlaylistInfoItemUser newInfo) => _playlistsLookup[newInfo.id] = newInfo;
 
+  final _scrollController = NamidaScrollController.create();
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
   @override
   void initState() {
     _fetchPlaylistsForVideo(firstVideoId);
@@ -483,6 +497,7 @@ class __PlaylistsForVideoPageState extends State<_PlaylistsForVideoPage> {
       children: [
         Expanded(
           child: NamidaScrollbarWithController(
+            controller: _scrollController,
             child: (c) => PullToRefresh(
               controller: c,
               onRefresh: () => _fetchPlaylistsForVideo(firstVideoId),
@@ -581,6 +596,7 @@ class __PlaylistsForVideoPageState extends State<_PlaylistsForVideoPage> {
                               ),
                             );
                           });
+                          _scrollController.animateToEff(0.0, duration: const Duration(milliseconds: 400), curve: Curves.easeInOutQuart);
                         }
 
                         return true;

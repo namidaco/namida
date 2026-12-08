@@ -587,14 +587,14 @@ class MainPageFABResumeButton extends StatelessWidget {
     NamidaNavigator.inst.hideStuff();
 
     final targetItem = tracks[index];
-    final headersExtent = _computeHeadersExtentBefore(index, tracks, routeType);
+    final headersExtentComputer = _headersExtentComputerOf(index, tracks, routeType);
     void jumpFn() {
       JumpHighlight.showBriefly(targetItem, index, inQueue: false);
       MainPageFABResumeButton.jumpToItem(
         index,
         Dimensions.inst.trackTileItemExtent,
         routeType!,
-        headersExtent: headersExtent,
+        headersExtentComputer: headersExtentComputer,
       );
     }
 
@@ -611,7 +611,7 @@ class MainPageFABResumeButton extends StatelessWidget {
   static T? _resumeFABResolver<T>(
     NamidaRoute currentRoute,
     QueueSourceBase currentQueueSource, {
-    required T Function(int index, List<Playable> items, NamidaRoute currentRoute, double headersExtent) callback,
+    required T Function(int index, List<Playable> items, NamidaRoute currentRoute, double Function(BuildContext listContext)? headersExtentComputer) callback,
   }) {
     final latestItemPlayable = QueueController.latestPlayedForSourceManager.map.value[currentQueueSource];
     return latestItemPlayable?.execute(
@@ -620,28 +620,29 @@ class MainPageFABResumeButton extends StatelessWidget {
         var index = tracks.indexWhere((e) => e == latestItem);
         if (index < 0) index = tracks.indexWhere((e) => e.track == latestItem.track);
         if (index < 0) index = 0;
-        final headersExtent = _computeHeadersExtentBefore(index, tracks, currentRoute.route);
-        return callback(index, tracks, currentRoute, headersExtent);
+        final headersExtentComputer = _headersExtentComputerOf(index, tracks, currentRoute.route);
+        return callback(index, tracks, currentRoute, headersExtentComputer);
       },
       youtubeID: (latestItem) {
         final videos = currentRoute.videosListInside();
         var index = videos.indexWhere((e) => e == latestItem);
         if (index < 0) index = videos.indexWhere((e) => e.id == latestItem.id);
         if (index < 0) index = 0;
-        return callback(index, videos, currentRoute, 0.0);
+        return callback(index, videos, currentRoute, null);
       },
     );
   }
 
-  static double _computeHeadersExtentBefore(int index, List<Selectable> tracks, RouteType routeType) {
-    if (routeType != RouteType.SUBPAGE_albumTracks) return 0.0;
+  static double Function(BuildContext listContext)? _headersExtentComputerOf(int index, List<Selectable> tracks, RouteType routeType) {
+    if (routeType != RouteType.SUBPAGE_albumTracks) return null;
     final firstSort = settings.mediaItemsTrackSorting.value[MediaType.album]?.firstType;
     final sections = AlbumTracksSections.ofAlbumTracks(tracks, firstSort: firstSort);
-    return sections?.computeHeadersExtentBefore(index) ?? 0.0;
+    if (sections == null) return null;
+    return (listContext) => sections.computeHeadersExtentBefore(index, listContext);
   }
 
   /// [position] of the target list when known, the visible one is searched otherwise.
-  static void jumpToItem(int index, double itemExtent, RouteType routeType, {ScrollPosition? position, double headersExtent = 0.0}) async {
+  static void jumpToItem(int index, double itemExtent, RouteType routeType, {ScrollPosition? position, double Function(BuildContext listContext)? headersExtentComputer}) async {
     try {
       final topOffset = Dimensions.inst.showSubpageInfoAtSide
           ? 0.0
@@ -654,12 +655,18 @@ class MainPageFABResumeButton extends StatelessWidget {
               RouteType.PAGE_folders_videos => 0.0,
               _ => 224.0, // most pages have top info container
             };
-      var offset = topOffset + headersExtent + ((index - 2) * itemExtent);
 
       position ??= await NamidaScrollController.findVisiblePositionAfterSettle(
         withinAncestor: NamidaNavigator.inst.navKey.currentContext?.findRenderObject(),
       );
       if (position == null) return;
+
+      double headersExtent = 0.0;
+      if (headersExtentComputer != null) {
+        final listContext = position.context.notificationContext ?? position.context.storageContext;
+        if (listContext.mounted) headersExtent = headersExtentComputer(listContext);
+      }
+      var offset = topOffset + headersExtent + ((index - 2) * itemExtent);
 
       final maxOffset = position.maxScrollExtent;
       if (offset > maxOffset) {
@@ -673,9 +680,9 @@ class MainPageFABResumeButton extends StatelessWidget {
     } catch (_) {}
   }
 
-  static void _resumeFABJumpToItem(int index, List<Playable> items, NamidaRoute currentRoute, double headersExtent) {
+  static void _resumeFABJumpToItem(int index, List<Playable> items, NamidaRoute currentRoute, double Function(BuildContext listContext)? headersExtentComputer) {
     final itemExtent = items.firstOrNull is YoutubeID ? Dimensions.youtubeCardItemExtent : Dimensions.inst.trackTileItemExtent;
-    return jumpToItem(index, itemExtent, currentRoute.route, headersExtent: headersExtent);
+    return jumpToItem(index, itemExtent, currentRoute.route, headersExtentComputer: headersExtentComputer);
   }
 
   void _onTap() {
@@ -683,8 +690,8 @@ class MainPageFABResumeButton extends StatelessWidget {
     _resumeFABResolver(
       info.currentRoute,
       info.currentQueueSource,
-      callback: (index, items, currentRoute, headersExtent) {
-        _resumeFABJumpToItem(index, items, currentRoute, headersExtent);
+      callback: (index, items, currentRoute, headersExtentComputer) {
+        _resumeFABJumpToItem(index, items, currentRoute, headersExtentComputer);
         if (shouldPlay) {
           Player.inst.playOrPause(
             index,

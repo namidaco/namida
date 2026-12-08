@@ -1038,20 +1038,20 @@ class _YourYearPageState extends State<YourYearPage> with SingleTickerProviderSt
                 : const StatsEmptyHint(),
           ),
           if (_pages.length > 1)
-            Padding(
-              padding: const EdgeInsets.only(top: 6.0, bottom: 8.0),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: List.generate(
-                  _pages.length,
-                  (i) {
-                    final isCurrent = i == _currentPage;
-                    final progress = isCurrent ? slideProgress : null;
-                    return TapDetector(
-                      onTap: () => _pageController.animateToPage(i, duration: const Duration(milliseconds: 500), curve: Curves.fastEaseInToSlowEaseOut),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: List.generate(
+                _pages.length,
+                (i) {
+                  final isCurrent = i == _currentPage;
+                  final progress = isCurrent ? slideProgress : null;
+                  return TapDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => _pageController.animateToPage(i, duration: const Duration(milliseconds: 500), curve: Curves.fastEaseInToSlowEaseOut),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(3.0, 6.0, 3.0, 8.0),
                       child: AnimatedContainer(
                         duration: NColorsData.targetDurationOf(context, const Duration(milliseconds: 250)),
-                        margin: const EdgeInsets.symmetric(horizontal: 3.0),
                         width: isCurrent ? 18.0 : 6.0,
                         height: 6.0,
                         decoration: BoxDecoration(
@@ -1067,9 +1067,9 @@ class _YourYearPageState extends State<YourYearPage> with SingleTickerProviderSt
                                 ),
                               ),
                       ),
-                    );
-                  },
-                ),
+                    ),
+                  );
+                },
               ),
             ),
           SizedBox(height: Dimensions.inst.globalBottomPaddingTotalR),

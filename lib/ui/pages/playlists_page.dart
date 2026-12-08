@@ -62,6 +62,7 @@ class PlaylistsPage extends StatefulWidget with NamidaRouteWidget {
   RouteType get route => RouteType.PAGE_playlists;
 
   final List<Track>? tracksToAdd;
+  final Rxn<String>? createdNameRx;
   final CountPerRow countPerRow;
   final bool animateTiles;
   final bool enableHero;
@@ -69,6 +70,7 @@ class PlaylistsPage extends StatefulWidget with NamidaRouteWidget {
   const PlaylistsPage({
     super.key,
     this.tracksToAdd,
+    this.createdNameRx,
     required this.countPerRow,
     this.animateTiles = true,
     required this.enableHero,
@@ -308,6 +310,18 @@ class _PlaylistsPageState extends State<PlaylistsPage> with TickerProviderStateM
   final _isSelecting = false.obs;
   final _selectionFocusNode = FocusNode(skipTraversal: true);
   final _collapsedSections = <PlaylistTagKey>{}.obs;
+  final _playlistsSliverKey = GlobalKey();
+  ScrollController? _dialogScrollController;
+
+  @override
+  void initState() {
+    super.initState();
+    final createdNameRx = widget.createdNameRx;
+    if (createdNameRx != null) {
+      _dialogScrollController = NamidaScrollController.create();
+      createdNameRx.addListener(_scrollToCreated);
+    }
+  }
 
   @override
   void dispose() {
@@ -315,7 +329,18 @@ class _PlaylistsPageState extends State<PlaylistsPage> with TickerProviderStateM
     _isSelecting.close();
     _selectionFocusNode.dispose();
     _collapsedSections.close();
+    widget.createdNameRx?.removeListener(_scrollToCreated);
+    _dialogScrollController?.dispose();
     super.dispose();
+  }
+
+  void _scrollToCreated() async {
+    final name = widget.createdNameRx?.value;
+    if (name == null) return;
+    await WidgetsBinding.instance.endOfFrame; // -- list rebuilds with it first
+    final index = _addingOrder._shownNames.indexOf(name);
+    if (index == -1) return;
+    _dialogScrollController?.animateToFixedExtentItem(_playlistsSliverKey.currentContext, index, Dimensions.playlistTileItemExtent);
   }
 
   void _startSelecting() {
@@ -423,7 +448,7 @@ class _PlaylistsPageState extends State<PlaylistsPage> with TickerProviderStateM
                       : const ChangeGridCountWidget(
                           tab: libraryTab,
                         ),
-                  isBarVisible: libraryTab.isBarVisible.valueR,
+                  isBarVisible: isInsideDialog || libraryTab.isBarVisible.valueR,
                   leftText: leftText,
                   leftTextIcon: libraryTab.toIcon(),
                   onSearchBoxVisibilityChange: (newShow) => ScrollSearchController.inst.onSearchBoxVisibiltyChange(libraryTab, newShow),
@@ -446,9 +471,9 @@ class _PlaylistsPageState extends State<PlaylistsPage> with TickerProviderStateM
                   controller: scrollController,
                   thumbLabel: _createThumbLabel,
                   child: SmoothCustomScrollView(
-                    controller: scrollController,
+                    controller: scrollController ?? _dialogScrollController,
                     slivers: [
-                      const SliverToBoxAdapter(child: listHeader),
+                      if (!isInsideDialog) const SliverToBoxAdapter(child: listHeader),
 
                       if (!isInsideDialog)
                         SliverToBoxAdapter(
@@ -839,6 +864,7 @@ class _PlaylistsPageState extends State<PlaylistsPage> with TickerProviderStateM
                                             return ObxO(
                                               rx: _isSelecting,
                                               builder: (context, isSelecting) => _PlaylistsSliver(
+                                                key: _playlistsSliverKey,
                                                 names: playlistSearchList,
                                                 playlistsMap: playlistsMap,
                                                 countPerRow: widget.countPerRow,
@@ -1308,6 +1334,7 @@ class _PlaylistsSliver extends StatelessWidget {
   final _PlaylistsSelection? selection;
 
   const _PlaylistsSliver({
+    super.key,
     required this.names,
     required this.playlistsMap,
     required this.countPerRow,

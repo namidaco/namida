@@ -58,7 +58,7 @@ class _WideScreenPlayerPageState extends State<WideScreenPlayerPage> {
     final savedPane = savedIndex != null && savedIndex >= 0 && savedIndex < _WidePlayerPane.values.length ? _WidePlayerPane.values[savedIndex] : _WidePlayerPane.lyrics;
     _selectedPane = savedPane.obs;
     if (savedPane == _WidePlayerPane.lyrics && !settings.enableLyrics.value) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _enableLyrics());
+      WidgetsBinding.instance.addPostFrameCallback((_) => Lyrics.inst.setLyricsViewEnabled(true));
     }
     NamidaNavigator.inst.isInWideScreenPlayerPage = true;
     MiniPlayerController.inst.screenValuesVersion.addListener(_screenValuesListener);
@@ -87,26 +87,12 @@ class _WideScreenPlayerPageState extends State<WideScreenPlayerPage> {
     });
   }
 
-  void _enableLyrics() {
-    final currentItem = Player.inst.currentItem.value;
-    if (currentItem == null) return;
-    settings.enableLyrics.save(true);
-    Lyrics.inst.updateLyrics(currentItem);
-  }
-
   void _onPaneChanged(_WidePlayerPane pane) {
     if (_selectedPane.value == pane) return;
     _selectedPane.value = pane;
     settings.extra.widePlayerPageIndex.save(pane.index);
 
-    if (pane == .lyrics) {
-      if (!settings.enableLyrics.value) {
-        final currentItem = Player.inst.currentItem.value;
-        if (currentItem == null) return;
-        settings.enableLyrics.save(true);
-        Lyrics.inst.updateLyrics(currentItem);
-      }
-    }
+    if (pane == .lyrics) Lyrics.inst.setLyricsViewEnabled(true);
   }
 
   @override

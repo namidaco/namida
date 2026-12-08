@@ -155,7 +155,7 @@ mixin HistoryDaysRebuilderMixin<T extends StatefulWidget, E extends ItemWithDate
             ),
             ?filterWidget,
             const HistoryListensGroupingButton(),
-            const SizedBox(width: 6.0),
+            const SizedBox(width: 4.0),
           ],
         ),
       ),

@@ -934,7 +934,7 @@ class YTUtils {
     }
   }
 
-  static void showCreateLocalYTPlaylistSheet() async {
+  static void showCreateLocalYTPlaylistSheet({Iterable<String> videoIds = const <String>[], void Function(String playlistName)? onCreated}) async {
     final text = await showNamidaBottomSheetWithTextField(
       title: lang.configure,
       textfieldConfig: BottomSheetTextFieldConfig(
@@ -946,7 +946,9 @@ class YTUtils {
       buttonText: lang.add,
       onButtonTap: (text) => true,
     );
-    if (text != null) YoutubePlaylistController.inst.addNewPlaylist(text);
+    if (text == null) return;
+    final pl = await YoutubePlaylistController.inst.addNewPlaylist(text, videoIds: videoIds);
+    if (pl != null) onCreated?.call(pl.name);
   }
 
   static void showFilenameBuilderOutputSheet({

@@ -560,7 +560,6 @@ class MiniPlayerController {
     if (_prevOffset < maxOffset) bounceUp = true;
     if (_prevOffset > maxOffset) bounceDown = true;
     await _snap(haptic: haptic, curve: Curves.fastEaseInToSlowEaseOut);
-    if (_immersiveModeEnabled) setImmersiveMode(true);
   }
 
   void snapToMini({bool haptic = true}) async {
@@ -571,7 +570,6 @@ class MiniPlayerController {
     _offset = 0;
     bounceDown = false;
     await _snap(haptic: haptic, curve: _bouncingCurve);
-    if (_immersiveModeEnabled) setImmersiveMode(false);
   }
 
   /// set [enabled] to null to refresh based on default values.
@@ -629,6 +627,8 @@ class MiniPlayerController {
     );
     bounceUp = false;
     if (haptic && (_prevOffset - _offset).abs() > _actuationOffset) VibratorController.interfaceHapticOrNull?.verylight();
+    // -- an interrupted snap never gets here, the one interrupting it decides instead
+    if (_immersiveModeEnabled) setImmersiveMode(null);
   }
 
   Future<void> snapToPrev() => _snapToAdjacent(forward: false, leaveItem: false);

@@ -215,13 +215,7 @@ class _ShortcutsManagerDesktop extends ShortcutsManager {
       category: ShortcutCategory.lyrics,
       key: LogicalKeyboardKey.keyL,
       control: true,
-      callback: () {
-        settings.enableLyrics.save(!settings.enableLyrics.value);
-        final currentItem = Player.inst.currentItem.value;
-        if (currentItem != null) {
-          Lyrics.inst.updateLyrics(currentItem);
-        }
-      },
+      callback: Lyrics.inst.toggleLyricsView,
       title: () => lang.lyrics,
     ),
     ShortcutKeyActivator(

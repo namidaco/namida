@@ -15,7 +15,6 @@ import 'package:namida/controller/miniplayer_controller.dart';
 import 'package:namida/controller/navigator_controller.dart';
 import 'package:namida/controller/party/party_controller.dart';
 import 'package:namida/controller/player_controller.dart';
-import 'package:namida/controller/settings_controller.dart';
 import 'package:namida/core/dimensions.dart';
 import 'package:namida/core/enums.dart';
 import 'package:namida/core/extensions.dart';
@@ -284,10 +283,7 @@ class YTMiniplayerQueueChipState extends State<YTMiniplayerQueueChip> with Ticke
                               child: _ActionItemAlt(
                                 iconSize: 20.0, // not used
                                 tooltip: null, // long press above
-                                onTap: () {
-                                  settings.enableLyrics.save(!settings.enableLyrics.value);
-                                  Lyrics.inst.updateLyrics(Player.inst.currentItem.value!);
-                                },
+                                onTap: Lyrics.inst.toggleLyricsView,
                                 icon: null,
                                 iconWidget: NamidaMiniPlayerBase.getLrcButton(
                                   color: _ActionItemAlt.iconColor,

@@ -7,7 +7,9 @@ import 'package:flutter/material.dart';
 import 'package:screen_retriever/screen_retriever.dart';
 import 'package:window_manager/window_manager.dart';
 
+import 'package:namida/controller/lyrics_controller.dart';
 import 'package:namida/controller/platform/base.dart';
+import 'package:namida/controller/platform/namida_channel/namida_channel.dart';
 import 'package:namida/controller/platform/tray_manager/tray_manager.dart';
 import 'package:namida/controller/screenshots_driver.dart';
 import 'package:namida/controller/settings_controller.dart';

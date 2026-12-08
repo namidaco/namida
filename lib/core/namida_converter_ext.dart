@@ -1926,8 +1926,9 @@ extension AlbumsFromMaps on AlbumIdentifierWrapper {
   List<Track> getAlbumTracks() => Indexer.inst.mainMapAlbums.value[this.modifiedOnly()] ?? [];
   bool isSingle() => getAlbumType() == AlbumType.single;
 
-  AlbumType getAlbumType() {
-    final tracks = getAlbumTracks();
+  AlbumType getAlbumType() => albumTypeOfTracks(getAlbumTracks());
+
+  static AlbumType albumTypeOfTracks(List<Track> tracks) {
     final leadingTrack = tracks.firstOrNull;
     if (leadingTrack == null) return AlbumType.normal;
     final releaseType = leadingTrack.releaseType;

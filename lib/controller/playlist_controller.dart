@@ -496,7 +496,9 @@ class PlaylistController extends PlaylistManager<TrackWithDate, Track, SortEntry
             final propertiesModifiedDate = properties?.modifiedDate ?? 0;
             modifiedDate = fileModifiedDate.withMinimum(propertiesModifiedDate);
           }
-          final plAlreadyExisting = playlistsMap.value[plName];
+          final plInMap = playlistsMap.value[plName];
+          final isJsonFromBeforeLinking = plInMap != null && plInMap.m3uPath?.isNotEmpty != true && properties?.m3uPath == m3uPath;
+          final plAlreadyExisting = isJsonFromBeforeLinking ? null : plInMap; // -- the json stays as a fallback, the properties are newer
           if (plAlreadyExisting != null) {
             final merged = header.mergeInto(plAlreadyExisting, headerBaseline);
             final mergedTags = merged.tags ?? plAlreadyExisting.tags;

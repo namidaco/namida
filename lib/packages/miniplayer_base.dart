@@ -598,10 +598,7 @@ class _NamidaMiniPlayerBaseState<E, S> extends State<NamidaMiniPlayerBase<E, S>>
           },
           child: MPCustomIconButton(
             tooltipCallback: null,
-            onPressed: <T extends Playable>() {
-              settings.enableLyrics.save(!settings.enableLyrics.value);
-              Lyrics.inst.updateLyrics(_getcurrentItem);
-            },
+            onPressed: Lyrics.inst.toggleLyricsView,
             icon: NamidaMiniPlayerBase.getLrcButton(
               iconSize: MPCustomIconButton.defaultIconSize,
             ),
@@ -1335,12 +1332,7 @@ class _NamidaMiniPlayerBaseState<E, S> extends State<NamidaMiniPlayerBase<E, S>>
                                           // -- only when lrc view is not visible, to prevent other gestures delaying.
                                           final isLRCViewVisible = settings.enableLyrics.valueR && Lyrics.inst.currentLyricsLRC.valueR != null;
                                           return DoubleTapDetector(
-                                            onDoubleTap: isLRCViewVisible
-                                                ? null
-                                                : () {
-                                                    settings.enableLyrics.save(!settings.enableLyrics.value);
-                                                    Lyrics.inst.updateLyrics(currentItem);
-                                                  },
+                                            onDoubleTap: isLRCViewVisible ? null : Lyrics.inst.toggleLyricsView,
                                             child: currentImage,
                                           );
                                         },

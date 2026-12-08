@@ -27,6 +27,7 @@ abstract class NamidaWindowManager {
   Future<void> init();
   Future<void> restorePosition();
   Future<void> ensurePositionRestored({required bool restoreBounds});
+  Future<void> toggleMinimized();
 
   // ================== Mini Lyrics Window ==================
 

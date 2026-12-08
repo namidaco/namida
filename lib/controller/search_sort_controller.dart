@@ -1055,7 +1055,10 @@ class SearchSortController extends SearchPortsProvider {
             albumSearchTemp.value = results;
           }
         } else {
-          if (fetchedQuery == LibraryTab.albums.textSearchController?.text) albumSearchList.value = _modifyAlbumKeys(r.$1);
+          if (fetchedQuery == LibraryTab.albums.textSearchController?.text) {
+            albumsOfOnlyShownTypeTotal = _computeAlbumsOfOnlyShownTypeTotal();
+            albumSearchList.value = _modifyAlbumKeys(r.$1);
+          }
         }
       },
       isolateFunction: (itemsSendPort) async {
@@ -1245,6 +1248,25 @@ class SearchSortController extends SearchPortsProvider {
     return AlbumType.values.where((e) => activeAlbumTypes[e] == false).toSet();
   }
 
+  static AlbumType? onlyShownAlbumTypeOf(Map<AlbumType, bool> activeAlbumTypes) {
+    AlbumType? onlyShownAlbumType;
+    for (final albumType in AlbumType.values) {
+      if (activeAlbumTypes[albumType] == false) continue;
+      if (onlyShownAlbumType != null) return null;
+      onlyShownAlbumType = albumType;
+    }
+    return onlyShownAlbumType;
+  }
+
+  // -- null when not searching
+  int? albumsOfOnlyShownTypeTotal;
+
+  static int? _computeAlbumsOfOnlyShownTypeTotal() {
+    final onlyShownAlbumType = onlyShownAlbumTypeOf(settings.activeAlbumTypes.value);
+    if (onlyShownAlbumType == null) return null;
+    return Indexer.inst.mainMapAlbums.value.values.where((tracks) => AlbumsFromMaps.albumTypeOfTracks(tracks) == onlyShownAlbumType).length;
+  }
+
   List<AlbumIdentifierWrapper> _modifyAlbumKeys(Iterable<AlbumIdentifierWrapper> original) {
     final hiddenAlbumTypes = _hiddenAlbumTypes();
 
@@ -1261,6 +1283,7 @@ class SearchSortController extends SearchPortsProvider {
         _onTempSearchEnded(MediaType.album, null);
       } else {
         LibraryTab.albums.textSearchController?.clear();
+        albumsOfOnlyShownTypeTotal = null;
         albumSearchList.value = _modifyAlbumKeys(Indexer.inst.mainMapAlbums.value.keys);
       }
       return;

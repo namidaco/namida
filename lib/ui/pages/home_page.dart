@@ -643,6 +643,7 @@ abstract class _HomePageStateBase<T extends ItemWithDate, E, S extends StatefulW
                           SliverToBoxAdapter(
                             child: _YourYearBanner(
                               year: _yourYearSuggestion!,
+                              isYoutube: isStatsTypeYT,
                             ),
                           ),
                         ...homePageItems
@@ -2266,7 +2267,7 @@ class _MixesCardState extends State<_MixesCard> {
                           child: Row(
                             children: [
                               const Icon(
-                                Broken.play_cricle,
+                                Broken.play_circle,
                                 size: 20.0,
                                 color: contentColorAlt,
                               ),
@@ -2447,7 +2448,7 @@ class _MixesCardState extends State<_MixesCard> {
                 child: Row(
                   children: [
                     const Icon(
-                      Broken.play_cricle,
+                      Broken.play_circle,
                       size: 16.0,
                     ),
                     const SizedBox(width: 4.0),
@@ -2633,7 +2634,7 @@ class _YTMixesCardState extends State<_YTMixesCard> {
                           child: Row(
                             children: [
                               const Icon(
-                                Broken.play_cricle,
+                                Broken.play_circle,
                                 size: 20.0,
                                 color: contentColorAlt,
                               ),
@@ -2774,7 +2775,7 @@ class _YTMixesCardState extends State<_YTMixesCard> {
                 child: Row(
                   children: [
                     const Icon(
-                      Broken.play_cricle,
+                      Broken.play_circle,
                       size: 16.0,
                     ),
                     const SizedBox(width: 4.0),
@@ -3140,8 +3141,9 @@ class RecentlyAddedTracksPage extends StatelessWidget with NamidaRouteWidget {
 
 class _YourYearBanner extends StatelessWidget {
   final int year;
+  final bool isYoutube;
 
-  const _YourYearBanner({required this.year});
+  const _YourYearBanner({required this.year, required this.isYoutube});
 
   @override
   Widget build(BuildContext context) {
@@ -3153,7 +3155,7 @@ class _YourYearBanner extends StatelessWidget {
         borderRadius: 14.0,
         bgColor: bgColor,
         padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
-        onTap: () => YourYearPage(year: year).navigate(),
+        onTap: () => YourYearPage(year: year, isYoutube: isYoutube).navigate(),
         child: Row(
           children: [
             NIcon(

@@ -6,10 +6,12 @@ import 'package:namico_db_wrapper/namico_db_wrapper.dart';
 import 'package:path/path.dart' as p;
 import 'package:playlist_manager/playlist_manager.dart';
 
+import 'package:namida/class/sort_chain.dart';
 import 'package:namida/class/track.dart';
 import 'package:namida/controller/playlist_controller.dart';
 import 'package:namida/controller/settings_controller.dart';
 import 'package:namida/core/constants.dart';
+import 'package:namida/core/enums.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -545,6 +547,45 @@ void main() {
       expect(controller.getPlaylist('new')?.m3uPath, newPath);
       expect(controller.getPlaylist('linked')?.m3uPath, linkedPath);
       expect(controller.playlistsMap.value.values.where((pl) => pl.m3uPath == linkedPath).length, 1);
+    });
+
+    test('a converted playlist loads the properties saved after linking, its json stays as a fallback', () async {
+      final musicDirectory = p.join(dir.path, 'Converted Json');
+      final trackPath = p.join(musicDirectory, 'a.flac');
+      File(trackPath).createSync(recursive: true);
+      const name = 'converted json';
+      const sortsBeforeLinking = [SortEntry(SortType.title)];
+      const sortsAfterLinking = [SortEntry(SortType.album), SortEntry(SortType.year)];
+
+      final controller = PlaylistController.inst;
+      addTearDown(controller.playlistsMap.value.clear);
+      Future<LocalPlaylist?> restart() async {
+        controller.playlistsMap.value.clear();
+        await controller.prepareAllPlaylists();
+        await pumpEventQueue();
+        return controller.getPlaylist(name);
+      }
+
+      await controller.addNewPlaylist(name, tracks: [Track.explicit(trackPath)]);
+      await controller.updatePropertyInPlaylist(name, itemsSortType: sortsBeforeLinking);
+      final m3uPath = await controller.convertPlaylistToM3U(controller.getPlaylist(name)!, directoryPath: musicDirectory);
+      await controller.updatePropertyInPlaylist(name, itemsSortType: sortsAfterLinking, isPinned: true);
+      await Future.delayed(const Duration(milliseconds: 500));
+
+      var playlist = await restart();
+      expect(playlist?.m3uPath, m3uPath);
+      expect(playlist?.sortsType, sortsAfterLinking);
+      expect(playlist?.isPinned, true);
+
+      playlist = await restart();
+      expect(playlist?.sortsType, sortsAfterLinking);
+      expect(controller.getFileForPlaylist(name).existsSync(), true);
+
+      File(m3uPath).deleteSync();
+      playlist = await restart();
+      expect(playlist?.m3uPath, isNull);
+      expect(playlist?.sortsType, sortsBeforeLinking);
+      expect(playlist?.tracks.map((e) => e.track.path), [trackPath]);
     });
   });
 
