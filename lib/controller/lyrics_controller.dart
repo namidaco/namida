@@ -374,6 +374,13 @@ class Lyrics {
     );
   }
 
+  @visibleForTesting
+  static void debugRankLRCLIBResults(List<dynamic> results, LRCSearchDetails details) {
+    final scorer = _LyricsMatchScorer(details, isStrict: false);
+    final targetMS = _LRCProvidersSearcher._targetDurationMS(details);
+    _LRCProvidersSearcher._rankLRCLIBCandidates(results, scorer: scorer, isStrict: false, targetMS: targetMS);
+  }
+
   /// a save made by the user asks for the storage permission when the location couldn't be written to, before going for the cache.
   Future<File> saveLyricsByUser(LrcSearchUtils lrcUtils, String lyrics, bool isSynced) async {
     File? failedFile;
@@ -836,13 +843,14 @@ class _LRCProvidersSearcher {
     return details != null && details.isTitleOnly && !session.request.allProviders;
   }
 
-  static const _strictMaxDurationDiffMS = 2000;
+  static const _sameRecordingMaxDurationDiffMS = 2000;
 
   static int _targetDurationMS(LRCSearchDetails? details) {
     if (details == null || details.isDurationModified) return 0;
     return details.durationMS;
   }
 
+  /// plain lyrics never beat synced ones of the same recording.
   static void _rankCandidates(
     List<dynamic> items, {
     required _LyricsMatchScorer? scorer,
@@ -851,23 +859,29 @@ class _LRCProvidersSearcher {
     required String? Function(dynamic item) title,
     required String? Function(dynamic item) artist,
     required int? Function(dynamic item) durationMS,
+    required bool Function(dynamic item) isSynced,
   }) {
     if (items.isEmpty) return;
     const unknownDiff = 1 << 40;
-    final ranked = <({int index, double score, int diff})>[];
+    final ranked = <({int index, double score, int diff, bool isSynced})>[];
     for (int i = 0; i < items.length; i++) {
       final item = items[i];
       final score = scorer?.score(title(item), artist(item)) ?? 1.0;
       if (score < _LyricsMatchScorer.acceptThreshold) continue;
       final d = durationMS(item);
       final diff = targetMS <= 0 || d == null || d <= 0 ? unknownDiff : (targetMS - d).abs();
-      if (isStrict && diff > _strictMaxDurationDiffMS) continue;
-      ranked.add((index: i, score: score, diff: diff));
+      if (isStrict && diff > _sameRecordingMaxDurationDiffMS) continue;
+      ranked.add((index: i, score: score, diff: diff, isSynced: isSynced(item)));
     }
     ranked.sort((a, b) {
       final s = b.score.compareTo(a.score);
       if (s != 0) return s;
+      final isASameRecording = a.diff <= _sameRecordingMaxDurationDiffMS;
+      final isBSameRecording = b.diff <= _sameRecordingMaxDurationDiffMS;
+      if (isASameRecording != isBSameRecording) return isASameRecording ? -1 : 1;
       final d = a.diff.compareTo(b.diff);
+      if (!isASameRecording && d != 0) return d;
+      if (a.isSynced != b.isSynced) return a.isSynced ? -1 : 1;
       return d != 0 ? d : a.index.compareTo(b.index);
     });
     final sorted = ranked.map((r) => items[r.index]).toList();
@@ -916,15 +930,7 @@ class _LRCProvidersSearcher {
     final targetMS = _targetDurationMS(details);
     final isStrict = _isStrictSearch(session, details);
     final scorer = details == null ? null : _LyricsMatchScorer(details, isStrict: isStrict);
-    _rankCandidates(
-      jsonLists,
-      scorer: scorer,
-      isStrict: isStrict,
-      targetMS: targetMS,
-      title: (r) => r['trackName'] as String?,
-      artist: (r) => r['artistName'] as String?,
-      durationMS: (r) => r['duration'] is num ? ((r['duration'] as num) * 1000).round() : null,
-    );
+    _rankLRCLIBCandidates(jsonLists, scorer: scorer, isStrict: isStrict, targetMS: targetMS);
 
     final isAutoSearch = !session.request.allProviders;
     if (scorer != null && isAutoSearch && !isStrict) {
@@ -955,6 +961,19 @@ class _LRCProvidersSearcher {
     }
     LyricsModel.removeDuplicateLyrics(fetched);
     return fetched;
+  }
+
+  static void _rankLRCLIBCandidates(List<dynamic> results, {required _LyricsMatchScorer? scorer, required bool isStrict, required int targetMS}) {
+    _rankCandidates(
+      results,
+      scorer: scorer,
+      isStrict: isStrict,
+      targetMS: targetMS,
+      title: (r) => r['trackName'] as String?,
+      artist: (r) => r['artistName'] as String?,
+      durationMS: (r) => r['duration'] is num ? ((r['duration'] as num) * 1000).round() : null,
+      isSynced: (r) => (r['syncedLyrics'] as String? ?? '') != '',
+    );
   }
 
   static bool _isBestLRCLIBMatchInstrumental(List<dynamic> ranked, _LyricsMatchScorer scorer) {
@@ -1004,6 +1023,7 @@ class _LRCProvidersSearcher {
       title: (c) => c['song'] as String?,
       artist: (c) => c['singer'] as String?,
       durationMS: (c) => c['duration'] is num ? (c['duration'] as num).round() : null,
+      isSynced: (_) => true,
     );
 
     // -- kugou returns the same lyrics under multiple ids, each requiring a separate download.

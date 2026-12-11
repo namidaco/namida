@@ -8,6 +8,7 @@ import 'package:mecab_for_dart/mecab_ffi_native.dart' as mecab;
 
 part 'romanizer_alphabetic.dart';
 part 'romanizer_hangul.dart';
+part 'romanizer_indic.dart';
 part 'romanizer_japanese.dart';
 part 'romanizer_kana.dart';
 part 'romanizer_pinyin.dart';
@@ -21,8 +22,11 @@ class RomanizerEngine {
   static const _cyrillic = 16;
   static const _armenian = 32;
   static const _georgian = 64;
+  static const _devanagari = 128;
+  static const _gurmukhi = 256;
   static const _alphabetic = _greek | _cyrillic | _armenian | _georgian;
-  static const _allScripts = _kana | _han | _hangul | _alphabetic;
+  static const _indic = _devanagari | _gurmukhi;
+  static const _allScripts = _kana | _han | _hangul | _alphabetic | _indic;
 
   _JapaneseRomanizer? _japanese;
   _PinyinRomanizer? _pinyin;
@@ -81,7 +85,10 @@ class RomanizerEngine {
 
   static int scriptOf(int c) {
     if (c < 0x0370) return 0;
-    if (c < 0x3005) return _alphabeticScriptOf(c);
+    if (c < 0x3005) {
+      final isIndic = c >= _IndicRomanizer.blocksStart && c < _IndicRomanizer.blocksEnd;
+      return isIndic ? _IndicRomanizer.scriptOfCodeUnitInBlocks(c) : _alphabeticScriptOf(c);
+    }
     if (c >= 0x3041 && c <= 0x30FF) return _kana;
     if ((c >= 0x3400 && c <= 0x9FFF) || c == 0x3005) return _han;
     if (c >= 0xAC00 && c <= 0xD7A3) return _hangul;
@@ -99,6 +106,8 @@ class RomanizerEngine {
     if (flags & (_kana | _han) != 0) result = _romanizeKanaHan(text, flags, chinese, plain);
     final enabledFlags = flags & _enabledScripts;
     if (enabledFlags & _hangul != 0) result = _romanizeHangul(result);
+    final indicFlags = enabledFlags & _indic;
+    if (indicFlags != 0) result = _IndicRomanizer.romanize(result, indicFlags);
     final alphabeticFlags = enabledFlags & _alphabetic;
     if (alphabeticFlags != 0) result = _romanizeAlphabetic(result, alphabeticFlags);
     return result;
@@ -131,6 +140,8 @@ enum RomanizationScript {
   cyrillic(RomanizerEngine._cyrillic),
   armenian(RomanizerEngine._armenian),
   georgian(RomanizerEngine._georgian),
+  devanagari(RomanizerEngine._devanagari),
+  gurmukhi(RomanizerEngine._gurmukhi),
   ;
 
   final int _flag;

@@ -3594,6 +3594,8 @@ extension RomanizationScriptL10n on RomanizationScript {
     RomanizationScript.cyrillic => 'Кириллица (Cyrillic)',
     RomanizationScript.armenian => 'Հայերեն (Armenian)',
     RomanizationScript.georgian => 'ქართული (Georgian)',
+    RomanizationScript.devanagari => 'देवनागरी (Devanagari)',
+    RomanizationScript.gurmukhi => 'ਪੰਜਾਬੀ (Punjabi)',
   };
 }
 

@@ -150,6 +150,8 @@ void main() {
       RomanizationScript.cyrillic: ('Привет', 'Privet'),
       RomanizationScript.armenian: ('Բարեւ', 'Barew'),
       RomanizationScript.georgian: ('გამარჯობა', 'gamarjoba'),
+      RomanizationScript.devanagari: ('दिल', 'dil'),
+      RomanizationScript.gurmukhi: ('ਪੱਕਾ', 'pakka'),
     };
     final text = samples.values.map((e) => e.$1).join(' ');
 
@@ -182,6 +184,43 @@ void main() {
 
     test('disabled chinese keeps kana romanized', () {
       expect(romanizeWithout(const [RomanizationScript.chinese], 'さくら', chinese: true), 'sakura');
+    });
+  });
+
+  group('devanagari & gurmukhi', () {
+    final engine = RomanizerEngine();
+
+    const words = <String, String>{
+      'दिल': 'dil', 'प्यार': 'pyaar', 'कमल': 'kamal', 'अपना': 'apna', 'सपने': 'sapne', 'समझना': 'samajhna', 'रहना': 'rahna', //
+      'मोहब्बत': 'mohabbat', 'इश्क़': 'ishq', 'दर्द': 'dard', 'धड़कन': 'dhadkan',
+      'अंदर': 'andar', 'अंबर': 'ambar', 'ज्ञान': 'gyaan', 'नमस्ते': 'namaste', 'क्या': 'kya', 'कभी': 'kabhi', 'तू': 'tu',
+      'हाँ': 'haan', 'नहीं': 'nahin', 'में': 'mein', 'आँखें': 'aankhein', 'हूँ': 'hoon', 'भाई': 'bhaai', 'आ': 'aa', 'न': 'na',
+      'दुःख': 'duhkh', 'झिंगाट': 'jhingaat', 'अप्सरा': 'apsara', 'अच्छा': 'acchha', 'सच्चा': 'saccha', 'मैंने': 'maine', 'चंपा': 'champa',
+      'बताए': 'bataaye', 'गए': 'gaye', 'जाइए': 'jaaiye',
+      'ਦਿਲ': 'dil', 'ਪੱਕਾ': 'pakka', 'ਗੱਲ': 'gall', 'ਮੁੰਡੇ': 'munde', 'ਸੋਹਣਾ': 'sohna', 'ਕੁੜੀ': 'kudi', 'ਪਿਆਰ': 'piyaar', 'ਖ਼ਾਬ': 'khaab',
+      'ਚੱਲੀਏ': 'challiye', 'ਚੱਲਦੇ': 'chalde', 'ਉੱਡਦੇ': 'udde', 'ਸੱਜਣਾ': 'sajna', 'ਅੱਖਰ': 'akkhar', 'ਲੰਬੀਆਂ': 'lambiyaan', 'ਮੁੰਡਿਆਂ': 'mundiyaan',
+      'ਮੈਨੂੰ': 'mainu', 'ਤੂੰ': 'tu',
+    };
+    for (final MapEntry(key: word, value: romanized) in words.entries) {
+      test('$word is $romanized', () => expect(engine.romanize(word), romanized));
+    }
+
+    test('a nukta reads the same written apart or precomposed', () {
+      expect(engine.romanize('\u091C\u093C\u093F\u0902\u0926\u0917\u0940'), 'zindagi');
+      expect(engine.romanize('\u095B\u093F\u0902\u0926\u0917\u0940'), 'zindagi');
+    });
+
+    test('lines keep spaces, latin words, digits and dandas', () {
+      expect(engine.romanize('मैं हूँ तेरा दिल।'), 'main hoon tera dil.');
+      expect(engine.romanize('oh दिल २०२४'), 'oh dil 2024');
+    });
+
+    test('stray marks without a letter before them end', () {
+      expect(engine.romanize('ा ् ं'), 'aa  ');
+    });
+
+    test('a hinglish line sharing the timestamp gets no generated copy', () {
+      expect(displayedLines('[00:01.00]तेरा प्यार\n[00:01.00]Tera pyar'), ['तेरा प्यार', 'Tera pyar']);
     });
   });
 }
