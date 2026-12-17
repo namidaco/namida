@@ -31,6 +31,7 @@ import 'package:namida/ui/dialogs/set_lrc_dialog.dart';
 import 'package:namida/ui/pages/party_page.dart';
 import 'package:namida/ui/pages/settings_page.dart';
 import 'package:namida/ui/widgets/custom_widgets.dart';
+import 'package:namida/ui/widgets/queue_added_pill.dart';
 import 'package:namida/ui/widgets/settings/playback_settings.dart';
 import 'package:namida/ui/widgets/settings/youtube_settings.dart';
 import 'package:namida/youtube/class/youtube_id.dart';
@@ -255,9 +256,12 @@ class YTMiniplayerQueueChipState extends State<YTMiniplayerQueueChip> with Ticke
                                     mainAxisAlignment: MainAxisAlignment.center,
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
-                                      NamidaText(
-                                        "${currentIndex + 1}/$queueLength",
-                                        style: const NText(.small, weight: FontWeight.w600),
+                                      QueueAddedPill(
+                                        spot: QueueAddedPillSpot.ytQueueChip,
+                                        child: NamidaText(
+                                          "${currentIndex + 1}/$queueLength",
+                                          style: const NText(.small, weight: FontWeight.w600),
+                                        ),
                                       ),
                                       // const SizedBox(height: 2.0),
                                       if (nextItemName != null && nextItemName != '')
@@ -388,6 +392,7 @@ class YTMiniplayerQueueChipState extends State<YTMiniplayerQueueChip> with Ticke
                         YTQueueChipHeaderRow(
                           onArrowDownPressed: _animateBigToSmall,
                           onSearchTap: _search.toggle,
+                          showAddedPill: true,
                         ),
                         QueueSearchBox(
                           search: _search,
@@ -546,12 +551,14 @@ class YTQueueChipHeaderRow extends StatelessWidget {
   final bool showPlaybackActions;
   final void Function()? onArrowDownPressed;
   final void Function()? onSearchTap;
+  final bool showAddedPill;
   const YTQueueChipHeaderRow({
     super.key,
     this.addLeftMargin = false,
     this.showPlaybackActions = false,
     required this.onArrowDownPressed,
     this.onSearchTap,
+    this.showAddedPill = false,
   });
 
   @override
@@ -562,6 +569,7 @@ class YTQueueChipHeaderRow extends StatelessWidget {
       showPlaybackActions: showPlaybackActions,
       onArrowDownPressed: onArrowDownPressed,
       onSearchTap: onSearchTap,
+      showAddedPill: showAddedPill,
       durationFormatter: null,
     );
   }
@@ -601,6 +609,7 @@ class QueueChipHeaderRow extends StatelessWidget {
   final bool showPlaybackActions;
   final void Function()? onArrowDownPressed;
   final void Function()? onSearchTap;
+  final bool showAddedPill;
   final String Function(Iterable<Playable> items)? durationFormatter;
 
   const QueueChipHeaderRow({
@@ -611,6 +620,7 @@ class QueueChipHeaderRow extends StatelessWidget {
     this.showPlaybackActions = false,
     required this.onArrowDownPressed,
     this.onSearchTap,
+    this.showAddedPill = false,
     required this.durationFormatter,
   });
 
@@ -723,41 +733,49 @@ class QueueChipHeaderRow extends StatelessWidget {
                           rx: Player.inst.currentIndex,
                           builder: (context, currentIndex) => ObxO(
                             rx: Player.inst.currentQueue,
-                            builder: (context, currentQueue) => Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                NamidaText(
-                                  lang.queue,
-                                  style: NText.medium,
-                                ),
-
-                                if (durationFormatter != null)
-                                  Row(
-                                    mainAxisSize: .min,
-                                    children: [
-                                      Text(
-                                        "${currentIndex + 1}/${currentQueue.length} •",
-                                        style: textStyle,
-                                      ),
-                                      const SizedBox(width: 4.0),
-                                      const Icon(
-                                        Broken.timer,
-                                        size: 8.0,
-                                      ),
-                                      const SizedBox(width: 2.0),
-                                      Text(
-                                        durationFormatter!(currentQueue.skip(currentIndex)),
-                                        style: textStyle,
-                                      ),
-                                    ],
-                                  )
-                                else
-                                  Text(
-                                    "${currentIndex + 1}/${currentQueue.length}",
-                                    style: textStyle,
+                            builder: (context, currentQueue) {
+                              final durationFormatter = this.durationFormatter;
+                              final counterChild = durationFormatter != null
+                                  ? Row(
+                                      mainAxisSize: .min,
+                                      children: [
+                                        Text(
+                                          "${currentIndex + 1}/${currentQueue.length} •",
+                                          style: textStyle,
+                                        ),
+                                        const SizedBox(width: 4.0),
+                                        const Icon(
+                                          Broken.timer,
+                                          size: 8.0,
+                                        ),
+                                        const SizedBox(width: 2.0),
+                                        Text(
+                                          durationFormatter(currentQueue.skip(currentIndex)),
+                                          style: textStyle,
+                                        ),
+                                      ],
+                                    )
+                                  : Text(
+                                      "${currentIndex + 1}/${currentQueue.length}",
+                                      style: textStyle,
+                                    );
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  NamidaText(
+                                    lang.queue,
+                                    style: NText.medium,
                                   ),
-                              ],
-                            ),
+                                  if (showAddedPill)
+                                    QueueAddedPill(
+                                      spot: QueueAddedPillSpot.ytQueueSheet,
+                                      child: counterChild,
+                                    )
+                                  else
+                                    counterChild,
+                                ],
+                              );
+                            },
                           ),
                         ),
                       ),

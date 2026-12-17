@@ -640,10 +640,10 @@ class PartyPlayerBinder implements PartyStateListener, PartyPlayerGate {
   }
 
   @override
-  bool interceptAdd(Iterable<Playable> items, {required bool insertNext, int? atIndex}) {
-    if (!_can(state.canAdd)) return true;
+  bool requestAdd(Iterable<Playable> items, {required bool insertNext, int? atIndex}) {
+    if (!_can(state.canAdd)) return false;
     final drafts = items.map(entryOf).toList();
-    if (drafts.isEmpty) return true;
+    if (drafts.isEmpty) return false;
     final int? afterId;
     if (atIndex != null) {
       afterId = atIndex <= 0 || _playableIds.isEmpty ? 0 : _playableIds[(atIndex - 1).withMaximum(_playableIds.length - 1)];

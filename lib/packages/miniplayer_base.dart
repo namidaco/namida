@@ -61,6 +61,7 @@ import 'package:namida/ui/widgets/effects/effects.dart';
 import 'package:namida/ui/widgets/library/track_tile.dart';
 import 'package:namida/ui/widgets/live_progress.dart';
 import 'package:namida/ui/widgets/mascots/mascots.dart';
+import 'package:namida/ui/widgets/queue_added_pill.dart';
 import 'package:namida/ui/widgets/seek_magnet.dart';
 import 'package:namida/ui/widgets/seekbar_bookmarks.dart';
 import 'package:namida/ui/widgets/seekbar_chapters.dart';
@@ -1204,10 +1205,13 @@ class _NamidaMiniPlayerBaseState<E, S> extends State<NamidaMiniPlayerBase<E, S>>
                                         onLongPress: Player.inst.seekToItemStart,
                                       ),
                                     ),
-                                    _ScaleLayoutBox(
-                                      key: const Key("playpause"),
-                                      scaleListenable: playPauseBoxScaleAnimation,
-                                      child: playPauseButton,
+                                    QueueAddedPill(
+                                      spot: QueueAddedPillSpot.localPlayButton,
+                                      child: _ScaleLayoutBox(
+                                        key: const Key("playpause"),
+                                        scaleListenable: playPauseBoxScaleAnimation,
+                                        child: playPauseButton,
+                                      ),
                                     ),
                                     FadeIgnoreTransition(
                                       opacity: queueInverseOpacityAnimation,

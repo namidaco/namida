@@ -41,6 +41,7 @@ import 'package:namida/packages/three_arched_circle.dart';
 import 'package:namida/ui/widgets/animated_widgets.dart';
 import 'package:namida/ui/widgets/custom_widgets.dart';
 import 'package:namida/ui/widgets/mascots/mascots.dart';
+import 'package:namida/ui/widgets/queue_added_pill.dart';
 import 'package:namida/ui/widgets/seekbar_chapters.dart';
 import 'package:namida/ui/widgets/settings/extra_settings.dart';
 import 'package:namida/youtube/class/download_task_base.dart';
@@ -426,24 +427,27 @@ class YoutubeMiniPlayerState extends State<YoutubeMiniPlayer> {
                             ),
                           ),
                         ),
-                      NamidaIconButton(
-                        verticalPadding: 4.0,
-                        horizontalPadding: 4.0,
-                        onPressed: Player.inst.togglePlayPause,
-                        icon: null,
-                        child: CustomAnimatedSwitcher(
-                          duration: const Duration(milliseconds: 200),
-                          child: playWhenReady
-                              ? NIcon(
-                                  Broken.pause,
-                                  color: defaultIconColor,
-                                  key: const Key('pause'),
-                                )
-                              : NIcon(
-                                  Broken.play,
-                                  color: defaultIconColor,
-                                  key: const Key('play'),
-                                ),
+                      QueueAddedPill(
+                        spot: QueueAddedPillSpot.ytPlayButton,
+                        child: NamidaIconButton(
+                          verticalPadding: 4.0,
+                          horizontalPadding: 4.0,
+                          onPressed: Player.inst.togglePlayPause,
+                          icon: null,
+                          child: CustomAnimatedSwitcher(
+                            duration: const Duration(milliseconds: 200),
+                            child: playWhenReady
+                                ? NIcon(
+                                    Broken.pause,
+                                    color: defaultIconColor,
+                                    key: const Key('pause'),
+                                  )
+                                : NIcon(
+                                    Broken.play,
+                                    color: defaultIconColor,
+                                    key: const Key('play'),
+                                  ),
+                          ),
                         ),
                       ),
                     ],

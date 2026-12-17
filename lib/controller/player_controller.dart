@@ -44,6 +44,7 @@ import 'package:namida/ui/dialogs/clear_cache_dialog.dart';
 import 'package:namida/ui/dialogs/common_dialogs.dart';
 import 'package:namida/ui/dialogs/general_popup_dialog.dart';
 import 'package:namida/ui/widgets/custom_widgets.dart';
+import 'package:namida/ui/widgets/queue_added_pill.dart';
 import 'package:namida/youtube/class/youtube_id.dart';
 import 'package:namida/youtube/controller/youtube_controller.dart';
 import 'package:namida/youtube/controller/youtube_info_controller.dart';
@@ -632,38 +633,35 @@ class Player {
     QueueInsertionType? insertionType,
     bool insertNext = false,
     bool insertAfterLatest = false,
-    bool showSnackBar = true,
+    QueueAddFeedback feedback = QueueAddFeedback.pillOrSnackbar,
     String? emptyTracksMessage,
   }) async {
     final insertion = insertionType?.toQueueInsertion();
     final shouldInsertNext = insertion?.insertNext ?? insertNext;
+    final action = shouldInsertNext
+        ? TrackExecuteActions.playnext
+        : insertAfterLatest
+        ? TrackExecuteActions.playafter
+        : TrackExecuteActions.playlast;
     final newItem = tracks.firstOrNull;
     return await newItem?.execute(
           selectable: (_) async {
             final tracksCopy = List<Selectable>.from(tracks);
             final finalTracks = insertion?.apply(tracksCopy) ?? tracksCopy;
 
-            if (showSnackBar && finalTracks.isEmpty) {
-              snackyy(title: lang.note, message: emptyTracksMessage ?? lang.noTracksFound, top: false);
+            if (finalTracks.isEmpty) {
+              if (feedback.showsSnackbar) snackyy(title: lang.note, message: emptyTracksMessage ?? lang.noTracksFound, top: false);
               return false;
             }
             final didAdd = await _addToQueueGated(finalTracks, insertNext: shouldInsertNext, insertAfterLatest: insertAfterLatest);
             if (!didAdd) return false;
-            if (showSnackBar) {
-              final addins = shouldInsertNext ? lang.inserted : lang.added;
-              final addinsCapitalized = addins.capitalizeFirst();
-              String toMessage(int total) => '$addinsCapitalized: ${total.displayTrackKeyword}';
-              snackyy(
-                icon: shouldInsertNext ? Broken.redo : Broken.add_circle,
-                message: toMessage(finalTracks.length),
-                top: false,
-                displayDuration: SnackDisplayDuration.mediumLow,
-                animationDurationMS: 400,
-                merge: SnackbarMerge(
-                  group: shouldInsertNext ? .queueInsertTracks : .queueAddTracks,
-                  count: finalTracks.length,
-                  toMessage: toMessage,
-                ),
+            if (feedback.showsPill) {
+              _showAddedToQueueFeedback(
+                finalTracks.length,
+                feedback: feedback,
+                action: action,
+                mergeGroup: shouldInsertNext ? .queueInsertTracks : .queueAddTracks,
+                countToText: (total) => total.displayTrackKeyword,
               );
             }
             return true;
@@ -672,27 +670,19 @@ class Player {
             final tracksCopy = List<YoutubeID>.from(tracks);
             final finalVideos = insertion?.applyYoutube(tracksCopy) ?? tracksCopy;
 
-            if (showSnackBar && finalVideos.isEmpty) {
-              snackyy(title: lang.note, message: emptyTracksMessage ?? lang.noTracksFound, top: false);
+            if (finalVideos.isEmpty) {
+              if (feedback.showsSnackbar) snackyy(title: lang.note, message: emptyTracksMessage ?? lang.noTracksFound, top: false);
               return false;
             }
             final didAdd = await _addToQueueGated(finalVideos, insertNext: shouldInsertNext, insertAfterLatest: insertAfterLatest);
             if (!didAdd) return false;
-            if (showSnackBar) {
-              final addins = shouldInsertNext ? lang.inserted : lang.added;
-              final addinsCapitalized = addins.capitalizeFirst();
-              String toMessage(int total) => '$addinsCapitalized: ${total.displayVideoKeyword}';
-              snackyy(
-                icon: shouldInsertNext ? Broken.redo : Broken.add_circle,
-                message: toMessage(finalVideos.length),
-                top: false,
-                displayDuration: SnackDisplayDuration.mediumLow,
-                animationDurationMS: 400,
-                merge: SnackbarMerge(
-                  group: shouldInsertNext ? .queueInsertVideos : .queueAddVideos,
-                  count: finalVideos.length,
-                  toMessage: toMessage,
-                ),
+            if (feedback.showsPill) {
+              _showAddedToQueueFeedback(
+                finalVideos.length,
+                feedback: feedback,
+                action: action,
+                mergeGroup: shouldInsertNext ? .queueInsertVideos : .queueAddVideos,
+                countToText: (total) => total.displayVideoKeyword,
               );
             }
             return true;
@@ -701,15 +691,48 @@ class Player {
         false;
   }
 
+  void _showAddedToQueueFeedback(
+    int count, {
+    required QueueAddFeedback feedback,
+    required TrackExecuteActions action,
+    required SnackbarMergeGroup mergeGroup,
+    required String Function(int total) countToText,
+  }) {
+    final icon = action.toIcon();
+    final didShowPill = QueueAddedPill.tryShow(count, icon: icon);
+    if (didShowPill || !feedback.showsSnackbar) return;
+    final addins = action == TrackExecuteActions.playnext ? lang.inserted : lang.added;
+    final addinsCapitalized = addins.capitalizeFirst();
+    String toMessage(int total) => '$addinsCapitalized: ${countToText(total)}';
+    snackyy(
+      icon: icon,
+      message: toMessage(count),
+      top: false,
+      displayDuration: SnackDisplayDuration.mediumLow,
+      animationDurationMS: 400,
+      merge: SnackbarMerge(
+        group: mergeGroup,
+        id: action.name,
+        count: count,
+        toMessage: toMessage,
+      ),
+    );
+  }
+
   Future<bool> _addToQueueGated(Iterable<Playable> items, {required bool insertNext, required bool insertAfterLatest}) async {
-    if (_audioHandler.partyGate?.interceptAdd(items, insertNext: insertNext || insertAfterLatest) == true) return true;
+    final gate = _audioHandler.partyGate;
+    if (gate != null) return gate.requestAdd(items, insertNext: insertNext || insertAfterLatest);
     final shouldAdd = await _askBeforeReplacingQueueByAdding(items);
     if (shouldAdd) await _audioHandler.addToQueue(items, insertNext: insertNext, insertAfterLatest: insertAfterLatest);
     return shouldAdd;
   }
 
   Future<void> insertInQueue(Iterable<Playable> tracks, int index) async {
-    if (_audioHandler.partyGate?.interceptAdd(tracks, insertNext: false, atIndex: index) == true) return;
+    final gate = _audioHandler.partyGate;
+    if (gate != null) {
+      gate.requestAdd(tracks, insertNext: false, atIndex: index);
+      return;
+    }
     final shouldInsert = await _askBeforeReplacingQueueByAdding(tracks);
     if (!shouldInsert) return;
     await _audioHandler.insertInQueue(tracks, index);
@@ -1158,7 +1181,7 @@ class Player {
       await addToQueue(
         queue,
         insertNext: true,
-        showSnackBar: false,
+        feedback: QueueAddFeedback.none,
       );
       if (startPosition != null) _audioHandler.requestStartPosition(queue.elementAt(index), startPosition);
       // -- adding to an empty queue already plays the first item

@@ -670,7 +670,7 @@ class YTUtils {
         icon: Broken.next,
         title: lang.playNext,
         onTap: () {
-          Player.inst.addToQueue([YoutubeID(id: videoId, playlistID: playlistID)], insertNext: true, showSnackBar: false);
+          Player.inst.addToQueue([YoutubeID(id: videoId, playlistID: playlistID)], insertNext: true, feedback: QueueAddFeedback.pillOnly);
         },
         onLongPress: isFromQueue ? () => Player.inst.moveToNext(queueIndex) : null,
       ),
@@ -681,7 +681,7 @@ class YTUtils {
           subtitle: playAfterVid.name,
           oneLinedSub: true,
           onTap: () {
-            Player.inst.addToQueue([YoutubeID(id: videoId, playlistID: playlistID)], insertAfterLatest: true, showSnackBar: false);
+            Player.inst.addToQueue([YoutubeID(id: videoId, playlistID: playlistID)], insertAfterLatest: true, feedback: QueueAddFeedback.pillOnly);
           },
           onLongPress: isFromQueue ? () => Player.inst.moveToAfterLatestInserted(queueIndex) : null,
         ),
@@ -689,7 +689,7 @@ class YTUtils {
         icon: Broken.play_cricle,
         title: lang.playLast,
         onTap: () {
-          Player.inst.addToQueue([YoutubeID(id: videoId, playlistID: playlistID)], insertNext: false, showSnackBar: false);
+          Player.inst.addToQueue([YoutubeID(id: videoId, playlistID: playlistID)], insertNext: false, feedback: QueueAddFeedback.pillOnly);
         },
         onLongPress: isFromQueue ? () => Player.inst.moveToLast(queueIndex) : null,
       ),

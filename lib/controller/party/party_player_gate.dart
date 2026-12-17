@@ -33,8 +33,8 @@ abstract class PartyPlayerGate {
   /// [index] for a direct jump, otherwise [offset] is 1 or -1.
   bool interceptSkip({int? index, int offset = 0});
 
-  /// [atIndex] for an explicit position, otherwise appended or inserted next.
-  bool interceptAdd(Iterable<Playable> items, {required bool insertNext, int? atIndex});
+  /// returns whether the add was sent to the party.
+  bool requestAdd(Iterable<Playable> items, {required bool insertNext, int? atIndex});
 
   /// [end] is exclusive.
   bool interceptRemove(int start, int end);

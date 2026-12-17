@@ -111,6 +111,7 @@ Future<void> showGeneralPopupDialog(
   }
 
   final isSingleAndFromQueue = index != null && isSingle && source == QueueSource.playerQueue;
+  final menuAddFeedback = isSingle ? QueueAddFeedback.pillOnly : QueueAddFeedback.pillOrSnackbar;
   final isSelectionFromQueue = source == QueueSource.selectedTracks && SelectedTracksController.inst.isSelectedFromPlayerQueue;
   void Function()? moveToNextInQueue;
   void Function()? moveToLastInQueue;
@@ -1595,7 +1596,7 @@ Future<void> showGeneralPopupDialog(
                                     icon: Broken.hierarchy_square,
                                     onTap: () {
                                       NamidaNavigator.inst.closeDialog();
-                                      Player.inst.addToQueue(tracks, insertAfterLatest: true, showSnackBar: !isSingle);
+                                      Player.inst.addToQueue(tracks, insertAfterLatest: true, feedback: menuAddFeedback);
                                     },
                                     onLongPress: isSingleAndFromQueue ? () => Player.inst.moveToAfterLatestInserted(index).closeDialog() : null,
                                   );
@@ -1726,7 +1727,7 @@ Future<void> showGeneralPopupDialog(
                                       icon: Broken.next,
                                       onTap: () {
                                         NamidaNavigator.inst.closeDialog();
-                                        Player.inst.addToQueue(tracks, insertNext: true, showSnackBar: !isSingle);
+                                        Player.inst.addToQueue(tracks, insertNext: true, feedback: menuAddFeedback);
                                       },
                                       onLongPress: moveToNextInQueue,
                                     ),
@@ -1744,7 +1745,7 @@ Future<void> showGeneralPopupDialog(
                                       icon: Broken.play_cricle,
                                       onTap: () {
                                         NamidaNavigator.inst.closeDialog();
-                                        Player.inst.addToQueue(tracks, showSnackBar: !isSingle);
+                                        Player.inst.addToQueue(tracks, feedback: menuAddFeedback);
                                       },
                                       onLongPress: moveToLastInQueue,
                                     ),

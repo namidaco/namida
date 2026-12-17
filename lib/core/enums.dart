@@ -991,6 +991,18 @@ enum LyricsEffect {
   static final karaokeEffects = values.where((effect) => !effect.isListOnly).toFixedList();
 }
 
+enum QueueAddFeedback {
+  pillOrSnackbar(showsPill: true, showsSnackbar: true),
+  pillOnly(showsPill: true, showsSnackbar: false),
+  none(showsPill: false, showsSnackbar: false),
+  ;
+
+  final bool showsPill;
+  final bool showsSnackbar;
+
+  const QueueAddFeedback({required this.showsPill, required this.showsSnackbar});
+}
+
 enum QueueInsertionType {
   moreAlbum,
   moreArtist,
