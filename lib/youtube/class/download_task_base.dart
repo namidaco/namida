@@ -35,7 +35,8 @@ class DownloadTaskFilename {
     return '$trimmedBase$suffix$ext';
   }
 
-  static int _numberKey = 0;
+  // A batch of tasks can share the same timestamp. Seed once, then assign a distinct key per row.
+  static int _nextKey = DateTime.now().microsecondsSinceEpoch;
 
   String filename;
   final String key;
@@ -54,7 +55,7 @@ class DownloadTaskFilename {
 
   DownloadTaskFilename copyWithNewName(String newFilename) => DownloadTaskFilename._(filename: newFilename, key: key);
 
-  static String _createKey() => ((_numberKey++).hashCode ^ DateTime.now().microsecondsSinceEpoch.hashCode).toString();
+  static String _createKey() => (_nextKey++).toString();
 
   @override
   String toString() => filename;

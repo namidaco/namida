@@ -48,6 +48,11 @@ class YoutubeItemDownloadConfig {
   final String? localPlaylistName;
   final bool cacheOnly;
 
+  // Older tasks may only have streams, without explicit media flags.
+  bool get wantsAudio => fetchMissingAudio ?? (audioStream != null || videoStream == null);
+
+  bool wantsVideo({required bool audioOnlyDefault}) => fetchMissingVideo ?? (videoStream != null || audioStream == null && !audioOnlyDefault);
+
   YoutubeItemDownloadConfig({
     required this.id,
     required this.groupName,
@@ -250,11 +255,11 @@ extension YoutubeItemDownloadConfigUtils on YoutubeItemDownloadConfig {
       filename: filename ?? this.filename,
       ffmpegTags: ffmpegTags ?? this.ffmpegTags,
       fileDate: fileDate ?? this.fileDate,
-      videoStream: videoStream ?? this.videoStream,
-      audioStream: audioStream ?? this.audioStream,
+      videoStream: fetchMissingVideo == false ? null : videoStream ?? this.videoStream,
+      audioStream: fetchMissingAudio == false ? null : audioStream ?? this.audioStream,
       streamInfoItem: streamInfoItem ?? this.streamInfoItem,
-      prefferedVideoQualityID: prefferedVideoQualityID ?? this.prefferedVideoQualityID,
-      prefferedAudioQualityID: prefferedAudioQualityID ?? this.prefferedAudioQualityID,
+      prefferedVideoQualityID: fetchMissingVideo == false ? null : prefferedVideoQualityID ?? this.prefferedVideoQualityID,
+      prefferedAudioQualityID: fetchMissingAudio == false ? null : prefferedAudioQualityID ?? this.prefferedAudioQualityID,
       fetchMissingAudio: fetchMissingAudio ?? this.fetchMissingAudio,
       fetchMissingVideo: fetchMissingVideo ?? this.fetchMissingVideo,
       originalIndex: originalIndex ?? this.originalIndex,

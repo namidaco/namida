@@ -37,7 +37,6 @@ SnackbarController snackyy({
 
   isError ??= title == lang.error;
   final context = namida.context;
-  final view = context?.view ?? namida.platformView;
   final backgroundColor = context?.theme.scaffoldBackgroundColor.withOpacityExt(0.3) ?? Colors.black54;
   final itemsColor = context?.theme.colorScheme.onSurface.withOpacityExt(0.7) ?? Colors.white54;
   final accentColor = context?.theme.colorScheme.primary ?? itemsColor;
@@ -87,10 +86,7 @@ SnackbarController snackyy({
 
   bool alreadyTappedButton = false;
 
-  double? snackWidth = view == null ? null : view.physicalSize.shortestSide / (view.devicePixelRatioWithScale);
-  if (snackWidth != null && Dimensions.inst.miniplayerIsWideScreen) {
-    snackWidth = snackWidth.withMaximum(Dimensions.inst.availableAppContentWidth - margin.horizontal * 2 - kFABSize);
-  }
+  final snackWidthMarginHorizontal = margin.horizontal * 2;
   final desktopTopMargin = WindowController.instance?.windowTitleBarHeightIfActive ?? 0.0;
   if (desktopTopMargin > 0) {
     margin = margin.add(EdgeInsetsGeometry.only(top: desktopTopMargin));
@@ -116,65 +112,74 @@ SnackbarController snackyy({
     data: context?.theme ?? material.ThemeData(),
     child: Padding(
       padding: paddingInsets,
-      child: SizedBox(
-        width: snackWidth,
-        child: Row(
-          children: [
-            if (iconWidget != null)
-              Padding(
-                padding: const EdgeInsets.only(right: 8.0),
-                child: iconWidget,
-              )
-            else if (icon != null)
-              Padding(
-                padding: const EdgeInsets.only(right: 8.0),
-                child: Icon(
-                  icon,
-                  color: itemsColor,
-                ),
-              ),
-            Expanded(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (title != '')
-                    Text(
-                      title,
-                      style: getTextStyle(FontWeight.w700, 16),
+      // -- built on layout cuz the window can resize while it waits, ex: created while in pip
+      child: Builder(
+        builder: (context) {
+          double snackWidth = MediaQuery.sizeOf(context).shortestSide;
+          if (Dimensions.inst.miniplayerIsWideScreen) {
+            snackWidth = snackWidth.withMaximum(Dimensions.inst.availableAppContentWidth - snackWidthMarginHorizontal - kFABSize);
+          }
+          return SizedBox(
+            width: snackWidth,
+            child: Row(
+              children: [
+                if (iconWidget != null)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8.0),
+                    child: iconWidget,
+                  )
+                else if (icon != null)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8.0),
+                    child: Icon(
+                      icon,
+                      color: itemsColor,
                     ),
-                  messageWidget,
-                ],
-              ),
-            ),
-            if (button != null) const SizedBox(width: 8.0),
-            if (button != null)
-              ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: snackWidth == null ? double.infinity : snackWidth * 0.4),
-                child: button.icon != null
-                    ? IconButton(
-                        tooltip: button.text,
-                        onPressed: button.function,
-                        icon: Icon(
-                          button.icon!,
-                          size: 20.0,
+                  ),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (title != '')
+                        Text(
+                          title,
+                          style: getTextStyle(FontWeight.w700, 16),
                         ),
-                      )
-                    : NamidaButton(
-                        colors: .mid,
-                        onTap: () {
-                          if (alreadyTappedButton) return;
-                          alreadyTappedButton = true;
-                          button.function();
-                          snackbarController.close();
-                        },
-                        icon: button.icon,
-                        tooltip: () => button.text,
-                        text: button.icon != null ? null : button.text,
-                      ),
-              ),
-          ],
-        ),
+                      messageWidget,
+                    ],
+                  ),
+                ),
+                if (button != null) const SizedBox(width: 8.0),
+                if (button != null)
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: snackWidth * 0.4),
+                    child: button.icon != null
+                        ? IconButton(
+                            tooltip: button.text,
+                            onPressed: button.function,
+                            icon: Icon(
+                              button.icon!,
+                              size: 20.0,
+                            ),
+                          )
+                        : NamidaButton(
+                            colors: .mid,
+                            onTap: () {
+                              if (alreadyTappedButton) return;
+                              alreadyTappedButton = true;
+                              button.function();
+                              snackbarController.close();
+                            },
+                            icon: button.icon,
+                            tooltip: () => button.text,
+                            text: button.icon != null ? null : button.text,
+                          ),
+                  ),
+              ],
+            ),
+          );
+        },
       ),
     ),
   );

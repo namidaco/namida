@@ -15,8 +15,8 @@ class _EqualizerSettings extends _SettingsKeysWriter {
 
   late final eqPresets = _keyList('eqPresets_v2', EqualizerPreset.allDefaults, item: _ObjectCodec(EqualizerPreset.fromMap, (v) => v.toMap()));
 
-  /// [AudioOutputDevice.key] -> [EqualizerPreset.name], applied when that device becomes the output.
-  late final devicePresets = _keyMap<String, String>('devicePresets', const {}, sync: false);
+  /// [AudioOutputDevice.key] -> preset applied when that device becomes the output.
+  late final devicePresets = _keyMap<String, EqualizerDeviceLink>('devicePresets_v2', const {}, value: _ObjectCodec(EqualizerDeviceLink.fromMap, (v) => v.toMap()), sync: false);
 
   /// what devices without a preset play, held only while a device preset is applied.
   late final unlinkedEqualizer = _keyObject<ParametricEqualizer?>('unlinkedEqualizer', null, ParametricEqualizer.fromMap, (v) => v?.toMap(), sync: false);
@@ -69,14 +69,15 @@ class _EqualizerSettings extends _SettingsKeysWriter {
   }
 
   void _renameDevicePresets(String oldName, String? newName) {
-    if (!devicePresets.value.containsValue(oldName)) return;
+    if (!devicePresets.value.values.any((link) => link.presetName == oldName)) return;
     devicePresets.update((map) {
       for (final deviceKey in map.keys.toList()) {
-        if (map[deviceKey] != oldName) continue;
+        final link = map[deviceKey]!;
+        if (link.presetName != oldName) continue;
         if (newName == null) {
           map.remove(deviceKey);
         } else {
-          map[deviceKey] = newName;
+          map[deviceKey] = link.copyWith(presetName: newName);
         }
       }
     });
@@ -100,6 +101,18 @@ class _EqualizerSettings extends _SettingsKeysWriter {
       return gains.isEmpty ? null : ParametricEqualizer.fromLegacyGains(gains).toMap();
     });
     _migrateKey('preset_v2', 'preset_v3', (json) => json is Map ? EqualizerPreset.fromMap(json)?.toMap() : null);
+    _migrateKey('devicePresets', 'devicePresets_v2', (json) {
+      if (json is! Map) return null;
+      final links = <String, dynamic>{};
+      for (final e in json.entries) {
+        final deviceKey = '${e.key}';
+        final presetName = e.value;
+        if (presetName is! String) continue;
+        final deviceName = AudioOutputDevice.nameOfAndroidKey(deviceKey);
+        links[deviceKey] = EqualizerDeviceLink(presetName: presetName, deviceName: deviceName).toMap();
+      }
+      return links;
+    });
     _migrateKey('eqPresets', 'eqPresets_v2', (json) {
       if (json is! List) return null;
       return [

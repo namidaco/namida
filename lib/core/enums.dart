@@ -157,12 +157,14 @@ enum GroupSortType {
     GroupSortType.shuffleDaily,
   ];
 
+  static GroupSortType artistsNameOf(MediaType artistType) => switch (artistType) {
+    MediaType.albumArtist => GroupSortType.albumArtist,
+    MediaType.composer => GroupSortType.composer,
+    _ => GroupSortType.artistsList,
+  };
+
   static List<GroupSortType> forArtists(MediaType artistType) => [
-    artistType == MediaType.albumArtist
-        ? GroupSortType.albumArtist
-        : artistType == MediaType.composer
-        ? GroupSortType.composer
-        : GroupSortType.artistsList,
+    artistsNameOf(artistType),
     artistType == MediaType.albumArtist
         ? GroupSortType.albumArtistSort
         : artistType == MediaType.composer
@@ -328,6 +330,11 @@ enum TrackTileItem {
   listenCount,
   latestListenDate,
   firstListenDate,
+  titleSort,
+  albumSort,
+  artistSort,
+  albumArtistSort,
+  composerSort,
 }
 
 enum TrackSearchFilter {
@@ -711,7 +718,7 @@ class QueueSourceYoutubeID extends QueueSourceBase<QueueSourceYoutubeIDEnum> {
 }
 
 enum TagField {
-  title(TagFieldMultiEdit.hidden),
+  title(TagFieldMultiEdit.always),
   artist(TagFieldMultiEdit.always),
   album(TagFieldMultiEdit.always),
   albumArtist(TagFieldMultiEdit.always),
@@ -741,7 +748,7 @@ enum TagField {
   tags(TagFieldMultiEdit.hidden), // -- edited by TrackStatsEditSections
   explicit(TagFieldMultiEdit.whenHasValues, isNumeric: true),
 
-  titleSort(TagFieldMultiEdit.hidden),
+  titleSort(TagFieldMultiEdit.whenHasValues),
   albumSort(TagFieldMultiEdit.whenHasValues),
   albumArtistSort(TagFieldMultiEdit.whenHasValues),
   artistSort(TagFieldMultiEdit.whenHasValues),

@@ -36,7 +36,8 @@ class MiniPlayerController {
   }
 
   bool get _immersiveModeEnabled => settings.hideStatusBarInExpandedMiniplayer.value;
-  bool get _defaultShouldDismissMiniplayer => settings.dismissibleMiniplayer.value;
+  // -- a party queue is shared, a swipe shouldnt clear it for everyone
+  bool get _defaultShouldDismissMiniplayer => settings.dismissibleMiniplayer.value && Player.inst.partyGate == null;
 
   final ytMiniplayerKey = GlobalKey<NamidaYTMiniplayerState>();
 
@@ -166,7 +167,9 @@ class MiniPlayerController {
       // -- to fix various issues (_offset and animation mismatch)
       WidgetsBinding.instance.addPostFrameCallback(
         (_) {
-          if (isInQueue) {
+          if (!hasCurrentItem) {
+            this.snapToMini(haptic: false, instant: true);
+          } else if (isInQueue) {
             this.snapToQueue();
           } else {
             this.snapToExpanded();
@@ -264,6 +267,7 @@ class MiniPlayerController {
   final _sActuationMulti = 1.5;
   double _sOffset = 0.0;
   double _sPrevOffset = 0.0;
+  bool _isSwipingQueueHeader = false;
   static const double kStParallax = 1.0;
   static const double kSiParallax = 1.15;
 
@@ -357,6 +361,7 @@ class MiniPlayerController {
 
   void onPointerDown(PointerDownEvent event) {
     _wasPointerCancelled = false;
+    _isSwipingQueueHeader = false;
     if (_isModifyingQueue) return;
     if (fromRootToPanel(event.position.dy) >= screenSize.height - _deadSpace) return;
 
@@ -372,6 +377,8 @@ class MiniPlayerController {
     final queuePositions = queueFollower.scrollController.positions;
     return _offset >= maxOffset * 2 && (queuePositions.isNotEmpty && queuePositions.first.pixels > 0.0);
   }
+
+  double get _queueTopInPanel => (WindowController.instance?.windowTitleBarHeightIfActive ?? 0.0) + 100.0 + topInset + 12.0;
 
   bool _canMinimizeMiniplayer(double dy) {
     if (_miniplayerIsWideScreen && animation.value <= 1 && dy > 0) {
@@ -390,6 +397,7 @@ class MiniPlayerController {
     _velocity.addPosition(event.timeStamp, fromRootToPanelOffset(event.position));
 
     if (_offset <= maxOffset) return;
+    if (_isSwipingQueueHeader) return;
 
     if (!isKuru) {
       if (isScrollbarThumbDragging && isInQueue) {
@@ -399,8 +407,7 @@ class MiniPlayerController {
 
     if (_isInsideQueue()) {
       // a rough estimation of the top area when inside queue.
-      if (fromRootToPanel(event.position.dy) >
-          ((WindowController.instance?.windowTitleBarHeightIfActive ?? 0) + 100 + _deadSpace + topInset + 12.0 + QueueChipHeaderRow.minHeight)) {
+      if (fromRootToPanel(event.position.dy) > _queueTopInPanel + _deadSpace + QueueChipHeaderRow.minHeight) {
         return;
       }
     }
@@ -446,7 +453,12 @@ class MiniPlayerController {
   void gestureDetectorOnVerticalDragEnd(DragEndDetails details) => verticalSnapping(toDragStart: _wasPointerCancelled);
 
   void gestureDetectorOnHorizontalDragStart(DragStartDetails details) {
-    if (_offset > maxOffset) return;
+    if (_offset > maxOffset) {
+      if (_prevOffset < maxOffset * 2) return;
+      if (fromRootToPanel(details.globalPosition.dy) > _queueTopInPanel) return;
+      _isSwipingQueueHeader = true;
+      snapToQueue(animateScrollController: false, haptic: false); // -- pointer moves before the swipe won could have dragged the panel a bit
+    }
 
     if (sAnim.isAnimating || _pendingSnapDir != null) {
       // -- a transition is still running (or done but waiting for the player to catch up), take over
@@ -461,7 +473,7 @@ class MiniPlayerController {
   }
 
   void gestureDetectorOnHorizontalDragUpdate(DragUpdateDetails details) {
-    if (_offset > maxOffset) return;
+    if (_offset > maxOffset && !_isSwipingQueueHeader) return;
     if (fromRootToPanel(details.globalPosition.dy) > screenSize.height - _deadSpace) return;
 
     _sOffset -= details.primaryDelta ?? 0.0;
@@ -471,7 +483,7 @@ class MiniPlayerController {
   }
 
   void gestureDetectorOnHorizontalDragEnd(DragEndDetails details) {
-    if (_offset > maxOffset) return;
+    if (_offset > maxOffset && !_isSwipingQueueHeader) return;
 
     if (_wasPointerCancelled) {
       _snapToCurrent();
@@ -562,14 +574,14 @@ class MiniPlayerController {
     await _snap(haptic: haptic, curve: Curves.fastEaseInToSlowEaseOut);
   }
 
-  void snapToMini({bool haptic = true}) async {
+  void snapToMini({bool haptic = true, bool instant = false}) async {
     if (!_screenValuesInitialized || _miniplayerIsWideScreen) return;
 
     WakelockController.inst.updateMiniplayerStatus(false);
     queueSearch.close();
     _offset = 0;
     bounceDown = false;
-    await _snap(haptic: haptic, curve: _bouncingCurve);
+    await _snap(haptic: haptic, curve: _bouncingCurve, duration: instant ? Duration.zero : _kSnapDuration);
   }
 
   /// set [enabled] to null to refresh based on default values.
@@ -619,11 +631,13 @@ class MiniPlayerController {
     VideoController.inst.updateShouldShowControls(animation.value);
   }
 
-  Future<void> _snap({bool haptic = true, required Curve curve}) async {
+  static const _kSnapDuration = Duration(milliseconds: 300);
+
+  Future<void> _snap({bool haptic = true, required Curve curve, Duration duration = _kSnapDuration}) async {
     await animateMiniplayer(
       _offset / maxOffset,
       curve: curve,
-      duration: const Duration(milliseconds: 300),
+      duration: duration,
     );
     bounceUp = false;
     if (haptic && (_prevOffset - _offset).abs() > _actuationOffset) VibratorController.interfaceHapticOrNull?.verylight();

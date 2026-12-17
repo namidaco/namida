@@ -101,8 +101,7 @@ class PartyPlayerBinder implements PartyStateListener, PartyPlayerGate {
 
   // ------------------------------------------------------------
 
-  /// [inheritLocalPause] keeps a paused player paused, for joining without a play intent.
-  Future<void> bind({bool inheritLocalPause = true, required bool listening}) async {
+  Future<void> bind({required bool listening}) async {
     if (_bound || _binding) return;
     _listening = listening;
     _binding = true;
@@ -110,8 +109,6 @@ class PartyPlayerBinder implements PartyStateListener, PartyPlayerGate {
     if (!_binding) return;
     _binding = false;
     _bound = true;
-    // -- joining a party is not a play command, a paused player stays paused until the user says otherwise
-    _locallyPaused = inheritLocalPause && !_player.isPlaying.value;
     _stash = _StashedPlayer(
       queue: _player.currentQueue.value.toList(),
       index: _player.currentIndex.value,
@@ -796,8 +793,9 @@ class PartyPlayerBinder implements PartyStateListener, PartyPlayerGate {
           entries.replaceRange(current + 1, entries.length, next);
         }
       case PartyQueueRewrite.removeDuplicates:
-        final seen = <Object>{};
-        entries.retainWhere((e) => seen.add(e.ytId ?? e.fingerprint ?? e.id));
+        Object keyOf(PartyEntry e) => e.ytId ?? e.fingerprint ?? e.id;
+        final seen = <Object>{if (currentEntry != null) keyOf(currentEntry)};
+        entries.retainWhere((e) => identical(e, currentEntry) || seen.add(keyOf(e)));
     }
     final anchor = state.anchor;
     final newIndex = currentEntry == null ? 0 : entries.indexOf(currentEntry);

@@ -46,6 +46,9 @@ class _TextFieldSuggestionsDropdownState extends State<TextFieldSuggestionsDropd
   String? _lastText;
   String? _lastQuery;
 
+  /// picked values and the text at focus aren't typed, item values stay unfiltered until the user types.
+  bool _isQueryTyped = false;
+
   @override
   void initState() {
     super.initState();
@@ -94,6 +97,7 @@ class _TextFieldSuggestionsDropdownState extends State<TextFieldSuggestionsDropd
   void _onFocusChanged() {
     if (_focusNode.hasFocus) {
       widget.controller.addListener(_onTextChanged);
+      _isQueryTyped = false;
       _refresh(force: true);
     } else {
       widget.controller.removeListener(_onTextChanged);
@@ -104,7 +108,10 @@ class _TextFieldSuggestionsDropdownState extends State<TextFieldSuggestionsDropd
     }
   }
 
-  void _onTextChanged() => _refresh();
+  void _onTextChanged() {
+    if (widget.controller.text != _lastText) _isQueryTyped = true;
+    _refresh();
+  }
 
   void _onTapOutside(PointerDownEvent event) => _hide();
 
@@ -126,9 +133,10 @@ class _TextFieldSuggestionsDropdownState extends State<TextFieldSuggestionsDropd
       values: values,
       query: parsed.query,
       excludeLowercased: parsed.excludeLowercased,
+      filterItemValues: _isQueryTyped,
     );
     _results.value = results;
-    final isOnlyTypedValue = results.length == 1 && values.values[results[0]] == parsed.query;
+    final isOnlyTypedValue = results.length == 1 && values.valueAt(results[0]) == parsed.query;
     results.isEmpty || isOnlyTypedValue ? _hide() : _show();
   }
 
@@ -138,6 +146,7 @@ class _TextFieldSuggestionsDropdownState extends State<TextFieldSuggestionsDropd
       suggestion: value,
       separatorsRegex: _separatorsRegex,
     );
+    _isQueryTyped = false;
     _hide();
     widget.onChanged?.call(widget.controller.text);
   }
@@ -258,7 +267,7 @@ class _SuggestionsList extends StatelessWidget {
               margin: const EdgeInsets.symmetric(horizontal: 8.0),
               padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 8.0),
               alignment: Alignment.centerLeft,
-              onTap: () => onTap(values.values[valueIndex]),
+              onTap: () => onTap(values.valueAt(valueIndex)),
               child: NamidaText(
                 values.labelAt(valueIndex),
                 style: NText.small,
@@ -303,7 +312,7 @@ class TextSuggestionsChipsRow extends StatelessWidget {
               borderRadius: 99.0,
               bgColor: const NColors(.secondaryContainer, opacity: 0.25),
               padding: const EdgeInsets.symmetric(horizontal: 10.0),
-              onTap: () => onTap(values.values[valueIndex]),
+              onTap: () => onTap(values.valueAt(valueIndex)),
               child: Align(
                 alignment: Alignment.center,
                 widthFactor: 1.0,

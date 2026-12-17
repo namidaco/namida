@@ -988,6 +988,7 @@ class Indexer<T extends Track> {
 
     final currentTrack = Player.inst.currentTrack?.track;
     Track? linkChangedCurrentTrack;
+    final tracksToReExtractColors = <String, Track>{};
 
     for (final e in tracksMap.entries) {
       final ot = e.key;
@@ -1006,11 +1007,10 @@ class Indexer<T extends Track> {
       }
       TrackTileManager.rebuildTrackInfo(ot);
 
-      if (artworkWasEdited) {
-        // artwork extraction is not our business
-        CurrentColor.inst.reExtractTrackColorPalette(track: ot, newNC: null, imagePath: ot.pathToImage);
-      }
+      if (artworkWasEdited) tracksToReExtractColors[ot.pathToImage] = ot;
     }
+    // artwork extraction is not our business
+    if (tracksToReExtractColors.isNotEmpty) CurrentColor.inst.setTrackColorPalettes(tracksToReExtractColors.values, networkArtworkInfo: null, newNC: null);
     _addTheseTracksToAlbumGenreArtistEtc(finalNewOldTracks);
     _sortAndRefreshTracks();
     tracksInfoList.refresh();

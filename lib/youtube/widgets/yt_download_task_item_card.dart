@@ -117,12 +117,13 @@ class _YTDownloadTaskItemCardState extends State<YTDownloadTaskItemCard> {
     );
   }
 
-  void _onRestartTap(YoutubeItemDownloadConfig oldConfig, YoutubeItemDownloadConfig newConfig, DownloadTaskGroupName newGroupName) {
+  void _onRestartTap(YoutubeItemDownloadConfig oldConfig, YoutubeItemDownloadConfig newConfig, DownloadTaskGroupName newGroupName, {required bool replaceExisting}) {
     YoutubeController.inst.restartDownloadTask(
       groupName: widget.groupName,
       oldConfig: oldConfig,
       newGroupName: newGroupName,
       newConfig: newConfig,
+      replaceExisting: replaceExisting,
       onFileDownloaded: _onFileDownloaded,
       onOldFileDeleted: _onOldFileDeleted,
     );
@@ -298,12 +299,11 @@ class _YTDownloadTaskItemCardState extends State<YTDownloadTaskItemCard> {
       streamInfoItem: config.streamInfoItem,
       playlistId: config.playlistId,
       initialGroupName: widget.groupName.groupName,
-      showSpecificFileOptionsInEditTagDialog: false,
       videoId: config.id.videoId,
       initialItemConfig: config,
       confirmButtonText: lang.restart,
       onConfirmButtonTap: (_, newConfig) {
-        _onRestartTap(config, newConfig, newConfig.groupName);
+        _onRestartTap(config, newConfig, newConfig.groupName, replaceExisting: false);
         return true;
       },
     );
@@ -581,7 +581,7 @@ class _YTDownloadTaskItemCardState extends State<YTDownloadTaskItemCard> {
                                             icon: Broken.refresh,
                                             onTap: () async {
                                               final confirmation = await _confirmOperation(operationTitle: lang.restart);
-                                              if (confirmation.confirmed) _onRestartTap(item, item, widget.groupName);
+                                              if (confirmation.confirmed) _onRestartTap(item, item, widget.groupName, replaceExisting: true);
                                             },
                                           )
                                         : willBeDownloaded || isDownloading || isFetching

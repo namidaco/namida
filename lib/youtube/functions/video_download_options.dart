@@ -21,8 +21,6 @@ Future<void> showVideoDownloadOptionsSheet({
   required String? videoUploader,
   required Map<String, String?> tagMaps,
   Map<FFMPEGTagField, String?>? tagMapsForFillingInfoOnly,
-  required bool showSpecificFileOptions,
-  Rxn<List<String>>? sponsorSegmentsCategories,
   Widget Function(TextEditingController? Function() currentControllerFn, Function(String text) onChanged)? preWidget,
 }) async {
   final controllersMap = {for (final t in FFMPEGTagField.values) t.tagKey: TextEditingController(text: tagMaps[t.tagKey] ?? tagMapsForFillingInfoOnly?[t])};
@@ -105,47 +103,6 @@ Future<void> showVideoDownloadOptionsSheet({
             Expanded(
               child: SuperSmoothListView(
                 children: [
-                  if (showSpecificFileOptions) ...[
-                    Obx(
-                      (context) => CustomSwitchListTile(
-                        icon: Broken.tick_circle,
-                        title: lang.keepCachedVersions,
-                        value: settings.downloadFilesKeepCachedVersions.valueR,
-                        onChanged: (isTrue) => settings.downloadFilesKeepCachedVersions.save(!isTrue),
-                      ),
-                    ),
-                    Obx(
-                      (context) => CustomSwitchListTile(
-                        icon: Broken.calendar_edit,
-                        title: lang.setFileLastModifiedAsVideoUploadDate,
-                        value: settings.downloadFilesWriteUploadDate.valueR,
-                        onChanged: (isTrue) => settings.downloadFilesWriteUploadDate.save(!isTrue),
-                      ),
-                    ),
-                    Obx(
-                      (context) => CustomSwitchListTile(
-                        icon: Broken.music_library_2,
-                        title: lang.addAudioToLocalLibrary,
-                        value: settings.downloadAddAudioToLocalLibrary.valueR,
-                        onChanged: (isTrue) => settings.downloadAddAudioToLocalLibrary.save(!isTrue),
-                      ),
-                    ),
-                    Obx(
-                      (context) => CustomSwitchListTile(
-                        icon: Broken.crop,
-                        title: lang.splitByChapters,
-                        subtitle: lang.splitByChaptersSubtitle,
-                        value: settings.youtube.splitDownloadsByChapters.valueR,
-                        onChanged: (isTrue) => settings.youtube.splitDownloadsByChapters.save(!isTrue),
-                      ),
-                    ),
-                    if (sponsorSegmentsCategories != null)
-                      YTDownloadSponsorBlockTile(
-                        categoriesOverride: sponsorSegmentsCategories,
-                      ),
-                    const SizedBox(height: 8.0),
-                    const NamidaContainerDivider(),
-                  ],
                   const SizedBox(height: 12.0),
                   ...[
                     getTextChip(FFMPEGTagField.title),
@@ -241,6 +198,141 @@ Future<void> showVideoDownloadOptionsSheet({
   );
   for (final c in controllersMap.values) {
     c.dispose();
+  }
+}
+
+class YTDownloadOptionsDialog extends StatelessWidget {
+  final Rxn<List<String>> sponsorSegmentsCategories;
+  final bool showFileOptions;
+  final bool showAutoExtract;
+  final bool showSplitByChapters;
+  final String Function()? localPlaylistNameR;
+  final Widget? footer;
+
+  const YTDownloadOptionsDialog({
+    super.key,
+    required this.sponsorSegmentsCategories,
+    this.showFileOptions = true,
+    this.showAutoExtract = false,
+    this.showSplitByChapters = true,
+    this.localPlaylistNameR,
+    this.footer,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final localPlaylistNameR = this.localPlaylistNameR;
+    final footer = this.footer;
+    return CustomBlurryDialog(
+      horizontalInset: 32.0,
+      title: lang.configure,
+      titleWidgetInPadding: Row(
+        children: [
+          const Icon(
+            Broken.setting_3,
+            size: 28.0,
+          ),
+          const SizedBox(width: 8.0),
+          Expanded(
+            child: NamidaText(
+              lang.configure,
+              style: NText.large,
+            ),
+          ),
+        ],
+      ),
+      normalTitleStyle: true,
+      actions: [
+        NamidaButton(
+          text: lang.done,
+          onTap: NamidaNavigator.inst.closeDialog,
+        ),
+      ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SizedBox(height: 6.0),
+          if (showFileOptions) ...[
+            if (showAutoExtract)
+              ObxO(
+                rx: settings.youtube.autoExtractVideoTagsFromInfo,
+                builder: (context, autoExtractVideoTagsFromInfo) => CustomSwitchListTile(
+                  icon: Broken.magicpen,
+                  title: lang.autoExtractTitleAndArtistFromVideoTitle,
+                  value: autoExtractVideoTagsFromInfo,
+                  onChanged: (isTrue) => settings.youtube.autoExtractVideoTagsFromInfo.save(!isTrue),
+                ),
+              ),
+            ObxO(
+              rx: settings.downloadFilesKeepCachedVersions,
+              builder: (context, downloadFilesKeepCachedVersions) => CustomSwitchListTile(
+                icon: Broken.copy,
+                title: lang.keepCachedVersions,
+                value: downloadFilesKeepCachedVersions,
+                onChanged: (isTrue) => settings.downloadFilesKeepCachedVersions.save(!isTrue),
+              ),
+            ),
+            ObxO(
+              rx: settings.downloadFilesWriteUploadDate,
+              builder: (context, downloadFilesWriteUploadDate) => CustomSwitchListTile(
+                icon: Broken.calendar_edit,
+                title: lang.setFileLastModifiedAsVideoUploadDate,
+                value: downloadFilesWriteUploadDate,
+                onChanged: (isTrue) => settings.downloadFilesWriteUploadDate.save(!isTrue),
+              ),
+            ),
+            if (showSplitByChapters)
+              ObxO(
+                rx: settings.youtube.splitDownloadsByChapters,
+                builder: (context, splitDownloadsByChapters) => CustomSwitchListTile(
+                  icon: Broken.crop,
+                  title: lang.splitByChapters,
+                  subtitle: lang.splitByChaptersSubtitle,
+                  value: splitDownloadsByChapters,
+                  onChanged: (isTrue) => settings.youtube.splitDownloadsByChapters.save(!isTrue),
+                ),
+              ),
+            YTDownloadSponsorBlockTile(
+              categoriesOverride: sponsorSegmentsCategories,
+            ),
+            ObxO(
+              rx: settings.downloadAddAudioToLocalLibrary,
+              builder: (context, addAudioToLocalLibrary) => CustomSwitchListTile(
+                enabled: true,
+                icon: Broken.music_library_2,
+                title: lang.addAudioToLocalLibrary,
+                value: addAudioToLocalLibrary,
+                onChanged: (isTrue) => settings.downloadAddAudioToLocalLibrary.save(!isTrue),
+              ),
+            ),
+            if (localPlaylistNameR != null)
+              Obx(
+                (context) {
+                  final addAudioToLocalLibrary = settings.downloadAddAudioToLocalLibrary.valueR;
+                  return CustomSwitchListTile(
+                    enabled: addAudioToLocalLibrary,
+                    icon: Broken.music_playlist,
+                    title: lang.addToPlaylist,
+                    subtitle: localPlaylistNameR(),
+                    value: addAudioToLocalLibrary && settings.downloadAddToLocalPlaylist.valueR,
+                    onChanged: (isTrue) => settings.downloadAddToLocalPlaylist.save(!isTrue),
+                  );
+                },
+              ),
+            ObxO(
+              rx: settings.downloadOverrideOldFiles,
+              builder: (context, override) => CustomSwitchListTile(
+                icon: Broken.danger,
+                title: lang.overrideOldFilesInTheSameFolder,
+                value: override,
+                onChanged: (isTrue) => settings.downloadOverrideOldFiles.save(!isTrue),
+              ),
+            ),
+          ],
+          ?footer,
+        ],
+      ),
+    );
   }
 }
 

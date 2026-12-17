@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import 'package:namida/class/track.dart';
 import 'package:namida/controller/player_controller.dart';
 import 'package:namida/core/extensions.dart';
 import 'package:namida/core/icon_fonts/broken_icons.dart';
@@ -25,6 +26,8 @@ class QueueScrollFollower {
   bool _isFollowScheduled = false;
   bool _isAutoSkipScheduled = false;
   int _runningAnimations = 0;
+  Playable? _placedItem;
+  double? _placedItemStart;
 
   void dispose() {
     scrollController.removeListener(_onScrolled);
@@ -47,19 +50,25 @@ class QueueScrollFollower {
       final wasAutoSkip = _isAutoSkipScheduled;
       _isFollowScheduled = false;
       _isAutoSkipScheduled = false;
-      if (wasAutoSkip || !_isCurrentItemInComfortZone()) {
-        animateToCurrentItem();
+      final itemStart = currentItemStart();
+      final didItemMove = Player.inst.currentItem.value != _placedItem || itemStart != _placedItemStart;
+      if (itemStart != null && (wasAutoSkip || (didItemMove && !_isItemInComfortZone(itemStart)))) {
+        _animateToItem(itemStart);
       } else {
+        _rememberPlacedItem(itemStart);
         _updateArrowIcon();
       }
     });
   }
 
-  bool _isCurrentItemInComfortZone() {
+  void _rememberPlacedItem(double? itemStart) {
+    _placedItem = Player.inst.currentItem.value;
+    _placedItemStart = itemStart;
+  }
+
+  bool _isItemInComfortZone(double itemStart) {
     final position = scrollController.positions.lastOrNull;
     if (position == null || !position.hasContentDimensions) return false;
-    final itemStart = currentItemStart();
-    if (itemStart == null) return true;
     final viewport = position.viewportDimension;
     final itemOffsetInViewport = itemStart - position.pixels;
     return itemOffsetInViewport >= viewport * _kComfortZoneStart && itemOffsetInViewport <= viewport * _kComfortZoneEnd;
@@ -70,7 +79,9 @@ class QueueScrollFollower {
     final position = scrollController.positions.lastOrNull;
     if (position == null || !position.hasContentDimensions) return;
     _isFollowing = true;
-    final target = _currentItemScrollOffset(position) ?? position.minScrollExtent;
+    final itemStart = currentItemStart();
+    _rememberPlacedItem(itemStart);
+    final target = itemStart == null ? position.minScrollExtent : _itemScrollOffset(itemStart, position);
     position.jumpTo(target);
     _updateArrowIcon();
   }
@@ -85,10 +96,16 @@ class QueueScrollFollower {
   }
 
   Future<void> animateToCurrentItem() async {
+    final itemStart = currentItemStart();
+    if (itemStart == null) return;
+    await _animateToItem(itemStart);
+  }
+
+  Future<void> _animateToItem(double itemStart) async {
     final position = scrollController.positions.lastOrNull;
     if (position == null || !position.hasContentDimensions) return;
-    final target = _currentItemScrollOffset(position);
-    if (target == null) return;
+    _rememberPlacedItem(itemStart);
+    final target = _itemScrollOffset(itemStart, position);
     _isFollowing = true;
     if (position.pixels == target) {
       _updateArrowIcon();

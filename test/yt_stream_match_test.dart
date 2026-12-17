@@ -5,6 +5,8 @@ import 'package:youtipie/class/streams/audio_track.dart';
 import 'package:youtipie/class/streams/codec_info.dart';
 import 'package:youtipie/class/streams/video_stream.dart';
 
+import 'package:namida/youtube/class/download_task_base.dart';
+import 'package:namida/youtube/class/youtube_item_download_config.dart';
 import 'package:namida/youtube/controller/youtube_controller.dart';
 
 void main() {
@@ -53,6 +55,53 @@ void main() {
       requestedWithCookies: false,
     );
   }
+
+  group('editing download streams', () {
+    final both = YoutubeItemDownloadConfig.cache(
+      id: const DownloadTaskVideoId(videoId: 'video'),
+      groupName: const DownloadTaskGroupName.defaulty(),
+      title: 'title',
+      streamInfoItem: null,
+      audioOnly: false,
+    ).copyWith(videoStream: video(137, height: 1080), audioStream: audio(140), prefferedVideoQualityID: '137', prefferedAudioQualityID: '140');
+
+    test('explicit media choices survive either global default', () {
+      for (final audioOnly in [true, false]) {
+        for (final includeAudio in [true, false]) {
+          for (final includeVideo in [true, false]) {
+            final item = both.copyWith(fetchMissingAudio: includeAudio, fetchMissingVideo: includeVideo);
+            expect(item.wantsAudio, includeAudio);
+            expect(item.wantsVideo(audioOnlyDefault: audioOnly), includeVideo);
+            expect(item.audioStream != null, includeAudio);
+            expect(item.videoStream != null, includeVideo);
+            expect(item.prefferedAudioQualityID != null, includeAudio);
+            expect(item.prefferedVideoQualityID != null, includeVideo);
+          }
+        }
+      }
+      expect(both.videoStream, isNotNull);
+      expect(both.audioStream, isNotNull);
+    });
+
+    test('legacy tasks infer the media from their saved streams', () {
+      final map = both.toJson()
+        ..remove('fetchMissingAudio')
+        ..remove('fetchMissingVideo');
+      final item = YoutubeItemDownloadConfig.fromJson(map);
+      item.videoStream = both.videoStream;
+      item.audioStream = null;
+      expect(item.wantsAudio, isFalse);
+      expect(item.wantsVideo(audioOnlyDefault: true), isTrue);
+      item.audioStream = both.audioStream;
+      item.videoStream = null;
+      expect(item.wantsAudio, isTrue);
+      expect(item.wantsVideo(audioOnlyDefault: false), isFalse);
+      item.audioStream = null;
+      expect(item.wantsAudio, isTrue);
+      expect(item.wantsVideo(audioOnlyDefault: false), isTrue);
+      expect(item.wantsVideo(audioOnlyDefault: true), isFalse);
+    });
+  });
 
   group('matchAudioStreamOrSimilar', () {
     final singleTrackOpus = audio(251);

@@ -9,6 +9,7 @@ class SettingsCard extends StatelessWidget {
   final Widget? trailing;
   final String title;
   final String? subtitle;
+  final Widget? subtitleWidget;
   final IconData? icon;
 
   const SettingsCard({
@@ -17,6 +18,7 @@ class SettingsCard extends StatelessWidget {
     this.childRaw,
     required this.title,
     required this.subtitle,
+    this.subtitleWidget,
     this.icon,
     this.trailing,
   });
@@ -68,6 +70,7 @@ class SettingsCard extends StatelessWidget {
                           '⤷ ${subtitle!}',
                           style: NText.small,
                         ),
+                      ?subtitleWidget,
                     ],
                   ),
                 ),

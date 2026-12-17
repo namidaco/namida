@@ -378,6 +378,8 @@ class _HeaderCard extends StatelessWidget {
       controller.leave();
       return;
     }
+    // -- the relay runs on this device, the party cant continue without it
+    final canContinueWithoutMe = !controller.isLanParty;
     NamidaNavigator.inst.navigateDialog(
       dialog: CustomBlurryDialog(
         icon: Broken.logout,
@@ -389,15 +391,16 @@ class _HeaderCard extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            CustomListTile(
-              icon: Broken.logout,
-              title: lang.partyLeave,
-              subtitle: lang.partyLeaveSubtitle,
-              onTap: () {
-                NamidaNavigator.inst.closeDialog();
-                controller.leave();
-              },
-            ),
+            if (canContinueWithoutMe)
+              CustomListTile(
+                icon: Broken.logout,
+                title: lang.partyLeave,
+                subtitle: lang.partyLeaveSubtitle,
+                onTap: () {
+                  NamidaNavigator.inst.closeDialog();
+                  controller.leave();
+                },
+              ),
             CustomListTile(
               icon: Broken.close_circle,
               title: lang.partyCloseForEveryone,
@@ -421,21 +424,17 @@ class _HeaderCard extends StatelessWidget {
         final code = controller.code ?? '';
         final inviteLink = controller.inviteLink;
         final roomName = controller.state.roomName;
+        // -- the queue beside already shows it next to what's playing
+        final isQueueBeside = Dimensions.inst.showSubpageInfoAtSideContext(context);
+        final syncStateChip = isQueueBeside ? null : const _SyncStateChip(padding: EdgeInsets.only(top: 4.0));
         return SettingsCard(
           icon: Broken.people,
           title: roomName.isEmpty ? lang.partyListeningParty : roomName,
           subtitle: null,
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const _SyncStateChip(
-                padding: EdgeInsetsDirectional.only(end: 6.0),
-              ),
-              ObxO(
-                rx: controller.status,
-                builder: (context, status) => _StatusChip(status: status),
-              ),
-            ],
+          subtitleWidget: syncStateChip,
+          trailing: ObxO(
+            rx: controller.status,
+            builder: (context, status) => _StatusChip(status: status),
           ),
           child: Column(
             children: [
@@ -908,97 +907,151 @@ class _InviteSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final link = inviteLink;
+    const qrSize = 102.0;
+    const qrPadding = 6.0;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
-      child: Column(
+      padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 8.0),
+      child: Row(
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  mainAxisSize: .min,
-                  children: [
-                    NamidaInkWell(
-                      onTap: () => NamidaUtils.copyToClipboard(content: code, title: lang.partyCode),
-                      borderRadius: 10.0,
-                      padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 8.0),
-                      bgColor: const NColors(.card, opacity: 0.4),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Row(
-                            children: [
-                              NamidaText(
-                                lang.partyCode,
-                                style: NText.small,
-                              ),
-                              const SizedBox(width: 6.0),
-                              Icon(
-                                Broken.copy,
-                                size: 14.0,
-                                color: NText.small.of(context).color,
-                              ),
-                            ],
-                          ),
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            alignment: AlignmentDirectional.centerStart,
-                            child: Text(
-                              code,
-                              style: NText.large.of(context).copyWith(fontSize: 26.0, letterSpacing: 4.0),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 6.0),
-                    Row(
+          Expanded(
+            child: NContainer(
+              alignment: Alignment.center,
+              constraints: BoxConstraints(minHeight: link == null ? 0 : qrSize + qrPadding * 2),
+              decoration: (colors) => BoxDecoration(
+                color: colors.card.withOpacityExt(0.4),
+                borderRadius: BorderRadius.circular(10.0.multipliedRadius),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _InviteCopyRow(
+                    onTap: () => NamidaUtils.copyToClipboard(content: code, title: lang.partyCode),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        Expanded(
-                          child: NamidaInkWellButton(
-                            centered: true,
-                            sizeMultiplier: 0.95,
-                            icon: Broken.link_1,
-                            text: lang.partyInviteLink,
-                            enabled: link != null,
-                            onTap: () => NamidaUtils.copyToClipboard(content: link!, title: lang.partyInviteLink),
-                          ),
+                        NamidaText(
+                          lang.partyCode,
+                          style: NText.small,
                         ),
-                        const SizedBox(width: 4.0),
-                        Expanded(
-                          child: NamidaInkWellButton(
-                            centered: true,
-                            sizeMultiplier: 0.95,
-                            icon: Broken.share,
-                            text: lang.share,
-                            enabled: link != null,
-                            onTap: () => NamidaUtils.shareText(PartyController.inst.inviteText ?? link!),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Text(
+                            code,
+                            style: NText.large.of(context).copyWith(fontSize: 26.0, letterSpacing: 4.0),
                           ),
                         ),
                       ],
                     ),
+                  ),
+                  if (link != null) ...[
+                    const NamidaContainerDivider(
+                      margin: EdgeInsets.symmetric(horizontal: 10.0, vertical: 2.0),
+                    ),
+                    _InviteLinkRow(link: link),
                   ],
-                ),
+                ],
               ),
-              if (link != null) ...[
-                const SizedBox(width: 14.0),
-                NamidaInkWell(
-                  onTap: () => _showQrCode(link),
-                  bgColor: NColors.fixed(Colors.white),
-                  borderRadius: 10.0,
-                  padding: const EdgeInsets.all(6.0),
+            ),
+          ),
+          if (link != null) ...[
+            const SizedBox(width: 8.0),
+            NamidaInkWell(
+              onTap: () => _showQrCode(link),
+              bgColor: NColors.fixed(Colors.white),
+              borderRadius: 10.0,
+              alignment: Alignment.center,
+              padding: const EdgeInsets.all(qrPadding),
+              child: SizedBox.square(
+                dimension: qrSize,
+                child: Center(
                   child: RepaintBoundary(
                     child: _CrispQr(
                       data: link,
-                      maxSize: 102.0,
+                      maxSize: qrSize,
                       backgroundColor: Colors.white.withOpacityExt(0.8),
                     ),
                   ),
                 ),
-              ],
-            ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _InviteLinkRow extends StatelessWidget {
+  final String link;
+
+  const _InviteLinkRow({required this.link});
+
+  @override
+  Widget build(BuildContext context) {
+    final linkText = link.replaceFirst('https://', '');
+    return _InviteCopyRow(
+      onTap: () => NamidaUtils.copyToClipboard(content: link, title: lang.partyInviteLink),
+      trailing: NamidaIconButton(
+        icon: Broken.share,
+        iconSize: 18.0,
+        padding: const EdgeInsetsDirectional.only(start: 2.0),
+        tooltip: () => lang.share,
+        onPressed: () => NamidaUtils.shareText(PartyController.inst.inviteText ?? link),
+      ),
+      child: Row(
+        children: [
+          NIcon(
+            Broken.link_1,
+            size: 16.0,
+            color: NColors.defaultIcon(),
           ),
+          const SizedBox(width: 6.0),
+          Expanded(
+            child: NamidaText(
+              linkText,
+              style: NText.small,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _InviteCopyRow extends StatelessWidget {
+  final void Function() onTap;
+  final Widget? trailing;
+  final Widget child;
+
+  const _InviteCopyRow({
+    required this.onTap,
+    this.trailing,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final trailingWidget =
+        trailing ??
+        const NIcon(
+          Broken.copy,
+          size: 18.0,
+          color: NColors.secondary,
+        );
+    return NamidaInkWell(
+      onTap: onTap,
+      borderRadius: 10.0,
+      padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 8.0),
+      child: Row(
+        children: [
+          Expanded(child: child),
+          const SizedBox(width: 6.0),
+          trailingWidget,
         ],
       ),
     );

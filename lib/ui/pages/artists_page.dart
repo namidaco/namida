@@ -57,12 +57,7 @@ class ArtistsPage extends StatelessWidget with NamidaRouteWidget {
         case GroupSortType.artistsList:
         case GroupSortType.albumArtist:
         case GroupSortType.composer:
-          newArtistSort = switch (type) {
-            MediaType.artist => GroupSortType.artistsList,
-            MediaType.albumArtist => GroupSortType.albumArtist,
-            MediaType.composer => GroupSortType.composer,
-            _ => null,
-          };
+          newArtistSort = GroupSortType.artistsNameOf(type);
         default:
           null;
       }
@@ -134,6 +129,7 @@ class ArtistsPage extends StatelessWidget with NamidaRouteWidget {
 
               final sortTextIsUseless =
                   sort == GroupSortType.artistsList ||
+                  sort == GroupSortType.artistsNameOf(artistType) ||
                   (countPerRowResolved == 1 && (sort == GroupSortType.albumsCount || sort == GroupSortType.numberOfTracks || sort == GroupSortType.duration));
               final extraTextResolver = sortTextIsUseless ? null : SearchSortController.inst.getArtistsExtraTextResolver(artistType, sort);
 

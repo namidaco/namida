@@ -2489,6 +2489,11 @@ extension TrackTileItemL10n on TrackTileItem {
     TrackTileItem.listenCount => lang.totalListens,
     TrackTileItem.latestListenDate => lang.recentListens,
     TrackTileItem.firstListenDate => lang.firstListen,
+    TrackTileItem.titleSort => TagField.titleSort.toText(),
+    TrackTileItem.albumSort => TagField.albumSort.toText(),
+    TrackTileItem.artistSort => TagField.artistSort.toText(),
+    TrackTileItem.albumArtistSort => TagField.albumArtistSort.toText(),
+    TrackTileItem.composerSort => TagField.composerSort.toText(),
   };
 
   IconData toIcon() => switch (this) {
@@ -2529,6 +2534,11 @@ extension TrackTileItemL10n on TrackTileItem {
     TrackTileItem.listenCount => Broken.award,
     TrackTileItem.latestListenDate => Broken.clock,
     TrackTileItem.firstListenDate => Broken.calendar_search,
+    TrackTileItem.titleSort => TagField.titleSort.toIcon(),
+    TrackTileItem.albumSort => TagField.albumSort.toIcon(),
+    TrackTileItem.artistSort => TagField.artistSort.toIcon(),
+    TrackTileItem.albumArtistSort => TagField.albumArtistSort.toIcon(),
+    TrackTileItem.composerSort => TagField.composerSort.toIcon(),
   };
 }
 

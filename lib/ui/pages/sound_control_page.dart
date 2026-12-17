@@ -11,6 +11,7 @@ import 'package:just_audio/just_audio.dart' show BitPerfectStatusMessage, BitPer
 
 import 'package:namida/base/setting_subpage_provider.dart';
 import 'package:namida/class/custom_mpv_player.dart';
+import 'package:namida/class/equalizer_device_link.dart';
 import 'package:namida/class/player_config_preset.dart';
 import 'package:namida/class/player_config_target.dart';
 import 'package:namida/class/track.dart';

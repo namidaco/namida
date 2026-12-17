@@ -22,6 +22,39 @@ void _showPartyError(String message, {String? errorCode, void Function()? onMana
   );
 }
 
+Future<String?> _promptPartyText({required String title, required String hintText, required IconData icon, bool obscureText = false}) {
+  final controller = TextEditingController();
+  final completer = Completer<String?>();
+  NamidaNavigator.inst.navigateDialog(
+    onDisposing: () {
+      controller.dispose();
+      if (!completer.isCompleted) completer.complete(null);
+    },
+    dialog: CustomBlurryDialog(
+      title: title,
+      actions: [
+        const CancelButton(),
+        NamidaButton(
+          text: lang.confirm,
+          onTap: () {
+            completer.complete(controller.text.nullifyEmpty());
+            NamidaNavigator.inst.closeDialog();
+          },
+        ),
+      ],
+      child: CustomTagTextField(
+        controller: controller,
+        hintText: hintText,
+        labelText: '',
+        icon: icon,
+        obscureText: obscureText,
+        maxLines: 1,
+      ),
+    ),
+  );
+  return completer.future;
+}
+
 /// only shown for servers that gate room creation, tapping it manages the membership.
 class _MembershipTile extends StatelessWidget {
   final Future<bool?> requiresMembership;
@@ -283,7 +316,7 @@ class _CreateCard extends StatefulWidget {
 }
 
 class _CreateCardState extends State<_CreateCard> {
-  final _nameController = TextEditingController();
+  final _nameController = TextEditingController(text: settings.party.createName.value);
   final _passwordController = TextEditingController();
   final _serverController = TextEditingController(text: PartyController.preferredServer.toString());
   final _serverPasswordController = TextEditingController();
@@ -368,6 +401,8 @@ class _CreateCardState extends State<_CreateCard> {
   }
 
   Future<void> _create() async {
+    final roomName = _nameController.text.trim().nullifyEmpty();
+    settings.party.createName.save(roomName);
     if (_hostOnThisDevice) return _createOnThisDevice();
     final serverText = _serverController.text.trim();
     final server = serverText.isEmpty ? PartyController.defaultServer : Uri.tryParse(serverText);
@@ -566,11 +601,9 @@ class _JoinCardState extends State<_JoinCard> {
   }
 
   Future<void> _join() async {
-    final invite = PartyController.parseInvite(_inviteController.text);
-    if (invite == null) {
-      _showPartyError(lang.partyInvalidInvite);
-      return;
-    }
+    final text = _inviteController.text;
+    final invite = PartyController.parseInvite(text) ?? await _inviteFromServerAddress(text);
+    if (invite == null || !mounted) return;
     setState(() => _isLoading = true);
     await PartyController.inst.joinRoom(
       server: invite.server,
@@ -579,6 +612,23 @@ class _JoinCardState extends State<_JoinCard> {
       listening: _listening,
     );
     if (mounted) setState(() => _isLoading = false);
+  }
+
+  /// a typed ip carries no code, so it gets asked.
+  Future<PartyInvite?> _inviteFromServerAddress(String text) async {
+    final server = PartyController.parseServerAddress(text);
+    if (server == null) {
+      _showPartyError(lang.partyInvalidInvite);
+      return null;
+    }
+    final codeText = await _promptPartyText(title: server.host, hintText: lang.partyCode, icon: Broken.hashtag);
+    if (codeText == null) return null;
+    final code = PartyController.parseRoomCode(codeText);
+    if (code == null) {
+      _showPartyError(lang.partyInvalidInvite);
+      return null;
+    }
+    return PartyInvite(server, code);
   }
 
   @override
@@ -646,7 +696,12 @@ class _BrowseSectionState extends State<_BrowseSection> {
     if (_isLoading) return;
     String? password;
     if (room.hasPassword) {
-      password = await _promptPassword(room.name);
+      password = await _promptPartyText(
+        title: room.name,
+        hintText: lang.partyRoomPassword,
+        icon: Broken.key,
+        obscureText: true,
+      );
       if (password == null) return;
     }
     setState(() => _isLoading = true);
@@ -657,39 +712,6 @@ class _BrowseSectionState extends State<_BrowseSection> {
       listening: settings.party.listenOnThisDevice.value,
     );
     if (mounted) setState(() => _isLoading = false);
-  }
-
-  Future<String?> _promptPassword(String roomName) {
-    final controller = TextEditingController();
-    final completer = Completer<String?>();
-    NamidaNavigator.inst.navigateDialog(
-      onDisposing: () {
-        controller.dispose();
-        if (!completer.isCompleted) completer.complete(null);
-      },
-      dialog: CustomBlurryDialog(
-        title: roomName,
-        actions: [
-          const CancelButton(),
-          NamidaButton(
-            text: lang.confirm,
-            onTap: () {
-              completer.complete(controller.text.nullifyEmpty());
-              NamidaNavigator.inst.closeDialog();
-            },
-          ),
-        ],
-        child: CustomTagTextField(
-          controller: controller,
-          hintText: lang.partyRoomPassword,
-          labelText: '',
-          icon: Broken.key,
-          obscureText: true,
-          maxLines: 1,
-        ),
-      ),
-    );
-    return completer.future;
   }
 
   @override

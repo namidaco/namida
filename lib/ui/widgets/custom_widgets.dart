@@ -7002,6 +7002,7 @@ class RepeatModeIconButton extends StatelessWidget {
   // }
 
   Iterable<Widget> _popupChildren(BuildContext context) {
+    final enabledBgColor = NamidaNavigator.inheritedColorOf(context).withOpacityExt(0.2);
     return PlayerRepeatMode.values.map(
       (repeatMode) {
         final enabled = repeatMode == (Player.inst.forcedRepeatMode.value ?? settings.player.repeatMode.value);
@@ -7014,7 +7015,7 @@ class RepeatModeIconButton extends StatelessWidget {
           child: NamidaInkWell(
             padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 8.0),
             borderRadius: 12.0,
-            bgColor: NColors.fixed(enabled ? CurrentColor.inst.color.withOpacityExt(0.2) : null),
+            bgColor: NColors.fixed(enabled ? enabledBgColor : null),
             onTap: () {
               final times = repeatMode == PlayerRepeatMode.forNtimes ? _numberOfRepeats.value : null;
               Player.inst.setRepeatMode(repeatMode, times: times);
@@ -9424,9 +9425,12 @@ class NamidaToggleCard extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (icon != null) ...[
-                  Icon(
-                    icon,
-                    size: titleIconSize,
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Icon(
+                      icon,
+                      size: titleIconSize,
+                    ),
                   ),
                   SizedBox(
                     height: titleIconGap,
@@ -9441,9 +9445,17 @@ class NamidaToggleCard extends StatelessWidget {
                 ),
               ],
             )
-          : Icon(
-              icon,
-              size: iconSize,
+          // -- an icon wider than a narrow card draws off center, shrink it instead
+          : Center(
+              widthFactor: 1.0,
+              heightFactor: 1.0,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Icon(
+                  icon,
+                  size: iconSize,
+                ),
+              ),
             ),
     );
     return AnimatedOpacity(

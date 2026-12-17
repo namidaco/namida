@@ -924,6 +924,11 @@ class TrackTileManager {
       }
       return firstListenDateMS.dateFormatted;
     },
+    TrackTileItem.titleSort: (track, _) => track.sortInfo?.title ?? '',
+    TrackTileItem.albumSort: (track, _) => track.sortInfo?.album ?? '',
+    TrackTileItem.artistSort: (track, _) => track.sortInfo?.artist ?? '',
+    TrackTileItem.albumArtistSort: (track, _) => track.sortInfo?.albumArtist ?? '',
+    TrackTileItem.composerSort: (track, _) => track.sortInfo?.composer ?? '',
   };
 }
 

@@ -738,6 +738,6 @@
       }
     }
   ],
-  "devicePresets": {},
+  "devicePresets_v2": {},
   "uiTapToUpdate": false
 }

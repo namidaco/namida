@@ -2973,6 +2973,8 @@ class _SimilarTracksSourcesRow extends StatelessWidget {
     required this.onTap,
   });
 
+  static const _minTileWidth = 48.0;
+
   @override
   Widget build(BuildContext context) {
     return Padding(
@@ -2981,13 +2983,15 @@ class _SimilarTracksSourcesRow extends StatelessWidget {
         children: sources
             .map(
               (source) => Expanded(
-                child: NamidaToggleCard(
-                  icon: source.toIcon(),
-                  title: source.toText(),
-                  active: activeSources.contains(source),
-                  onTap: () => onTap(source),
-                  padding: const EdgeInsets.symmetric(horizontal: 14.0, vertical: 10.0),
-                  iconSize: 22.0,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minWidth: _minTileWidth),
+                  child: NamidaToggleCard(
+                    icon: source.toIcon(),
+                    title: source.toText(),
+                    active: activeSources.contains(source),
+                    onTap: () => onTap(source),
+                    iconSize: 22.0,
+                  ),
                 ),
               ),
             )

@@ -55,6 +55,7 @@ extension ExtraSettingsDebugKeys on _ExtraSettings {
 extension PartySettingsDebugKeys on _PartySettings {
   List<RxBase<Object?>> get allKeys => [
     serverUrl,
+    createName,
     createPublic,
     createApproval,
     createWithQueue,

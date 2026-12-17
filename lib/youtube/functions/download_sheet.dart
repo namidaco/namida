@@ -42,7 +42,7 @@ Future<void> showDownloadVideoBottomSheet({
   Color? colorScheme,
   String confirmButtonText = '',
   bool Function(String groupName, YoutubeItemDownloadConfig config)? onConfirmButtonTap,
-  bool showSpecificFileOptionsInEditTagDialog = true,
+  bool showFolderPicker = true,
   YoutubeItemDownloadConfig? initialItemConfig,
   PlaylistBasicInfo? playlistInfo,
   required String? playlistId,
@@ -57,6 +57,9 @@ Future<void> showDownloadVideoBottomSheet({
   originalIndex ??= initialItemConfig?.originalIndex;
   totalLength ??= initialItemConfig?.totalLength;
   streamInfoItem ??= initialItemConfig?.streamInfoItem;
+  playlistId ??= initialItemConfig?.playlistId;
+  playlistInfo ??= initialItemConfig?.playlistInfo;
+  final canEditFileOptions = initialItemConfig == null;
   final downloadChapter = chapter ?? initialItemConfig?.chapter;
   final chapterSuffix = downloadChapter == null ? '' : ' - ${downloadChapter.title}';
 
@@ -72,12 +75,11 @@ Future<void> showDownloadVideoBottomSheet({
   final videoThumbnail = Rxn<File>();
   DateTime? videoDateTime;
 
-  final formKey = GlobalKey<FormState>();
-  final filenameExists = false.obs;
+  final existingFileSize = Rxn<int>();
 
   String groupName = initialGroupName ?? '';
 
-  final sponsorSegmentsCategories = Rxn<List<String>>();
+  final sponsorSegmentsCategories = Rxn<List<String>>(initialItemConfig?.sponsorSegmentsCategories);
 
   final tagsMap = <String, String?>{};
   void updateTagsMap(Map<String, String?> map) {
@@ -86,11 +88,56 @@ Future<void> showDownloadVideoBottomSheet({
     }
   }
 
-  final defaultInitialTags = YTUtils.getDefaultTagsFieldsBuilders(settings.youtube.autoExtractVideoTagsFromInfo.value);
+  final defaultInitialTags = YTUtils.getDefaultTagsFieldsBuilders(initialItemConfig?.autoExtractTitleAndArtist ?? settings.youtube.autoExtractVideoTagsFromInfo.value);
   updateTagsMap(defaultInitialTags.map((key, value) => MapEntry(key.tagKey, value)));
   updateTagsMap(settings.youtube.initialDefaultMetadataTags.value);
 
   bool videoOutputFilenameWasUserEdited = false;
+  Timer? filenameDebounce;
+  String? lastFilename;
+  int checkId = 0;
+  bool closed = false;
+
+  void checkOutputFile() {
+    if (closed) return;
+    final id = ++checkId;
+    existingFileSize.value = null;
+    filenameDebounce?.cancel();
+    filenameDebounce = Timer(const Duration(milliseconds: 150), () async {
+      final video = selectedVideoOnlyStream.value;
+      final audio = selectedAudioOnlyStream.value;
+      if (video == null && audio == null) return;
+      final filename = videoOutputFilenameController.text;
+      final builder = YoutubeController.filenameBuilder;
+      final decoded = builder.rebuildFilenameWithDecodedParams(
+        filename,
+        videoId,
+        videoInfo.value,
+        null,
+        streamInfoItem,
+        playlistInfo,
+        video,
+        audio,
+        originalIndex,
+        totalLength,
+      );
+      final directory = FileParts.joinPath(AppDirs.YOUTUBE_DOWNLOADS, groupName);
+      final extension = YoutubeController.getOutputContainer(video, audio) ?? 'm4a';
+      final name = YoutubeController.outputFilename(decoded == null || decoded.isEmpty ? filename : decoded, extension, directory);
+      final path = FileParts.joinPath(directory, name);
+      final stat = await FileStat.stat(path);
+      if (id == checkId && stat.type == FileSystemEntityType.file) existingFileSize.value = stat.size;
+    });
+  }
+
+  videoOutputFilenameController.addListener(() {
+    final text = videoOutputFilenameController.text;
+    if (lastFilename == text) return;
+    lastFilename = text;
+    checkOutputFile();
+  });
+  selectedAudioOnlyStream.addListener(checkOutputFile);
+  selectedVideoOnlyStream.addListener(checkOutputFile);
   void updatefilenameOutput({String customName = ''}) async {
     if (videoOutputFilenameWasUserEdited) return;
 
@@ -102,6 +149,7 @@ Future<void> showDownloadVideoBottomSheet({
     final filenameBuilderInSetting = settings.youtube.downloadFilenameBuilder.value;
     if (filenameBuilderInSetting.isNotEmpty) {
       final streamInfo = await YoutubeInfoController.utils.buildOrUseVideoStreamInfo(videoId, streamResultRx.value);
+      if (closed || videoOutputFilenameWasUserEdited) return;
       final finalFilenameTempRebuilt = YoutubeController.filenameBuilder.rebuildFilenameWithDecodedParams(
         filenameBuilderInSetting,
         videoId,
@@ -147,6 +195,7 @@ Future<void> showDownloadVideoBottomSheet({
   }
 
   void onVideoSelectionChanged() {
+    if (initialItemConfig != null) return;
     if (selectedVideoOnlyStream.value == null) {
       if (!settings.downloadAudioOnly.value) settings.downloadAudioOnly.save(true);
     } else {
@@ -154,7 +203,69 @@ Future<void> showDownloadVideoBottomSheet({
     }
   }
 
+  YoutubeItemDownloadConfig buildItemConfig(DownloadTaskGroupName group) {
+    final filenameText = videoOutputFilenameController.text;
+    final filename = initialItemConfig?.filename.copyWithNewName(filenameText) ?? DownloadTaskFilename.create(initialFilename: filenameText);
+    final videoStream = selectedVideoOnlyStream.value;
+    final audioStream = selectedAudioOnlyStream.value;
+    final bool? addAudioToLocalLibrary;
+    final bool? autoExtractTitleAndArtist;
+    final bool? keepCachedVersionsIfDownloaded;
+    final bool? downloadFilesWriteUploadDate;
+    final bool? deleteOldFile;
+    final bool? removeSponsorSegments;
+    final bool? splitByChapters;
+    if (initialItemConfig != null) {
+      addAudioToLocalLibrary = initialItemConfig.addAudioToLocalLibrary;
+      autoExtractTitleAndArtist = initialItemConfig.autoExtractTitleAndArtist;
+      keepCachedVersionsIfDownloaded = initialItemConfig.keepCachedVersionsIfDownloaded;
+      downloadFilesWriteUploadDate = initialItemConfig.downloadFilesWriteUploadDate;
+      deleteOldFile = initialItemConfig.deleteOldFile;
+      removeSponsorSegments = initialItemConfig.removeSponsorSegments;
+      splitByChapters = initialItemConfig.splitByChapters;
+    } else {
+      addAudioToLocalLibrary = settings.downloadAddAudioToLocalLibrary.value;
+      autoExtractTitleAndArtist = settings.youtube.autoExtractVideoTagsFromInfo.value;
+      keepCachedVersionsIfDownloaded = settings.downloadFilesKeepCachedVersions.value;
+      downloadFilesWriteUploadDate = settings.downloadFilesWriteUploadDate.value;
+      deleteOldFile = settings.downloadOverrideOldFiles.value;
+      removeSponsorSegments = settings.youtube.sponsorBlockSettings.value.removeSegmentsFromDownloads;
+      splitByChapters = downloadChapter == null && settings.youtube.splitDownloadsByChapters.value;
+    }
+    return YoutubeItemDownloadConfig(
+      originalIndex: originalIndex,
+      totalLength: totalLength,
+      playlistId: playlistId,
+      playlistInfo: playlistInfo,
+      id: DownloadTaskVideoId(videoId: videoId),
+      groupName: group,
+      filename: filename,
+      ffmpegTags: tagsMap,
+      fileDate: videoDateTime,
+      videoStream: videoStream,
+      audioStream: audioStream,
+      streamInfoItem: streamInfoItem,
+      prefferedVideoQualityID: videoStream?.itag.toString(),
+      prefferedAudioQualityID: audioStream?.itag.toString(),
+      fetchMissingAudio: audioStream != null,
+      fetchMissingVideo: videoStream != null,
+      addedAt: initialItemConfig?.addedAt,
+      addAudioToLocalLibrary: addAudioToLocalLibrary,
+      autoExtractTitleAndArtist: autoExtractTitleAndArtist,
+      keepCachedVersionsIfDownloaded: keepCachedVersionsIfDownloaded,
+      downloadFilesWriteUploadDate: downloadFilesWriteUploadDate,
+      deleteOldFile: deleteOldFile,
+      removeSponsorSegments: removeSponsorSegments,
+      splitByChapters: splitByChapters,
+      chapter: downloadChapter,
+      sponsorSegmentsCategories: sponsorSegmentsCategories.value,
+      localPlaylistName: initialItemConfig?.localPlaylistName,
+      cacheOnly: false,
+    );
+  }
+
   void onStreamsObtained(VideoStreamsResult? streams) async {
+    if (closed) return;
     streamResultRx.value = streams;
     isLoadingStreamsRx.value = false;
     isLoadingInfoRx.value = false;
@@ -162,31 +273,39 @@ Future<void> showDownloadVideoBottomSheet({
     final sInfo = streams?.info;
     if (sInfo != null) videoInfo.value = sInfo;
 
-    final audioStreams = streamResultRx.value?.audioStreams;
-    // -- keeping the already chosen stream (language included) if this was opened for an existing config
-    selectedAudioOnlyStream.value =
-        YoutubeController.matchAudioStreamOrSimilar(audioStreams, initialItemConfig?.audioStream, prefferedItag: initialItemConfig?.prefferedAudioQualityID) ??
-        YoutubeController.getPreferredAudioStream(audioStreams) ??
-        audioStreams?.firstOrNull;
-    if (selectedAudioOnlyStream.value?.isWebm == true) showAudioWebm.value = true;
+    if (initialItemConfig?.wantsAudio ?? true) {
+      final audioStreams = streamResultRx.value?.audioStreams;
+      // -- keeping the already chosen stream (language included) if this was opened for an existing config
+      selectedAudioOnlyStream.value =
+          YoutubeController.matchAudioStreamOrSimilar(audioStreams, initialItemConfig?.audioStream, prefferedItag: initialItemConfig?.prefferedAudioQualityID) ??
+          YoutubeController.getPreferredAudioStream(audioStreams) ??
+          audioStreams?.firstOrNull;
+      if (selectedAudioOnlyStream.value?.isWebm == true) showAudioWebm.value = true;
+    }
 
-    if (settings.downloadAudioOnly.value == false) {
+    final audioOnlyDefault = settings.downloadAudioOnly.value;
+    final includeVideo = initialItemConfig?.wantsVideo(audioOnlyDefault: audioOnlyDefault) ?? !audioOnlyDefault;
+    if (includeVideo) {
       final videoStreams = streams?.videoStreams;
       selectedVideoOnlyStream.value = YoutubeController.matchVideoStreamOrSimilar(
         videoStreams,
         initialItemConfig?.videoStream,
         prefferedItag: initialItemConfig?.prefferedVideoQualityID,
       );
-      selectedVideoOnlyStream.value ??=
-          await videoStreams?.firstWhereEffAsync(
-            (e) async {
-              final cached = await e.getCachedFile(videoId);
-              if (cached != null) return true;
-              final strQualityLabel = e.qualityLabel.videoLabelToSettingLabel();
-              return !e.isWebm && settings.youtubeVideoQualities.value.contains(strQualityLabel);
-            },
-          ) ??
-          videoStreams?.firstWhereEff((e) => !e.isWebm);
+      if (selectedVideoOnlyStream.value == null) {
+        final preferred =
+            await videoStreams?.firstWhereEffAsync(
+              (e) async {
+                final cached = await e.getCachedFile(videoId);
+                if (cached != null) return true;
+                final strQualityLabel = e.qualityLabel.videoLabelToSettingLabel();
+                return !e.isWebm && settings.youtubeVideoQualities.value.contains(strQualityLabel);
+              },
+            ) ??
+            videoStreams?.firstWhereEff((e) => !e.isWebm);
+        if (closed) return;
+        selectedVideoOnlyStream.value = preferred;
+      }
       if (selectedVideoOnlyStream.value?.isWebm == true) showVideoWebm.value = true;
     }
 
@@ -203,11 +322,11 @@ Future<void> showDownloadVideoBottomSheet({
         null,
         null,
         streamResultRx.value,
-        playlistInfo ?? initialItemConfig?.playlistInfo,
-        playlistId ?? initialItemConfig?.playlistId,
+        playlistInfo,
+        playlistId,
         originalIndex,
         totalLength,
-        autoExtract: settings.youtube.autoExtractVideoTagsFromInfo.value,
+        autoExtract: initialItemConfig?.autoExtractTitleAndArtist ?? settings.youtube.autoExtractVideoTagsFromInfo.value,
         initialBuilding: initialItemConfig?.ffmpegTags,
       ).then(updateTagsMap);
     }
@@ -538,8 +657,6 @@ Future<void> showDownloadVideoBottomSheet({
                                           videoTitle: videoInfo?.title,
                                           videoUploader: videoInfo?.channelName,
                                           tagMaps: tagsMap,
-                                          showSpecificFileOptions: showSpecificFileOptionsInEditTagDialog,
-                                          sponsorSegmentsCategories: sponsorSegmentsCategories,
                                         );
                                       },
                                     ),
@@ -735,48 +852,66 @@ Future<void> showDownloadVideoBottomSheet({
                                         );
                                       }),
                                     ),
-                                    const SizedBox(width: 8.0),
-                                    YTDownloadFolderPicker(
-                                      initialFolder: groupName,
-                                      playlistName: initialGroupName ?? '',
-                                      maxTextWidth: maxWidth * 0.34,
-                                      onChanged: (newGroupName) {
-                                        groupName = newGroupName;
-                                        formKey.currentState?.validate();
-                                      },
-                                    ),
+                                    if (canEditFileOptions)
+                                      NamidaIconButton(
+                                        tooltip: () => lang.configure,
+                                        horizontalPadding: 6.0,
+                                        iconSize: 20.0,
+                                        icon: Broken.setting_3,
+                                        onPressed: () {
+                                          NamidaNavigator.inst.navigateDialog(
+                                            dialog: YTDownloadOptionsDialog(
+                                              sponsorSegmentsCategories: sponsorSegmentsCategories,
+                                              showSplitByChapters: downloadChapter == null,
+                                            ),
+                                          );
+                                        },
+                                      ),
+                                    if (showFolderPicker) ...[
+                                      const SizedBox(width: 8.0),
+                                      YTDownloadFolderPicker(
+                                        initialFolder: groupName,
+                                        playlistName: initialGroupName ?? '',
+                                        maxTextWidth: maxWidth * 0.34,
+                                        onChanged: (newGroupName) {
+                                          groupName = newGroupName;
+                                          checkOutputFile();
+                                        },
+                                      ),
+                                    ],
                                   ],
                                 ),
                                 const SizedBox(height: 18.0),
-                                Form(
-                                  key: formKey,
-                                  child: CustomTagTextField(
-                                    controller: videoOutputFilenameController,
-                                    hintText: videoOutputFilenameController.text,
-                                    labelText: lang.fileName,
-                                    onChanged: (_) => videoOutputFilenameWasUserEdited = true,
-                                    validatorMode: AutovalidateMode.always,
-                                    validator: (value) {
-                                      if (value == null) return lang.pleaseEnterAName;
-                                      // -- the download sanitizes before writing, checking the raw name would miss the collision
-                                      final parentDirPath = FileParts.joinPath(AppDirs.YOUTUBE_DOWNLOADS, groupName);
-                                      final file = FileParts.join(parentDirPath, DownloadTaskFilename.cleanupFilename(value, parentDirPath: parentDirPath));
-                                      void updateVal(bool exist) => WidgetsBinding.instance.addPostFrameCallback((timeStamp) {
-                                        filenameExists.value = exist;
-                                      });
-                                      if (file.existsSync()) {
-                                        updateVal(true);
-                                        final sizeText = '(${file.fileSizeFormatted() ?? 0})';
-                                        return settings.downloadOverrideOldFiles.value
+                                Obx(
+                                  (context) {
+                                    final size = existingFileSize.valueR;
+                                    final taskDeleteOldFile = initialItemConfig?.deleteOldFile;
+                                    final isOverrideOldFiles = taskDeleteOldFile ?? settings.downloadOverrideOldFiles.valueR;
+                                    final overrideToggleButton = size != null && taskDeleteOldFile == null
+                                        ? NamidaIconButton(
+                                            tooltip: () => lang.overrideOldFilesInTheSameFolder,
+                                            iconSize: 20.0,
+                                            icon: Broken.danger,
+                                            iconColor: isOverrideOldFiles ? const NColors(.secondary) : null,
+                                            onPressed: () => settings.downloadOverrideOldFiles.save(!isOverrideOldFiles),
+                                          )
+                                        : null;
+                                    return CustomTagTextField(
+                                      controller: videoOutputFilenameController,
+                                      hintText: videoOutputFilenameController.text,
+                                      labelText: lang.fileName,
+                                      suffixIcon: overrideToggleButton,
+                                      onChanged: (_) => videoOutputFilenameWasUserEdited = true,
+                                      validatorMode: AutovalidateMode.always,
+                                      validator: (value) {
+                                        if (size == null) return null;
+                                        final sizeText = '(${size.fileSizeFormatted})';
+                                        return isOverrideOldFiles
                                             ? "${lang.fileAlreadyExists}, ${lang.downloadingWillOverrideIt} $sizeText"
                                             : "${lang.fileAlreadyExists}, ${lang.downloadingWillBeSkipped} $sizeText";
-                                      } else {
-                                        updateVal(false);
-                                      }
-
-                                      return null;
-                                    },
-                                  ),
+                                      },
+                                    );
+                                  },
                                 ),
                                 const SizedBox(height: 6.0),
                                 YTDownloadFilenameBuilderRow(
@@ -809,45 +944,14 @@ Future<void> showDownloadVideoBottomSheet({
                                               duration: const Duration(milliseconds: 200),
                                               opacity: enabled ? 1.0 : 0.6,
                                               child: NamidaButton(
-                                                colorScheme: filenameExists.valueR ? Colors.red.withOpacityExt(0.31) : null,
+                                                colorScheme: existingFileSize.valueR != null ? Colors.red.withOpacityExt(0.31) : null,
                                                 minHeight: NamidaButton.kDefaultMinHeight * 1.5,
                                                 colors: .saturated,
                                                 icon: Broken.import,
                                                 text: '${confirmButtonText == '' ? lang.download : confirmButtonText} $sizeText',
                                                 onTap: () async {
                                                   final group = DownloadTaskGroupName(groupName: groupName);
-                                                  final itemConfig = YoutubeItemDownloadConfig(
-                                                    originalIndex: originalIndex,
-                                                    totalLength: totalLength,
-                                                    playlistId: playlistId,
-                                                    playlistInfo: playlistInfo,
-                                                    id: DownloadTaskVideoId(videoId: videoId),
-                                                    groupName: group,
-                                                    filename:
-                                                        initialItemConfig?.filename.copyWithNewName(videoOutputFilenameController.text) ??
-                                                        DownloadTaskFilename.create(initialFilename: videoOutputFilenameController.text),
-                                                    ffmpegTags: tagsMap,
-                                                    fileDate: videoDateTime,
-                                                    videoStream: selectedVideoOnlyStream.value,
-                                                    audioStream: selectedAudioOnlyStream.value,
-                                                    streamInfoItem: streamInfoItem,
-                                                    prefferedVideoQualityID: selectedVideoOnlyStream.value?.itag.toString(),
-                                                    prefferedAudioQualityID: selectedAudioOnlyStream.value?.itag.toString(),
-                                                    fetchMissingAudio: selectedAudioOnlyStream.value != null,
-                                                    fetchMissingVideo: selectedVideoOnlyStream.value != null,
-                                                    addedAt: DateTime.now(),
-                                                    addAudioToLocalLibrary: settings.downloadAddAudioToLocalLibrary.value,
-                                                    autoExtractTitleAndArtist: settings.youtube.autoExtractVideoTagsFromInfo.value,
-                                                    keepCachedVersionsIfDownloaded: settings.downloadFilesKeepCachedVersions.value,
-                                                    downloadFilesWriteUploadDate: settings.downloadFilesWriteUploadDate.value,
-                                                    deleteOldFile: settings.downloadOverrideOldFiles.value,
-                                                    removeSponsorSegments: settings.youtube.sponsorBlockSettings.value.removeSegmentsFromDownloads,
-                                                    splitByChapters: downloadChapter == null && settings.youtube.splitDownloadsByChapters.value,
-                                                    chapter: downloadChapter,
-                                                    sponsorSegmentsCategories: sponsorSegmentsCategories.value,
-                                                    localPlaylistName: initialItemConfig?.localPlaylistName,
-                                                    cacheOnly: false,
-                                                  );
+                                                  final itemConfig = buildItemConfig(group);
                                                   if (onConfirmButtonTap != null) {
                                                     final accept = onConfirmButtonTap(groupName, itemConfig);
                                                     if (accept) context.safePop();
@@ -887,6 +991,9 @@ Future<void> showDownloadVideoBottomSheet({
   );
 
   void closeStreams() {
+    closed = true;
+    checkId++;
+    filenameDebounce?.cancel();
     showAudioWebm.close();
     showVideoWebm.close();
     streamResultRx.close();
@@ -897,7 +1004,8 @@ Future<void> showDownloadVideoBottomSheet({
     videoInfo.close();
     videoOutputFilenameController.dispose();
     videoThumbnail.close();
-    filenameExists.close();
+    existingFileSize.close();
+    sponsorSegmentsCategories.close();
     bodyHeightRx.close();
   }
 

@@ -929,15 +929,26 @@ class _EqualizerPresetsRow extends StatelessWidget {
     final routed = output.getRoutedDevice();
     final deviceKey = output.keyForDevicePreset(routed);
     final deviceName = routed?.name ?? lang.systemDefault;
-    final isDevicePreset = settings.equalizer.devicePresets.value[deviceKey] == preset.name;
+    final devicePresets = settings.equalizer.devicePresets.value;
+    final isDevicePreset = devicePresets[deviceKey]?.presetName == preset.name;
+    final newLink = isDevicePreset ? null : EqualizerDeviceLink(presetName: preset.name, deviceName: routed?.name);
     return [
-      if (isGlobal)
+      if (isGlobal) ...[
         NamidaPopupItem(
           icon: Broken.headphone,
           title: lang.useForDevice(device: deviceName),
           selected: isDevicePreset,
-          onTap: () => output.setDevicePreset(deviceKey, isDevicePreset ? null : preset),
+          onTap: () => output.setDevicePreset(deviceKey, newLink),
         ),
+        for (final e in devicePresets.entries)
+          if (e.key != deviceKey && e.value.presetName == preset.name)
+            NamidaPopupItem(
+              icon: Broken.headphone,
+              title: lang.useForDevice(device: output.getLinkedDeviceName(e.key, e.value)),
+              selected: true,
+              onTap: () => output.setDevicePreset(e.key, null),
+            ),
+      ],
       NamidaPopupItem(
         icon: Broken.document_download,
         title: lang.save,
@@ -1024,7 +1035,7 @@ class _EqualizerPresetsRow extends StatelessWidget {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          if (devicePresets[routedKey] == preset.name) ...[
+                          if (devicePresets[routedKey]?.presetName == preset.name) ...[
                             const Icon(
                               Broken.headphone,
                               size: 12.0,

@@ -8,7 +8,9 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -939,12 +941,23 @@ private fun decodeSampledBitmap(context: Context, imagePath: String, maxPx: Int)
   opts.inSampleSize = calculateInSampleSize(opts, maxPx, maxPx)
   opts.inJustDecodeBounds = false
 
-  return if (imagePath.startsWith("content://")) {
-    val uri = Uri.parse(imagePath)
-    context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
-  } else {
-    BitmapFactory.decodeFile(imagePath, opts)
-  }
+  val bitmap =
+    if (imagePath.startsWith("content://")) {
+      val uri = Uri.parse(imagePath)
+      context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
+    } else {
+      BitmapFactory.decodeFile(imagePath, opts)
+    }
+  // -- android 17 crashes scaling bitmaps whose icc profile has no java ColorSpace
+  if (bitmap != null && Build.VERSION.SDK_INT >= 37 && bitmap.colorSpace == null) return bitmap.toSrgbBitmap()
+  return bitmap
+}
+
+private fun Bitmap.toSrgbBitmap(): Bitmap {
+  val srgbBitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+  Canvas(srgbBitmap).drawBitmap(this, 0f, 0f, null)
+  recycle()
+  return srgbBitmap
 }
 
 private fun calculateInSampleSize(opts: BitmapFactory.Options, reqW: Int, reqH: Int): Int {

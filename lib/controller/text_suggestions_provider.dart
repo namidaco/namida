@@ -18,14 +18,27 @@ class TextSuggestionsProvider {
   /// lyrics & titles of the track being edited, the languages written in their scripts are suggested first.
   final String Function()? languageHintText;
 
-  TextSuggestionsProvider({this.languageHintText});
+  /// values from the item being edited itself (its filename parts), listed before the library ones and not filtered until the user types.
+  final Iterable<String>? Function(TextSuggestionsSource source)? itemValuesFor;
+
+  TextSuggestionsProvider({this.languageHintText, this.itemValuesFor});
 
   final _cache = <TextSuggestionsSource, TextSuggestionsValues>{};
 
-  TextSuggestionsValues valuesFor(TextSuggestionsSource source) => _cache[source] ??= _compute(source);
+  TextSuggestionsValues valuesFor(TextSuggestionsSource source) => _cache[source] ??= _computeWithItemValues(source);
+
+  bool canSuggest(TextSuggestionsSource source) => source.hasLibraryValues || itemValuesFor != null;
+
+  TextSuggestionsValues _computeWithItemValues(TextSuggestionsSource source) {
+    final values = _compute(source);
+    final itemValues = itemValuesFor?.call(source);
+    if (itemValues == null) return values;
+    return values.withItemValues(itemValues);
+  }
 
   /// most used values come first, ties are alphabetical.
   TextSuggestionsValues _compute(TextSuggestionsSource source) => switch (source) {
+    TextSuggestionsSource.title => TextSuggestionsValues.empty,
     TextSuggestionsSource.album => _buildFromGroups(Indexer.inst.mainMapAlbums.value, (e) => e.album, unknown: UnknownTags.ALBUM),
     TextSuggestionsSource.artist => _buildFromGroups(Indexer.inst.mainMapArtists.value, (e) => e, unknown: UnknownTags.ARTIST),
     TextSuggestionsSource.albumArtist => _buildFromGroups(Indexer.inst.mainMapAlbumArtists.value, (e) => e, unknown: UnknownTags.ALBUMARTIST),
@@ -286,30 +299,46 @@ abstract final class TextSuggestionsMatcher {
     required TextSuggestionsValues values,
     required String query,
     Set<String>? excludeLowercased,
+    bool filterItemValues = true,
     int limit = defaultLimit,
   }) {
-    final total = values.length;
-    if (total == 0) return const [];
+    final total = values.values.length;
+    final items = values._items;
+    if (limit <= 0 || total == 0 && items == null) return const [];
+
+    final queryLower = query.trim().toLowerCase();
+    final startsWith = <int>[];
+    final contains = <int>[];
+
+    // Item indices follow the library so we can reuse both library lists.
+    if (items != null) {
+      for (int i = 0; items.ensure(i); i++) {
+        final lower = items.entries[i].lower;
+        if (excludeLowercased?.contains(lower) ?? false) continue;
+        if (!filterItemValues && lower == queryLower) continue;
+        final index = filterItemValues ? lower.indexOf(queryLower) : 0;
+        if (index == 0) {
+          startsWith.add(total + i);
+          if (startsWith.length >= limit) return startsWith;
+        } else if (index > 0 && contains.length < limit) {
+          contains.add(total + i);
+        }
+      }
+    }
 
     final lowercased = values.lowercased;
     final searchTexts = values.searchTexts ?? lowercased;
-    final queryLower = query.trim().toLowerCase();
-
-    final startsWith = <int>[];
-    final contains = <int>[];
     for (int i = 0; i < total; i++) {
+      final index = queryLower.isEmpty ? 0 : searchTexts[i].indexOf(queryLower);
+      if (index < 0 || index > 0 && contains.length >= limit) continue;
       if (excludeLowercased != null && excludeLowercased.contains(lowercased[i])) continue;
-      if (queryLower.isEmpty) {
+      if (items != null && items.seen.contains(lowercased[i])) continue;
+      if (index == 0) {
         startsWith.add(i);
+        if (startsWith.length >= limit) return startsWith;
       } else {
-        final index = searchTexts[i].indexOf(queryLower);
-        if (index == 0) {
-          startsWith.add(i);
-        } else if (index > 0 && contains.length < limit) {
-          contains.add(i);
-        }
+        contains.add(i);
       }
-      if (startsWith.length >= limit) break;
     }
 
     if (startsWith.length < limit && contains.isNotEmpty) {
@@ -417,17 +446,50 @@ class TextSuggestionsValues {
   /// what gets matched against the query, null when same as [lowercased].
   final List<String>? searchTexts;
 
-  const TextSuggestionsValues(this.values, this.lowercased, {this.labels, this.searchTexts});
+  final _ItemSuggestions? _items;
+
+  const TextSuggestionsValues(this.values, this.lowercased, {this.labels, this.searchTexts}) : _items = null;
+
+  TextSuggestionsValues._withItems(TextSuggestionsValues library, Iterable<String> items)
+    : values = library.values,
+      lowercased = library.lowercased,
+      labels = library.labels,
+      searchTexts = library.searchTexts,
+      _items = _ItemSuggestions(items.iterator);
 
   static const empty = TextSuggestionsValues([], []);
 
-  int get length => values.length;
-  bool get isEmpty => values.isEmpty;
+  String valueAt(int index) => index < values.length ? values[index] : _items!.entries[index - values.length].value;
 
-  String labelAt(int index) => labels?[index] ?? values[index];
+  String labelAt(int index) => index < values.length ? (labels?[index] ?? values[index]) : valueAt(index);
+
+  TextSuggestionsValues withItemValues(Iterable<String> items) => TextSuggestionsValues._withItems(this, items);
+}
+
+/// Generate filename runs only as far as needed and reuse them on subsequent keystrokes.
+class _ItemSuggestions {
+  final Iterator<String> _source;
+  final entries = <({String value, String lower})>[];
+  final seen = <String>{};
+
+  _ItemSuggestions(this._source);
+
+  bool ensure(int index) {
+    if (index < entries.length) return true;
+    while (_source.moveNext()) {
+      final value = _source.current;
+      if (value.isEmpty) continue;
+      final lower = value.toLowerCase();
+      if (!seen.add(lower)) continue;
+      entries.add((value: value, lower: lower));
+      return true;
+    }
+    return false;
+  }
 }
 
 enum TextSuggestionsSource {
+  title(hasLibraryValues: false),
   album,
   artist,
   albumArtist,
@@ -447,7 +509,13 @@ enum TextSuggestionsSource {
   folderName,
   folderPath,
   playlist,
-  playlistTags;
+  playlistTags,
+  ;
+
+  const TextSuggestionsSource({this.hasLibraryValues = true});
+
+  /// false when only [TextSuggestionsProvider.itemValuesFor] can fill it.
+  final bool hasLibraryValues;
 
   /// whether a single field can hold multiple values separated by [buildSeparators].
   bool get isMultiValue => switch (this) {
@@ -459,6 +527,7 @@ enum TextSuggestionsSource {
     TextSuggestionsSource.tags ||
     TextSuggestionsSource.language ||
     TextSuggestionsSource.releaseType => true,
+    TextSuggestionsSource.title ||
     TextSuggestionsSource.explicit ||
     TextSuggestionsSource.album ||
     TextSuggestionsSource.albumArtist ||
@@ -480,6 +549,7 @@ enum TextSuggestionsSource {
     TextSuggestionsSource.mood || TextSuggestionsSource.tags => GeneralSplitConfig.buildSeparatorsSet().toList(),
     TextSuggestionsSource.language => Iso639.separators,
     TextSuggestionsSource.releaseType => const [FTagsMultiValues.kSeparator],
+    TextSuggestionsSource.title ||
     TextSuggestionsSource.explicit ||
     TextSuggestionsSource.album ||
     TextSuggestionsSource.albumArtist ||
@@ -510,7 +580,7 @@ extension TagFieldSuggestionsUtils on TagField {
     TagField.releaseType => TextSuggestionsSource.releaseType,
     TagField.musicalKey => TextSuggestionsSource.musicalKey,
     TagField.explicit => TextSuggestionsSource.explicit,
-    TagField.title ||
+    TagField.title => TextSuggestionsSource.title,
     TagField.year ||
     TagField.trackNumber ||
     TagField.discNumber ||

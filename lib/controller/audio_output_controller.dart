@@ -2,16 +2,17 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:basic_audio_handler/basic_audio_handler.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:media_kit/media_kit.dart' as mk;
 
 import 'package:namida/class/custom_mpv_player.dart';
+import 'package:namida/class/equalizer_device_link.dart';
 import 'package:namida/controller/platform/namida_channel/namida_channel.dart';
 import 'package:namida/controller/player_controller.dart';
 import 'package:namida/controller/settings_controller.dart';
 import 'package:namida/core/enums.dart';
 import 'package:namida/core/extensions.dart';
+import 'package:namida/core/translations/language.dart';
 import 'package:namida/core/utils.dart';
 
 /// android routes every player at once, desktop players each own their output, see [Player.applyAudioOutput].
@@ -228,19 +229,26 @@ class AudioOutputController {
     ].execute();
   }
 
-  void setDevicePreset(String deviceKey, EqualizerPreset? preset) {
+  void setDevicePreset(String deviceKey, EqualizerDeviceLink? link) {
     settings.equalizer.devicePresets.update((map) {
-      if (preset == null) {
+      if (link == null) {
         map.remove(deviceKey);
       } else {
-        map[deviceKey] = preset.name;
+        map[deviceKey] = link;
       }
     });
+    final routedKey = keyForDevicePreset(getRoutedDevice());
+    if (deviceKey != routedKey) return;
     _presetAppliedForDeviceKey = null;
     _applyDevicePreset();
   }
 
   String keyForDevicePreset(AudioOutputDevice? device) => device?.key ?? _kSystemDefaultKey;
+
+  String getLinkedDeviceName(String deviceKey, EqualizerDeviceLink link) {
+    if (deviceKey == _kSystemDefaultKey) return lang.systemDefault;
+    return link.deviceName ?? deviceKey;
+  }
 
   void _onAndroidEvent(AudioOutputEventMessage event) {
     bitPerfectStatus.value = event.bitPerfect;
@@ -274,11 +282,15 @@ class AudioOutputController {
     if (deviceKey == _presetAppliedForDeviceKey) return;
     _presetAppliedForDeviceKey = deviceKey;
     final eqSettings = settings.equalizer;
-    final presetName = eqSettings.devicePresets.value[deviceKey];
-    final preset = presetName == null ? null : eqSettings.eqPresets.value.firstWhereEff((p) => p.name == presetName);
-    if (preset == null) {
+    final link = eqSettings.devicePresets.value[deviceKey];
+    final preset = link == null ? null : eqSettings.eqPresets.value.firstWhereEff((p) => p.name == link.presetName);
+    if (link == null || preset == null) {
       _restoreUnlinkedEqualizer();
       return;
+    }
+    final deviceName = routedDevice?.name;
+    if (deviceName != null && link.deviceName != deviceName) {
+      eqSettings.devicePresets.update((map) => map[deviceKey] = link.copyWith(deviceName: deviceName));
     }
     if (eqSettings.unlinkedEqualizer.value == null) {
       eqSettings.transaction(() {
@@ -327,6 +339,14 @@ class AudioOutputDevice {
     required this.maxBitDepth,
     required this.isUsbDirect,
   });
+
+  static final _androidKeyRegex = RegExp(r'^\d+:(.*):(?:[0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){5})?$');
+
+  /// the name part of a key built by [AudioOutputDevice._fromAndroid].
+  static String? nameOfAndroidKey(String androidKey) {
+    final match = _androidKeyRegex.firstMatch(androidKey);
+    return match?.group(1)?.nullifyEmpty();
+  }
 
   factory AudioOutputDevice._fromAndroid(AudioOutputDeviceMessage m) {
     final type = AudioOutputDeviceType._fromAndroidType(m.type);

@@ -424,8 +424,7 @@ void showLRCSetDialog(Playable item, Color colorScheme) async {
     markRequiresUpdating();
   }
 
-  void onCopyLyricsTap(LyricsModel l) {
-    final text = l.lyrics;
+  void copyLyricsText(String text) {
     final message = text.replaceAll('\n', ' ');
     NamidaUtils.copyToClipboard(
       content: text,
@@ -433,6 +432,11 @@ void showLRCSetDialog(Playable item, Color colorScheme) async {
       maxLinesMessage: 2,
       altDesign: true,
     );
+  }
+
+  void onCopyPlainLyricsTap(LyricsModel l) {
+    final text = LrcPlainText.of(l.lyrics) ?? l.lyrics;
+    copyLyricsText(text);
   }
 
   void openEditor(String sourceLyrics) {
@@ -446,8 +450,14 @@ void showLRCSetDialog(Playable item, Color colorScheme) async {
       NamidaPopupItem(
         icon: Broken.copy,
         title: lang.copy,
-        onTap: () => onCopyLyricsTap(l),
+        onTap: () => copyLyricsText(l.lyrics),
       ),
+      if (l.synced)
+        NamidaPopupItem(
+          icon: Broken.document_text,
+          title: '${lang.copy} (${lang.plain})',
+          onTap: () => onCopyPlainLyricsTap(l),
+        ),
       if (embeddableTrack != null && !l.isEmbedded)
         NamidaPopupItem(
           icon: Broken.document_code,

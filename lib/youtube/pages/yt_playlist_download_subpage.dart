@@ -27,7 +27,6 @@ import 'package:namida/youtube/controller/youtube_controller.dart';
 import 'package:namida/youtube/controller/youtube_info_controller.dart';
 import 'package:namida/youtube/functions/download_sheet.dart';
 import 'package:namida/youtube/functions/video_download_options.dart';
-import 'package:namida/youtube/widgets/yt_download_sponsorblock_tile.dart';
 import 'package:namida/youtube/widgets/yt_thumbnail.dart';
 import 'package:namida/youtube/yt_utils.dart';
 
@@ -57,10 +56,10 @@ class YTPlaylistDownloadPage extends StatefulWidget with NamidaRouteWidget {
 }
 
 class _YTPlaylistDownloadPageState extends State<YTPlaylistDownloadPage> {
-  final _selectedList = <String>[].obs; // sometimes a yt playlist can have duplicates (yt bug) so a Set wont be useful.
-  final _configMap = <String, YoutubeItemDownloadConfig>{}.obs;
+  final _selectedIndices = <int>{}.obs;
+  final _edits = <int, ({YoutubeItemDownloadConfig config, bool renamed})>{};
   late final _groupName = DownloadTaskGroupName(groupName: widget.playlistName.emptyIfHasDefaultPlaylistName()).obs;
-  final _downloadedIds = <String>{}.obs;
+  final _downloadedIndices = <int>{}.obs;
   final _sponsorSegmentsCategories = Rxn<List<String>>();
 
   bool useCachedVersionsIfAvailable = true;
@@ -68,7 +67,12 @@ class _YTPlaylistDownloadPageState extends State<YTPlaylistDownloadPage> {
 
   bool _didManuallyEditSelection = false;
 
-  void _onItemTap(String id) => _selectedList.addOrRemove(id);
+  void _onItemTap(int index) {
+    final selected = _selectedIndices.value;
+    if (!selected.remove(index)) selected.add(index);
+    _selectedIndices.refresh();
+    _didManuallyEditSelection = true;
+  }
 
   void _onGroupNameChanged() {
     _refreshDownloadedState();
@@ -80,10 +84,18 @@ class _YTPlaylistDownloadPageState extends State<YTPlaylistDownloadPage> {
     final downloadedIds = widget.cacheOnly
         ? videoIds.where(AudioCacheController.inst.isAvailableOffline).toSet()
         : YoutubeController.inst.getDownloadedVideoIdsInGroup(videoIds, _groupName.value);
-    _downloadedIds.value = downloadedIds;
-    if (_didManuallyEditSelection) return;
-    final notDownloadedIds = videoIds.where((id) => !downloadedIds.contains(id));
-    _selectedList.assignAll(notDownloadedIds);
+    final downloaded = <int>{};
+    final selected = _didManuallyEditSelection ? null : <int>{};
+    final ids = widget.ids;
+    for (int i = 0; i < ids.length; i++) {
+      if (downloadedIds.contains(ids[i].id)) {
+        downloaded.add(i);
+      } else {
+        selected?.add(i);
+      }
+    }
+    _downloadedIndices.value = downloaded;
+    if (selected != null) _selectedIndices.value = selected;
   }
 
   Future<void> _validateGroupFiles() async {
@@ -96,7 +108,6 @@ class _YTPlaylistDownloadPageState extends State<YTPlaylistDownloadPage> {
 
   @override
   void initState() {
-    onRenameAllTasks(settings.youtube.downloadFilenameBuilder.value); // needed to provide initial data specially original indices
     _onGroupNameChanged();
     _groupName.addListener(_onGroupNameChanged);
     super.initState();
@@ -105,63 +116,69 @@ class _YTPlaylistDownloadPageState extends State<YTPlaylistDownloadPage> {
   @override
   void dispose() {
     _groupName.removeListener(_onGroupNameChanged);
-    _selectedList.close();
-    _configMap.close();
+    _selectedIndices.close();
     _groupName.close();
-    _downloadedIds.close();
+    _downloadedIndices.close();
     _sponsorSegmentsCategories.close();
     preferredQuality.close();
     super.dispose();
   }
 
-  void onRenameAllTasks(String? defaultFilename) {
-    final timeNow = DateTime.now();
-    final group = _groupName.value;
-    widget.ids
-        .mapIndexed((ytid, originalIndex) => _configMap.value[ytid.id] = _getDummyDownloadConfig(ytid.id, originalIndex, group, defaultFilename: defaultFilename, timeNow: timeNow))
-        .toList();
+  void _onFilenameTemplateChanged(String filenameTemplate) {
+    _edits.updateAll((index, edit) {
+      if (edit.renamed) return edit;
+      final filename = edit.config.filename.copyWithNewName(filenameTemplate);
+      return (config: edit.config.copyWith(filename: filename), renamed: false);
+    });
   }
 
   void _updateAudioOnly(bool audioOnly) {
     settings.downloadAudioOnly.save(audioOnly);
-    _configMap.value.updateAll((key, value) => value.copyWith(fetchMissingVideo: !audioOnly));
-    _configMap.refresh();
+    _edits.updateAll((index, edit) {
+      final config = edit.config.copyWith(fetchMissingVideo: !audioOnly, fetchMissingAudio: audioOnly ? true : null);
+      return (config: config, renamed: edit.renamed);
+    });
   }
 
-  YoutubeItemDownloadConfig _getDummyDownloadConfig(String id, int originalIndex, DownloadTaskGroupName group, {String? defaultFilename, required DateTime timeNow}) {
-    final streamInfoItem = widget.infoLookup[id];
-    final filenameBuilderSettings = settings.youtube.downloadFilenameBuilder.value;
-    final filename = filenameBuilderSettings.isNotEmpty
-        ? filenameBuilderSettings
-        : (defaultFilename ?? streamInfoItem?.title ?? YoutubeInfoController.utils.getVideoNameSync(id) ?? id);
+  YoutubeItemDownloadConfig _configAt(
+    int index,
+    DownloadTaskGroupName group, {
+    required bool forDownload,
+    DateTime? addedAt,
+    String? localPlaylistName,
+  }) {
+    final edited = _edits[index]?.config;
+    if (!forDownload && edited != null) return edited;
+    final id = widget.ids[index].id;
     return YoutubeItemDownloadConfig(
-      originalIndex: originalIndex,
+      originalIndex: index,
       totalLength: widget.playlistInfo?.videosCount ?? widget.ids.length,
       playlistId: widget.playlistInfo?.id,
       playlistInfo: widget.playlistInfo,
-      id: DownloadTaskVideoId(videoId: id),
+      id: edited?.id ?? DownloadTaskVideoId(videoId: id),
       groupName: group,
-      filename: DownloadTaskFilename.create(initialFilename: filename),
-      ffmpegTags: {},
-      fileDate: null,
-      videoStream: null,
-      audioStream: null,
-      streamInfoItem: streamInfoItem,
-      prefferedVideoQualityID: null,
-      prefferedAudioQualityID: null,
-      fetchMissingAudio: true,
-      fetchMissingVideo: !settings.downloadAudioOnly.value,
-      addedAt: timeNow,
-      addAudioToLocalLibrary: settings.downloadAddAudioToLocalLibrary.value,
-      autoExtractTitleAndArtist: settings.youtube.autoExtractVideoTagsFromInfo.value,
-      keepCachedVersionsIfDownloaded: settings.downloadFilesKeepCachedVersions.value,
-      downloadFilesWriteUploadDate: settings.downloadFilesWriteUploadDate.value,
-      deleteOldFile: settings.downloadOverrideOldFiles.value,
-      removeSponsorSegments: settings.youtube.sponsorBlockSettings.value.removeSegmentsFromDownloads,
-      splitByChapters: settings.youtube.splitDownloadsByChapters.value,
+      filename: edited?.filename ?? DownloadTaskFilename.create(initialFilename: settings.youtube.downloadFilenameBuilder.value),
+      ffmpegTags: edited?.ffmpegTags ?? {},
+      fileDate: edited?.fileDate,
+      videoStream: edited?.videoStream,
+      audioStream: edited?.audioStream,
+      streamInfoItem: edited?.streamInfoItem ?? widget.infoLookup[id],
+      prefferedVideoQualityID: edited?.prefferedVideoQualityID,
+      prefferedAudioQualityID: edited?.prefferedAudioQualityID,
+      fetchMissingAudio: edited?.fetchMissingAudio ?? true,
+      fetchMissingVideo: edited?.fetchMissingVideo ?? !settings.downloadAudioOnly.value,
+      addedAt: edited?.addedAt ?? addedAt,
+      // Read playlist-wide options at download time, including for edited rows.
+      addAudioToLocalLibrary: forDownload ? settings.downloadAddAudioToLocalLibrary.value : null,
+      autoExtractTitleAndArtist: forDownload ? settings.youtube.autoExtractVideoTagsFromInfo.value : null,
+      keepCachedVersionsIfDownloaded: forDownload ? settings.downloadFilesKeepCachedVersions.value : null,
+      downloadFilesWriteUploadDate: forDownload ? settings.downloadFilesWriteUploadDate.value : null,
+      deleteOldFile: forDownload ? settings.downloadOverrideOldFiles.value : null,
+      removeSponsorSegments: forDownload ? settings.youtube.sponsorBlockSettings.value.removeSegmentsFromDownloads : null,
+      splitByChapters: forDownload ? settings.youtube.splitDownloadsByChapters.value : null,
       chapter: null,
       sponsorSegmentsCategories: _sponsorSegmentsCategories.value,
-      localPlaylistName: null,
+      localPlaylistName: localPlaylistName,
       cacheOnly: false,
     );
   }
@@ -177,36 +194,34 @@ class _YTPlaylistDownloadPageState extends State<YTPlaylistDownloadPage> {
     return list;
   }
 
-  void _addAllYTIDsToSelected() {
-    _selectedList.assignAll(widget.ids.map((e) => e.id));
-    _didManuallyEditSelection = false;
-  }
-
   void _onInvertSelectionTap() {
-    for (final e in widget.ids) {
-      _onItemTap(e.id);
-    }
+    final selected = _selectedIndices.value;
+    _selectedIndices.value = {
+      for (int i = 0; i < widget.ids.length; i++)
+        if (!selected.contains(i)) i,
+    };
     _didManuallyEditSelection = true;
   }
 
   void _onSelectAllTap() {
-    if (_selectedList.length != widget.ids.length) {
-      _addAllYTIDsToSelected();
-    } else {
-      _selectedList.clear();
-    }
+    final count = widget.ids.length;
+    final allSelected = _selectedIndices.value.length == count;
+    _selectedIndices.value = {
+      if (!allSelected)
+        for (int i = 0; i < count; i++) i,
+    };
+    _didManuallyEditSelection = true;
   }
-
-  String? _getPreviewSampleId(List<String> selectedIds) => selectedIds.firstOrNull ?? widget.ids.firstOrNull?.id;
 
   String _getPreviewExtension(bool audioOnly, bool preferOpus) {
     if (!audioOnly) return 'mp4';
     return preferOpus ? 'webm' : 'm4a';
   }
 
-  String _buildFilenamePreview(String template, String? sampleId, String extension) {
-    if (sampleId == null) return template;
-    final config = _configMap.value[sampleId];
+  String _buildFilenamePreview(String template, int? selectedIndex, String extension) {
+    if (widget.ids.isEmpty) return template;
+    final index = selectedIndex ?? 0;
+    final sampleId = widget.ids[index].id;
     final info = widget.infoLookup[sampleId] ?? YoutubeInfoController.utils.getStreamInfoSync(sampleId);
     final rebuilt = YoutubeController.filenameBuilder.rebuildFilenameWithDecodedParams(
       template,
@@ -217,8 +232,8 @@ class _YTPlaylistDownloadPageState extends State<YTPlaylistDownloadPage> {
       widget.playlistInfo,
       null,
       null,
-      config?.originalIndex,
-      config?.totalLength,
+      index,
+      widget.playlistInfo?.videosCount ?? widget.ids.length,
       fallbackExt: extension,
     );
     final filename = rebuilt ?? template;
@@ -231,31 +246,31 @@ class _YTPlaylistDownloadPageState extends State<YTPlaylistDownloadPage> {
     YTUtils.showFilenameBuilderOutputSheet(
       groupName: _groupName.value.groupName,
       previewBuilder: (template) {
-        final sampleId = _getPreviewSampleId(_selectedList.value);
+        final sampleIndex = _selectedIndices.value.firstOrNull;
         final extension = _getPreviewExtension(settings.downloadAudioOnly.value, settings.youtube.preferOpusFormat.value);
-        return _buildFilenamePreview(template, sampleId, extension);
+        return _buildFilenamePreview(template, sampleIndex, extension);
       },
-      onChanged: onRenameAllTasks,
+      onChanged: _onFilenameTemplateChanged,
     );
   }
 
-  Future<void> _onEditIconTap({
-    required String id,
-    required int originalIndex,
-  }) async {
+  Future<void> _onEditIconTap(int originalIndex) async {
+    final group = _groupName.value;
+    final initial = _configAt(originalIndex, group, forDownload: false);
     await showDownloadVideoBottomSheet(
-      originalIndex: _configMap.value[id]?.originalIndex,
-      totalLength: _configMap.value[id]?.totalLength,
-      streamInfoItem: widget.infoLookup[id],
-      playlistInfo: widget.playlistInfo,
-      playlistId: widget.playlistInfo?.id,
-      initialGroupName: widget.playlistName.emptyIfHasDefaultPlaylistName(),
-      showSpecificFileOptionsInEditTagDialog: false,
-      videoId: id,
-      initialItemConfig: _configMap.value[id],
+      originalIndex: originalIndex,
+      totalLength: initial.totalLength,
+      streamInfoItem: initial.streamInfoItem,
+      playlistInfo: initial.playlistInfo,
+      playlistId: initial.playlistId,
+      initialGroupName: group.groupName,
+      showFolderPicker: false,
+      videoId: initial.id.videoId,
+      initialItemConfig: initial,
       confirmButtonText: lang.confirm,
-      onConfirmButtonTap: (groupName, config) {
-        _configMap.value[id] = config;
+      onConfirmButtonTap: (_, config) {
+        final renamed = config.filename.filename != settings.youtube.downloadFilenameBuilder.value;
+        _edits[originalIndex] = (config: config, renamed: renamed);
         return true;
       },
     );
@@ -284,158 +299,43 @@ class _YTPlaylistDownloadPageState extends State<YTPlaylistDownloadPage> {
   ];
 
   void _showAllConfigDialog() {
-    NamidaNavigator.inst.navigateDialog(
-      dialog: CustomBlurryDialog(
-        horizontalInset: 32.0,
-        title: lang.configure,
-        titleWidgetInPadding: Row(
-          children: [
-            const Icon(
-              Broken.setting_3,
-              size: 28.0,
+    final qualityTile = NamidaPopupWrapper(
+      childrenDefault: _qualityMenuChildren,
+      childBuilder: (openMenu) => CustomListTile(
+        icon: Broken.story,
+        title: lang.videoQuality,
+        trailing: NamidaPopupWrapper(
+          childrenDefault: _qualityMenuChildren,
+          child: Obx(
+            (context) => NamidaText(
+              settings.downloadAudioOnly.valueR ? lang.audioOnly : preferredQuality.valueR,
+              style: NText.medium,
             ),
-            const SizedBox(width: 8.0),
-            Expanded(
-              child: NamidaText(
-                lang.configure,
-                style: NText.large,
-              ),
-            ),
-          ],
-        ),
-        normalTitleStyle: true,
-        actions: [
-          NamidaButton(
-            text: lang.done,
-            onTap: NamidaNavigator.inst.closeDialog,
           ),
-        ],
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const SizedBox(height: 6.0),
-            if (!widget.cacheOnly) ...[
-              ObxO(
-                rx: settings.youtube.autoExtractVideoTagsFromInfo,
-                builder: (context, autoExtractVideoTagsFromInfo) => CustomSwitchListTile(
-                  icon: Broken.magicpen,
-                  title: lang.autoExtractTitleAndArtistFromVideoTitle,
-                  value: autoExtractVideoTagsFromInfo,
-                  onChanged: (isTrue) => settings.youtube.autoExtractVideoTagsFromInfo.save(!isTrue),
-                ),
-              ),
-              ObxO(
-                rx: settings.downloadFilesKeepCachedVersions,
-                builder: (context, downloadFilesKeepCachedVersions) => CustomSwitchListTile(
-                  icon: Broken.copy,
-                  title: lang.keepCachedVersions,
-                  value: downloadFilesKeepCachedVersions,
-                  onChanged: (isTrue) => settings.downloadFilesKeepCachedVersions.save(!isTrue),
-                ),
-              ),
-              ObxO(
-                rx: settings.downloadFilesWriteUploadDate,
-                builder: (context, downloadFilesWriteUploadDate) => CustomSwitchListTile(
-                  icon: Broken.calendar_edit,
-                  title: lang.setFileLastModifiedAsVideoUploadDate,
-                  value: downloadFilesWriteUploadDate,
-                  onChanged: (isTrue) => settings.downloadFilesWriteUploadDate.save(!isTrue),
-                ),
-              ),
-              ObxO(
-                rx: settings.youtube.splitDownloadsByChapters,
-                builder: (context, splitDownloadsByChapters) => CustomSwitchListTile(
-                  icon: Broken.crop,
-                  title: lang.splitByChapters,
-                  subtitle: lang.splitByChaptersSubtitle,
-                  value: splitDownloadsByChapters,
-                  onChanged: (isTrue) => settings.youtube.splitDownloadsByChapters.save(!isTrue),
-                ),
-              ),
-              YTDownloadSponsorBlockTile(
-                categoriesOverride: _sponsorSegmentsCategories,
-              ),
-              ObxO(
-                rx: settings.downloadAddAudioToLocalLibrary,
-                builder: (context, addAudioToLocalLibrary) => CustomSwitchListTile(
-                  enabled: true,
-                  icon: Broken.music_library_2,
-                  title: lang.addAudioToLocalLibrary,
-                  value: addAudioToLocalLibrary,
-                  onChanged: (isTrue) => settings.downloadAddAudioToLocalLibrary.save(!isTrue),
-                ),
-              ),
-              Obx(
-                (context) {
-                  final addAudioToLocalLibrary = settings.downloadAddAudioToLocalLibrary.valueR;
-                  return CustomSwitchListTile(
-                    enabled: addAudioToLocalLibrary,
-                    icon: Broken.music_playlist,
-                    title: lang.addToPlaylist,
-                    subtitle: _getLocalPlaylistName(_groupName.valueR),
-                    value: addAudioToLocalLibrary && settings.downloadAddToLocalPlaylist.valueR,
-                    onChanged: (isTrue) => settings.downloadAddToLocalPlaylist.save(!isTrue),
-                  );
-                },
-              ),
-              ObxO(
-                rx: settings.downloadOverrideOldFiles,
-                builder: (context, override) => CustomSwitchListTile(
-                  icon: Broken.danger,
-                  title: lang.overrideOldFilesInTheSameFolder,
-                  value: override,
-                  onChanged: (isTrue) => settings.downloadOverrideOldFiles.save(!isTrue),
-                ),
-              ),
-            ],
-            NamidaPopupWrapper(
-              childrenDefault: _qualityMenuChildren,
-              childBuilder: (openMenu) => CustomListTile(
-                icon: Broken.story,
-                title: lang.videoQuality,
-                trailing: NamidaPopupWrapper(
-                  childrenDefault: _qualityMenuChildren,
-                  child: Obx(
-                    (context) => NamidaText(
-                      settings.downloadAudioOnly.valueR ? lang.audioOnly : preferredQuality.valueR,
-                      style: NText.medium,
-                    ),
-                  ),
-                ),
-                onTap: openMenu,
-              ),
-            ),
-          ],
         ),
+        onTap: openMenu,
+      ),
+    );
+    NamidaNavigator.inst.navigateDialog(
+      dialog: YTDownloadOptionsDialog(
+        sponsorSegmentsCategories: _sponsorSegmentsCategories,
+        showFileOptions: !widget.cacheOnly,
+        showAutoExtract: true,
+        localPlaylistNameR: () => _getLocalPlaylistName(_groupName.valueR),
+        footer: qualityTile,
       ),
     );
   }
 
   Future<void> _onDownloadTap() async {
-    if (_selectedList.isEmpty) return;
+    if (_selectedIndices.value.isEmpty) return;
     if (!await requestManageStoragePermission(directoryToCreate: AppDirs.YOUTUBE_DOWNLOADS)) return;
-    final timeNow = DateTime.now();
+    if (!mounted) return;
     final group = _groupName.value;
     final addToLocalPlaylist = settings.downloadAddAudioToLocalLibrary.value && settings.downloadAddToLocalPlaylist.value;
     final localPlaylistName = addToLocalPlaylist ? _getLocalPlaylistName(group) : null;
-    final itemsConfig = _selectedList.value
-        .map(
-          (id) =>
-              // -- dummy is not really used since initState() calls onRenameAllTasks() which fills _configMap
-              (_configMap.value[id] ?? _getDummyDownloadConfig(id, widget.ids.indexWhere((element) => element.id == id), group, timeNow: timeNow)).copyWith(
-                // -- in case they were changed
-                addAudioToLocalLibrary: settings.downloadAddAudioToLocalLibrary.value,
-                autoExtractTitleAndArtist: settings.youtube.autoExtractVideoTagsFromInfo.value,
-                keepCachedVersionsIfDownloaded: settings.downloadFilesKeepCachedVersions.value,
-                downloadFilesWriteUploadDate: settings.downloadFilesWriteUploadDate.value,
-                deleteOldFile: settings.downloadOverrideOldFiles.value,
-                removeSponsorSegments: settings.youtube.sponsorBlockSettings.value.removeSegmentsFromDownloads,
-                splitByChapters: settings.youtube.splitDownloadsByChapters.value,
-                sponsorSegmentsCategories: _sponsorSegmentsCategories.value,
-                localPlaylistName: localPlaylistName,
-              ),
-        )
-        .toList();
+    final now = DateTime.now();
+    final itemsConfig = _selectedIndices.value.map((index) => _configAt(index, group, forDownload: true, addedAt: now, localPlaylistName: localPlaylistName)).toFixedList();
     NamidaNavigator.inst.popPage();
     YoutubeController.inst.downloadYoutubeVideos(
       groupName: group,
@@ -447,10 +347,10 @@ class _YTPlaylistDownloadPageState extends State<YTPlaylistDownloadPage> {
   }
 
   void _onCacheTap() {
-    if (_selectedList.isEmpty) return;
+    if (_selectedIndices.value.isEmpty) return;
     YoutubeController.inst.cacheYoutubeVideos(
       groupName: _groupName.value,
-      videoIds: _selectedList.value,
+      videoIds: _selectedIndices.value.map((index) => widget.ids[index].id),
       infoLookup: widget.infoLookup,
       audioOnly: settings.downloadAudioOnly.value,
       preferredQualities: _preferredQualities,
@@ -526,9 +426,9 @@ class _YTPlaylistDownloadPageState extends State<YTPlaylistDownloadPage> {
                             (context) {
                               final template = settings.youtube.downloadFilenameBuilder.valueR;
                               final templateFinal = template.isEmpty ? settings.youtube.defaultFilenameBuilder : template;
-                              final sampleId = _getPreviewSampleId(_selectedList.valueR);
+                              final sampleIndex = _selectedIndices.valueR.firstOrNull;
                               final extension = _getPreviewExtension(settings.downloadAudioOnly.valueR, settings.youtube.preferOpusFormat.valueR);
-                              final filenamePreview = _buildFilenamePreview(templateFinal, sampleId, extension);
+                              final filenamePreview = _buildFilenamePreview(templateFinal, sampleIndex, extension);
                               return Column(
                                 mainAxisSize: MainAxisSize.min,
                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -560,9 +460,9 @@ class _YTPlaylistDownloadPageState extends State<YTPlaylistDownloadPage> {
               Obx(
                 (context) => _PlaylistHeaderCard(
                   title: widget.playlistName.translatePlaylistName(),
-                  selectedCount: _selectedList.length,
+                  selectedCount: _selectedIndices.valueR.length,
                   totalCount: widget.ids.length,
-                  downloadedCount: _downloadedIds.valueR.length,
+                  downloadedCount: _downloadedIndices.valueR.length,
                   preferredQuality: preferredQuality,
                   qualityMenuChildren: _qualityMenuChildren,
                   onInvertTap: _onInvertSelectionTap,
@@ -586,8 +486,8 @@ class _YTPlaylistDownloadPageState extends State<YTPlaylistDownloadPage> {
 
                           return Obx(
                             (context) {
-                              final isSelected = _selectedList.contains(id);
-                              final fileExists = _downloadedIds.valueR.contains(id);
+                              final isSelected = _selectedIndices.valueR.contains(originalIndex);
+                              final fileExists = _downloadedIndices.valueR.contains(originalIndex);
                               final cardContent = Stack(
                                 children: [
                                   Row(
@@ -644,7 +544,7 @@ class _YTPlaylistDownloadPageState extends State<YTPlaylistDownloadPage> {
                                           horizontalPadding: 4.0,
                                           icon: Broken.edit_2,
                                           iconSize: 20.0,
-                                          onPressed: () => _onEditIconTap(id: id, originalIndex: originalIndex),
+                                          onPressed: () => _onEditIconTap(originalIndex),
                                         ),
                                       Padding(
                                         padding: const EdgeInsets.symmetric(horizontal: 8.0),
@@ -693,28 +593,19 @@ class _YTPlaylistDownloadPageState extends State<YTPlaylistDownloadPage> {
                                           ),
                                         )
                                       : const BoxDecoration(),
-                                  onTap: () {
-                                    _onItemTap(id);
-                                    _didManuallyEditSelection = true;
-                                  },
+                                  onTap: () => _onItemTap(originalIndex),
                                   onLongPress: () {
-                                    if (_selectedList.isEmpty) return;
-                                    int? latestIndex;
-                                    for (int i = widget.ids.length - 1; i >= 0; i--) {
-                                      final item = widget.ids[i];
-                                      if (_selectedList.contains(item.id)) {
-                                        latestIndex = i;
-                                        break;
-                                      }
+                                    final selected = _selectedIndices.value;
+                                    if (selected.isEmpty) return;
+                                    var last = widget.ids.length - 1;
+                                    while (last >= 0 && !selected.contains(last)) {
+                                      last--;
                                     }
-                                    if (latestIndex != null && originalIndex > latestIndex) {
-                                      final selectedRange = widget.ids.getRange(latestIndex + 1, originalIndex + 1);
-                                      for (final e in selectedRange) {
-                                        if (!_selectedList.contains(e.id)) _selectedList.add(e.id);
-                                      }
-                                    } else {
-                                      _onItemTap(id);
+                                    if (originalIndex <= last) return _onItemTap(originalIndex);
+                                    for (int i = last + 1; i <= originalIndex; i++) {
+                                      selected.add(i);
                                     }
+                                    _selectedIndices.refresh();
                                     _didManuallyEditSelection = true;
                                   },
                                   child: cardContent,
@@ -747,7 +638,7 @@ class _YTPlaylistDownloadPageState extends State<YTPlaylistDownloadPage> {
                   const SizedBox(width: 8.0),
                   Obx(
                     (context) {
-                      final selectedCount = _selectedList.length;
+                      final selectedCount = _selectedIndices.valueR.length;
                       final title = widget.cacheOnly ? lang.cache : lang.download;
                       final text = selectedCount > 0 ? '$title (${selectedCount.formatDecimal()})' : title;
                       return NamidaFABButton(

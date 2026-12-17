@@ -681,6 +681,7 @@ Future<void> showGeneralPopupDialog(
               showTrackAdvancedDialog(
                 tracks: tracksWithDates.isNotEmpty ? tracksWithDates : tracks,
                 networkArtworkInfo: networkArtworkInfo,
+                trackToExtractColorFrom: trackToExtractColorFrom,
                 colorScheme: colorDelightened,
                 source: source,
                 onRemovePlaylistDuplicates: canRemovePlaylistDuplicates ? removePlaylistDuplicates : null,

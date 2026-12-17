@@ -208,7 +208,6 @@ Link to image:
   group('getDefaultTagsFieldsBuilders', () {
     final commonBuilders = {
       FFMPEGTagField.comment: '%(video_url)s',
-      FFMPEGTagField.year: '%(upload_date)s',
       FFMPEGTagField.trackNumber: '%(playlist_autonumber)s',
       FFMPEGTagField.trackTotal: '%(playlist_count)s',
       FFMPEGTagField.description: '%(description)s',
@@ -219,9 +218,10 @@ Link to image:
       expect(builders, {
         FFMPEGTagField.title: '%(title)s',
         FFMPEGTagField.artist: '%(artist)s',
-        FFMPEGTagField.album: '%(channel)s',
+        FFMPEGTagField.album: '%(album)s',
         FFMPEGTagField.genre: '%(genre)s',
         ...commonBuilders,
+        FFMPEGTagField.year: '%(release_date)s',
       });
     });
 
@@ -231,6 +231,7 @@ Link to image:
         FFMPEGTagField.title: '%(fulltitle)s',
         FFMPEGTagField.artist: '%(channel)s',
         ...commonBuilders,
+        FFMPEGTagField.year: '%(upload_date)s',
       });
     });
   });

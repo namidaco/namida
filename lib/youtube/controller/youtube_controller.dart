@@ -224,6 +224,13 @@ class YoutubeController {
     return 'mp4';
   }
 
+  static String outputFilename(String filename, String extension, String directory) {
+    if (!filename.endsWith('.$extension')) {
+      filename = '${removeMediaContainerExtension(filename)}.$extension';
+    }
+    return DownloadTaskFilename.cleanupFilename(filename, parentDirPath: directory);
+  }
+
   static String removeMediaContainerExtension(String filename) {
     final dotIndex = filename.lastIndexOf('.');
     if (dotIndex <= 0) return filename;
@@ -842,6 +849,7 @@ class YoutubeController {
     required YoutubeItemDownloadConfig oldConfig,
     required DownloadTaskGroupName newGroupName,
     required YoutubeItemDownloadConfig newConfig,
+    required bool replaceExisting,
     Future<void> Function(File? downloadedFile)? onOldFileDeleted,
     Future<void> Function(File? deletedFile)? onFileDownloaded,
   }) async {
@@ -849,12 +857,13 @@ class YoutubeController {
       itemsConfig: [oldConfig],
       groupName: groupName,
       keepInList: newGroupName == groupName,
-      delete: true,
+      delete: replaceExisting && oldConfig.cacheOnly,
     );
     await downloadYoutubeVideos(
       useCachedVersionsIfAvailable: true,
       itemsConfig: [newConfig],
       groupName: newGroupName,
+      replaceExisting: replaceExisting,
       onOldFileDeleted: onOldFileDeleted,
       onFileDownloaded: onFileDownloaded,
     );
@@ -961,6 +970,7 @@ class YoutubeController {
   Future<void> downloadYoutubeVideos({
     required List<YoutubeItemDownloadConfig> itemsConfig,
     DownloadTaskGroupName groupName = const DownloadTaskGroupName.defaulty(),
+    bool replaceExisting = false,
     required bool useCachedVersionsIfAvailable,
     List<String> preferredQualities = const [],
     Future<void> Function(File? downloadedFile)? onOldFileDeleted,
@@ -976,7 +986,7 @@ class YoutubeController {
       final autoExtractTitleAndArtist = config.autoExtractTitleAndArtist ?? settings.youtube.autoExtractVideoTagsFromInfo.value;
       final keepCachedVersionsIfDownloaded = config.keepCachedVersionsIfDownloaded ?? settings.downloadFilesKeepCachedVersions.value;
       final downloadFilesWriteUploadDate = config.downloadFilesWriteUploadDate ?? settings.downloadFilesWriteUploadDate.value;
-      final deleteOldFile = config.deleteOldFile ?? settings.downloadOverrideOldFiles.value;
+      final deleteOldFile = replaceExisting || (config.deleteOldFile ?? settings.downloadOverrideOldFiles.value);
       final removeSponsorSegments = config.removeSponsorSegments ?? settings.youtube.sponsorBlockSettings.value.removeSegmentsFromDownloads;
       final chapter = config.chapter;
       final splitByChapters = chapter == null && (config.splitByChapters ?? settings.youtube.splitDownloadsByChapters.value);
@@ -1126,6 +1136,7 @@ class YoutubeController {
         videoStream: config.videoStream,
         audioStream: config.audioStream,
         deleteOldFile: deleteOldFile,
+        splitByChapters: splitByChapters,
         onOldFileDeleted: onOldFileDeleted,
         keepCachedVersionsIfDownloaded: keepCachedVersionsIfDownloaded,
         onAudioFileReady: (audioFile) async {
@@ -1169,6 +1180,7 @@ class YoutubeController {
                 if (chapters != null && chapters.length > 1) {
                   final parts = await _splitFileByChapters(
                     outputFile: outputFile,
+                    deleteOldFile: deleteOldFile,
                     chapters: chapters,
                     sponsorRangesMS: sponsorRanges,
                     config: config,
@@ -1496,6 +1508,7 @@ class YoutubeController {
   /// Returns the produced parts & deletes [outputFile], or `null` when nothing was split.
   Future<List<File>?> _splitFileByChapters({
     required File outputFile,
+    required bool deleteOldFile,
     required List<StreamSegment> chapters,
     required List<(int, int)>? sponsorRangesMS,
     required YoutubeItemDownloadConfig config,
@@ -1522,9 +1535,10 @@ class YoutubeController {
     final parts = <File>[];
     bool didSplitAll = true;
 
+    if (!deleteOldFile && await partsDir.exists()) return null;
     try {
-      // -- a previous split of the same task can hold parts under now outdated chapter names
-      await partsDir.delete(recursive: true).ignoreError();
+      // A previous split may have used different chapter names.
+      if (deleteOldFile) await partsDir.delete(recursive: true).ignoreError();
       await partsDir.create(recursive: true);
 
       for (int i = 0; i < ranges.length; i++) {
@@ -1748,6 +1762,7 @@ class YoutubeController {
     required VideoStream? videoStream,
     required AudioStream? audioStream,
     required bool keepCachedVersionsIfDownloaded,
+    required bool splitByChapters,
     required bool deleteOldFile,
     required Future<void> Function(File videoFile) onVideoFileReady,
     required Future<void> Function(File audioFile) onAudioFileReady,
@@ -1805,14 +1820,8 @@ class YoutubeController {
         requiresRenaming = true;
       }
 
-      if (!finalFilenameTemp.endsWith('.$fileExtension')) {
-        finalFilenameTemp = '${removeMediaContainerExtension(finalFilenameTemp)}.$fileExtension';
-        requiresRenaming = true;
-      }
-
       await Directory(directoryPath).create(recursive: true);
-
-      final filenameCleanTemp = DownloadTaskFilename.cleanupFilename(finalFilenameTemp, parentDirPath: directoryPath);
+      final filenameCleanTemp = outputFilename(finalFilenameTemp, fileExtension, directoryPath);
       if (filenameCleanTemp != finalFilenameTemp) {
         finalFilenameTemp = filenameCleanTemp;
         requiresRenaming = true;
@@ -1858,21 +1867,24 @@ class YoutubeController {
           await infoFile.writeAsJsonAtomic(info);
 
           useCachedVersionsIfAvailable = true;
-          final audioExisting = await AudioCacheController.inst.getCachedAudioForId(config.id.videoId);
+          if (config.wantsAudio) {
+            final audioExisting = await AudioCacheController.inst.getCachedAudioForId(config.id.videoId);
 
-          if (audioExisting != null) {
-            audioFile = audioExisting.file;
-            isAudioFileCached = true;
+            if (audioExisting != null) {
+              audioFile = audioExisting.file;
+              isAudioFileCached = true;
+            }
           }
+          if (config.wantsVideo(audioOnlyDefault: false)) {
+            final allCachedVideos = await VideoController.inst.getNVFromIDSorted(config.id.videoId);
+            final videoExisting = await allCachedVideos.firstWhereEffAsync((e) => File(e.path).exists());
+            if (videoExisting != null) {
+              videoFile = File(videoExisting.path);
+              isVideoFileCached = true;
+            }
 
-          final allCachedVideos = await VideoController.inst.getNVFromIDSorted(config.id.videoId);
-          final videoExisting = await allCachedVideos.firstWhereEffAsync((e) => File(e.path).exists());
-          if (videoExisting != null) {
-            videoFile = File(videoExisting.path);
-            isVideoFileCached = true;
+            VideoController.inst.videosPriorityManager.setVideoPriority(config.id.videoId, CacheVideoPriority.VIP);
           }
-
-          VideoController.inst.videosPriorityManager.setVideoPriority(config.id.videoId, CacheVideoPriority.VIP);
 
           downloadErrorDescription = _DownloadErrorDescriptionsWrapper.createOrAdd(
             downloadErrorDescription,
@@ -1890,6 +1902,12 @@ class YoutubeController {
 
       final file = FileParts.join(directoryPath, finalFilenameTemp);
       final fileAlreadyDownloaded = await file.exists();
+      if (!deleteOldFile && !fileAlreadyDownloaded && splitByChapters) {
+        final partsPath = _getChaptersDirectoryPath(file.path);
+        if (await Directory(partsPath).exists()) {
+          df = await _findFirstChapterFileSync.thready(file.path);
+        }
+      }
 
       if (fileAlreadyDownloaded) {
         if (deleteOldFile) {
@@ -2077,7 +2095,7 @@ class YoutubeController {
     } on DownloadCanceledException catch (_) {
     } catch (e, st) {
       printy('Error Downloading YT Video: $e', isError: true);
-      snackyy(title: 'Error Downloading', message: e.toString(), isError: true);
+      snackyy(title: 'Error Downloading', message: toStreamDownloadErrorText(e), isError: true);
       logger.error('YoutubeController.downloadYoutubeVideoRaw: Error Downloading', e: e, st: st);
     }
 
@@ -2133,6 +2151,16 @@ class YoutubeController {
   }
 
   final _downloadManager = FilesDownloadManager.inst;
+
+  /// a failed stream download as shown to the user, stream urls carry the user's ip.
+  static String toStreamDownloadErrorText(Object error) {
+    return switch (error) {
+      DownloadRequestException(statusCode: 403, :final userText) => '$userText: YouTube refused the stream, try again later',
+      DownloadRequestException(:final userText) => userText,
+      _ => error.toString(),
+    };
+  }
+
   File? _latestSingleDownloadingFile;
   Future<NamidaVideo?> downloadYoutubeVideo({
     required String id,
@@ -2219,7 +2247,7 @@ class YoutubeController {
     } on DownloadCanceledException catch (_) {
     } catch (e, st) {
       printy('Error Downloading YT Video: $e', isError: true);
-      snackyy(title: 'Error Downloading', message: e.toString(), isError: true);
+      snackyy(title: 'Error Downloading', message: toStreamDownloadErrorText(e), isError: true);
       logger.error('YoutubeController.downloadYoutubeVideo: Error Downloading', e: e, st: st);
     }
 

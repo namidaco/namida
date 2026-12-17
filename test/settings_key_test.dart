@@ -1127,6 +1127,21 @@ void main() {
       await loadFile(settings.youtube, {'innertubeClient': 'x', 'downloadParallelCount': 3, 'maxPageCacheDurationMin': 5});
       expect(settings.youtube.buildJson(), {'_v': 2});
     });
+
+    test('equalizer: device presets keep their links and get android device names', () async {
+      final oldLinks = {'8:WH-1000XM4:AA:BB:CC:DD:EE:FF': 'HD650', '2:Pixel 7:': 'Flat', 'wasapi/{0.0.0}': 'Rock', '': 'Pop', 'broken': 3};
+      await loadFile(settings.equalizer, {'_v': 2, 'devicePresets': oldLinks});
+      final json = settings.equalizer.buildJson();
+      expect(json.containsKey('devicePresets'), false);
+      expect(json['devicePresets_v2'], {
+        '8:WH-1000XM4:AA:BB:CC:DD:EE:FF': {'preset': 'HD650', 'device': 'WH-1000XM4'},
+        '2:Pixel 7:': {'preset': 'Flat', 'device': 'Pixel 7'},
+        'wasapi/{0.0.0}': {'preset': 'Rock'},
+        '': {'preset': 'Pop'},
+      });
+      expect(settings.equalizer.devicePresets.value['wasapi/{0.0.0}']?.presetName, 'Rock');
+      expect(settings.equalizer.devicePresets.value['wasapi/{0.0.0}']?.deviceName, null);
+    });
   });
 
   group('writer helpers', () {

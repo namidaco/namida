@@ -1677,16 +1677,11 @@ class SearchSortController extends SearchPortsProvider {
   }
 
   SortChainComparables<MapEntry<String, List<Track>>> _getArtistsComparables(MediaType artistType, SortChain<GroupSortType> sorting) {
-    final fallbackGroupSortTitle = switch (artistType) {
-      MediaType.artist => GroupSortType.artistsList,
-      MediaType.albumArtist => GroupSortType.albumArtist,
-      MediaType.composer => GroupSortType.composer,
-      _ => null,
-    };
+    final nameSort = GroupSortType.artistsNameOf(artistType);
     return SortChainComparables.of(
       sorting,
       (sort) => sort == GroupSortType.albumsCount ? _getArtistsAlbumsCountComparable(artistType) : _getArtistsSortingComparable(artistType, sort),
-      fallbacks: [?fallbackGroupSortTitle, GroupSortType.year, GroupSortType.dateModified],
+      fallbacks: [nameSort, GroupSortType.year, GroupSortType.dateModified],
     );
   }
 

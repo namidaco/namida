@@ -1032,7 +1032,6 @@ class _DefaultTagsTile extends StatelessWidget {
       videoUploader: null,
       tagMaps: tagMaps,
       tagMapsForFillingInfoOnly: defaultTagsBuilders,
-      showSpecificFileOptions: false,
       preWidget: (controllerFn, onChangedFn) => Padding(
         padding: const EdgeInsets.only(top: 12.0, bottom: 4.0),
         child: YTDownloadFilenameBuilderRow(

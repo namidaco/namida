@@ -25,9 +25,7 @@ import 'package:namida/controller/settings_controller.dart';
 import 'package:namida/controller/thumbnail_manager.dart';
 import 'package:namida/core/constants.dart';
 import 'package:namida/core/dimensions.dart';
-import 'package:namida/core/enums.dart';
 import 'package:namida/core/extensions.dart';
-import 'package:namida/core/namida_converter_ext.dart';
 import 'package:namida/core/themes.dart';
 import 'package:namida/core/utils.dart';
 import 'package:namida/ui/widgets/mascots/mascots.dart';
@@ -390,9 +388,10 @@ class CurrentColor {
     final mascotPalette = NamidaMascots.activePalette;
     if (mascotPalette != null) return _mascotColorFor(mascotPalette, track.path, delightnedAndAlpha: delightnedAndAlpha);
 
-    final filename = networkArtworkInfo?.toArtworkIfExistsAndValidAndEnabled()?.path ?? track.cacheKeyForImage(_defaultPaletteDirectory.path);
+    final networkArtwork = networkArtworkInfo?.toArtworkIfExistsAndValidAndEnabled()?.path;
+    final mapKey = _getColorsMapKey(track, networkArtwork);
 
-    final valInMap = _colorsMap[filename];
+    final valInMap = _colorsMap[mapKey];
 
     if (valInMap != null) {
       return _maybeDelightned(
@@ -446,29 +445,41 @@ class CurrentColor {
     final mascotPalette = NamidaMascots.activePalette;
     if (mascotPalette != null) return _mascotColorFor(mascotPalette, track.path, delightnedAndAlpha: delightnedAndAlpha);
 
-    if (!forceReCheck) {
-      final cached = getTrackColorsSync(track, networkArtworkInfo: networkArtworkInfo);
+    final networkArtwork = networkArtworkInfo?.toArtworkIfExistsAndValidAndEnabled()?.path;
+    final mapKey = _getColorsMapKey(track, networkArtwork);
 
-      if (cached != null) return cached;
+    if (!forceReCheck) {
+      final valInMap = _colorsMap[mapKey];
+      if (valInMap != null) {
+        return _maybeDelightned(
+          valInMap,
+          delightnedAndAlpha: delightnedAndAlpha,
+          fallbackToPlayerStaticColor: fallbackToPlayerStaticColor,
+        );
+      }
     }
 
-    final networkArtwork = networkArtworkInfo?.toArtworkIfExistsAndValidAndEnabled()?.path;
-
-    NamidaColor? nc = await extractPaletteFromImage(
-      networkArtwork ?? track.pathToImage,
+    final imagePath = networkArtwork ?? track.pathToImage;
+    final paletteKey = _getPaletteFileKey(mapKey, networkArtworkInfo, networkArtwork);
+    final nc = await extractPaletteFromImage(
+      imagePath,
       track: networkArtwork == null ? track : null,
-      paletteKey: networkArtwork == null ? null : networkArtworkInfo?.toPaletteKey(),
+      paletteKey: paletteKey,
     );
 
-    final filename = networkArtwork ?? track.cacheKeyForImage(_defaultPaletteDirectory.path);
-
-    final finalnc = _maybeDelightned(
+    if (networkArtwork == null || nc != null) _updateInColorMap(mapKey, nc);
+    return _maybeDelightned(
       nc,
       delightnedAndAlpha: delightnedAndAlpha,
       fallbackToPlayerStaticColor: fallbackToPlayerStaticColor,
     );
-    if (networkArtwork == null || nc != null) _updateInColorMap(filename, finalnc);
-    return finalnc;
+  }
+
+  String _getColorsMapKey(Track track, String? networkArtwork) => networkArtwork ?? track.cacheKeyForImage(_defaultPaletteDirectory.path);
+
+  String _getPaletteFileKey(String mapKey, NetworkArtworkInfo? networkArtworkInfo, String? networkArtwork) {
+    if (networkArtworkInfo == null || networkArtwork == null) return mapKey;
+    return networkArtworkInfo.toPaletteKey();
   }
 
   /// Equivalent to calling [getTrackColors] with [delightnedAndAlpha == true]
@@ -589,57 +600,45 @@ class CurrentColor {
 
   final _colorGenerationTasks = qs.Queue(parallel: 1);
 
-  Future<void> reExtractTrackColorPalette({required Track track, required NamidaColor? newNC, required String? imagePath}) async {
-    assert(newNC != null || imagePath != null, 'a color or imagePath must be provided');
+  /// writes [newNC], or each artwork's re-extracted colors when null, to the palettes [getTrackColors] reads for the same args.
+  Future<void> setTrackColorPalettes(Iterable<Track> tracks, {required NetworkArtworkInfo? networkArtworkInfo, required NamidaColor? newNC}) async {
+    final networkArtwork = networkArtworkInfo?.toArtworkIfExistsAndValidAndEnabled()?.path;
+    Selectable? currentTrack;
+    String? currentKey;
+    bool changedCurrent = false;
 
-    final key = track.cacheKeyForImage(_defaultPaletteDirectory.path);
-    final paletteFile = FileParts.join(AppDirs.PALETTES, "$key.palette");
-    if (newNC != null) {
-      await paletteFile.writeAsJsonAtomic(newNC.toJson());
-      _updateInColorMap(key, newNC);
-    } else if (imagePath != null) {
-      final nc = await extractPaletteFromImage(imagePath, track: track, forceReExtract: true);
-      _updateInColorMap(key, nc);
-    }
-    if (Player.inst.currentTrack?.track == track) {
-      updatePlayerColorFromTrack(Player.inst.currentTrack, null);
-    }
-  }
-
-  Future<void> reExtractNetworkArtworkColorPalette({required NetworkArtworkInfo networkArtworkInfo, required NamidaColor? newNC}) async {
-    final imagePath = networkArtworkInfo.toArtworkIfExistsAndValidAndEnabled()?.path;
-    if (imagePath == null) return;
-
-    final filenameKeyInMaps = imagePath;
-    final paletteKey = networkArtworkInfo.toPaletteKey();
-    final paletteFile = _getPaletteFile(paletteKey, paletteSaveDirectory: null);
-    if (newNC != null) {
-      await paletteFile.writeAsJsonAtomic(newNC.toJson());
-      _updateInColorMap(filenameKeyInMaps, newNC);
-    } else {
-      if (!await File(imagePath).exists()) {
-        snackyy(message: 'Network Image doesn\'t exist at $imagePath', isError: true);
+    for (final track in tracks) {
+      final mapKey = _getColorsMapKey(track, networkArtwork);
+      final paletteKey = _getPaletteFileKey(mapKey, networkArtworkInfo, networkArtwork);
+      final NamidaColor? nc;
+      if (newNC != null) {
+        final paletteFile = _getPaletteFile(paletteKey, paletteSaveDirectory: null);
+        await paletteFile.writeAsJsonAtomic(newNC.toJson());
+        nc = newNC;
       } else {
-        final nc = await extractPaletteFromImage(imagePath, paletteKey: paletteKey, forceReExtract: true);
-        _updateInColorMap(filenameKeyInMaps, nc);
+        final imagePath = networkArtwork ?? track.pathToImage;
+        nc = await extractPaletteFromImage(
+          imagePath,
+          track: networkArtwork == null ? track : null,
+          paletteKey: paletteKey,
+          forceReExtract: true,
+        );
       }
+      _updateInColorMap(mapKey, nc);
+      if (networkArtwork != null) continue;
+      final playing = Player.inst.currentTrack;
+      if (playing != currentTrack) {
+        currentTrack = playing;
+        currentKey = playing == null ? null : _getColorsMapKey(playing.track, null);
+        changedCurrent = false;
+      }
+      if (mapKey == currentKey) changedCurrent = true;
     }
 
-    final currentRoute = NamidaNavigator.inst.currentRoute;
-    final currentRouteType = currentRoute?.route;
-    switch (currentRouteType) {
-      case RouteType.SUBPAGE_albumArtistTracks ||
-          RouteType.SUBPAGE_albumTracks ||
-          RouteType.SUBPAGE_artistTracks ||
-          RouteType.SUBPAGE_albumArtistTracks ||
-          RouteType.SUBPAGE_composerTracks ||
-          RouteType.SUBPAGE_genreTracks ||
-          RouteType.SUBPAGE_styleTracks ||
-          RouteType.SUBPAGE_languageTracks:
-        currentRoute?.updateColorScheme();
-      default:
-        null;
+    if (changedCurrent) {
+      updatePlayerColorFromTrack(currentTrack, null);
     }
+    NamidaNavigator.inst.refreshCurrentRouteColorScheme();
   }
 
   Future<Iterable<Color>> _extractPaletteGenerator(String imagePath, {required Track? track}) async {
@@ -739,8 +738,11 @@ class CurrentColor {
     return result.colors.toFixedList();
   }
 
-  void _updateInColorMap(String filenameWoExt, NamidaColor? nc) {
-    if (nc != null) _colorsMap[filenameWoExt] = nc;
+  static const _kNoPalette = NamidaColor(used: null, mix2: Colors.transparent, palette: []);
+
+  /// keeps raw colors, readers apply [_maybeDelightned].
+  void _updateInColorMap(String mapKey, NamidaColor? nc) {
+    _colorsMap[mapKey] = nc ?? _kNoPalette;
   }
 
   void _updateCurrentPartyPalette(NamidaColor nc) {

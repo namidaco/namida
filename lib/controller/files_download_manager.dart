@@ -177,8 +177,9 @@ class FilesDownloadManager with PortsProvider<(SendPort, ClientSettings?)>, Netw
         exception = e; // general error
       }
       final id = p['id'] as int;
+      final sendableException = exception is RhttpException ? DownloadRequestException.fromRhttp(exception) : exception;
       try {
-        sendPort.send((filePath, id, exception));
+        sendPort.send((filePath, id, sendableException));
       } catch (_) {
         // -- the exception holds isolate bound objects (ex: rhttp request cancel token).
         sendPort.send((filePath, id, _DownloadErrorMessage(exception.toString())));
@@ -324,4 +325,28 @@ class _DownloadErrorMessage implements Exception {
 
   @override
   String toString() => message;
+}
+
+/// [RhttpException] holds isolate bound objects, this is what reaches the main isolate instead.
+/// [userText] leaves the url out since stream urls carry the user's ip, [toString] keeps it for logs.
+class DownloadRequestException implements Exception {
+  const DownloadRequestException({required this.statusCode, required this.userText, required this.url});
+
+  final int? statusCode;
+  final String userText;
+  final String url;
+
+  factory DownloadRequestException.fromRhttp(RhttpException e) {
+    final (statusCode, userText) = switch (e) {
+      RhttpStatusCodeException(:final statusCode) => (statusCode, 'HTTP $statusCode'),
+      RhttpConnectionException(:final message) => (null, message.contains('://') ? 'Connection error' : 'Connection error: $message'),
+      RhttpTimeoutException() => (null, 'Request timed out'),
+      _ => (null, e.runtimeType.toString()),
+    };
+    final url = e.request.url;
+    return DownloadRequestException(statusCode: statusCode, userText: userText, url: url);
+  }
+
+  @override
+  String toString() => '$userText. URL: $url';
 }

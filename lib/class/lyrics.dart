@@ -65,6 +65,38 @@ class LyricsModel {
   }
 }
 
+// by claude
+/// Lyrics text without any timing, in the order the lyrics view shows it: headers & verse gaps kept,
+/// lines with several timestamps repeated where they are sung, same-timestamp translations right after their line.
+abstract final class LrcPlainText {
+  /// word synced lines aren't separated by their gaps, only by the empty lines of the file.
+  static const _kNoGapEmptyLines = Duration(days: 1);
+
+  /// null when [lyrics] has no timed lines.
+  static String? of(String lyrics) {
+    final lrc = LyricsParser.parse(lyrics);
+    if (lrc == null) return null;
+    final display = lrc.forUiDisplay(
+      0.0,
+      withUntimedLines: true,
+      durationDifferenceToInsertEmptyLine: _kNoGapEmptyLines,
+    );
+    final buffer = StringBuffer();
+    bool hasEmptyLineBefore = false;
+    for (final line in display.uiLyricsLines) {
+      final text = line.readableText.trim();
+      if (text.isEmpty) {
+        hasEmptyLineBefore = true;
+        continue;
+      }
+      if (buffer.isNotEmpty) buffer.write(hasEmptyLineBefore ? '\n\n' : '\n');
+      buffer.write(text);
+      hasEmptyLineBefore = false;
+    }
+    return buffer.toString();
+  }
+}
+
 /// Normalized lyrics content for duplicate detection, in a single pass without parsing.
 ///
 /// Metadata tags (`[ti:..]`, `[ar:..]`, `[length:..]`..) are dropped, timestamps are reduced to

@@ -239,11 +239,6 @@ class _FoldersPageState<T extends Track, F extends Folder> extends State<Folders
                             child: SmoothCustomScrollView(
                               controller: scrollController,
                               slivers: [
-                                SliverToBoxAdapter(
-                                  child: ExpandableBoxEmptyAnimatedPadding(
-                                    tab: tab,
-                                  ),
-                                ),
                                 ObxO(
                                   rx: config.enableFoldersHierarchy,
                                   builder: (context, enableFoldersHierarchy) => enableFoldersHierarchy
@@ -343,7 +338,7 @@ class _FoldersExpandableBox extends StatelessWidget {
               );
         return ExpandableBox(
           enableHero: false,
-          isBarVisible: tab.isBarVisible.valueR,
+          isBarVisible: true, // -- fixed like the path header above
           leftText: variantChip == null ? label : '',
           leftTextIcon: tab.toIcon(),
           leftWidgets: [

@@ -48,6 +48,7 @@ import 'package:namida/youtube/class/download_task_base.dart';
 void showTrackAdvancedDialog({
   required List<Selectable> tracks,
   required NetworkArtworkInfo? networkArtworkInfo,
+  required Track? trackToExtractColorFrom,
   required Color colorScheme,
   required QueueSourceBase source,
   VoidCallback? onRemovePlaylistDuplicates,
@@ -57,6 +58,7 @@ void showTrackAdvancedDialog({
 
   final Map<TrackSource, int> sourcesMap = {};
   final tracksWithYTID = <Track, String>{};
+  final artworkColorTrack = networkArtworkInfo == null ? null : trackToExtractColorFrom;
   final tracksForColorPaletteMap = <String, Track>{};
   for (var e in tracks) {
     final twd = e.trackWithDate;
@@ -66,10 +68,15 @@ void showTrackAdvancedDialog({
 
     final ytid = e.track.youtubeID;
     if (ytid.isNotEmpty) tracksWithYTID[e.track] ??= ytid;
-    tracksForColorPaletteMap[e.track.pathToImage] = e.track;
+    if (artworkColorTrack == null) tracksForColorPaletteMap[e.track.pathToImage] = e.track;
   }
   // -- makes sense when group artworks by albums enabled, or whatever reason that makes tracks have same image path
-  final tracksForColorPalette = tracksForColorPaletteMap.values.toList();
+  final tracksForColorPalette = artworkColorTrack != null ? [artworkColorTrack] : tracksForColorPaletteMap.values.toFixedList();
+
+  void setColorPalettes(NamidaColor? newNC) {
+    NamidaNavigator.inst.closeAllDialogs(); // close all dialogs cuz dialog color should update
+    CurrentColor.inst.setTrackColorPalettes(tracksForColorPalette, networkArtworkInfo: networkArtworkInfo, newNC: newNC);
+  }
 
   final willUpdateArtwork = false.obs;
   final isLoadingFilesToShare = false.obso;
@@ -725,15 +732,11 @@ void showTrackAdvancedDialog({
             ),
           FutureBuilder(
             future: Future.wait<NamidaColor>(
-              networkArtworkInfo != null
-                  ? [
-                      CurrentColor.inst.getTrackColors(kDummyTrack, networkArtworkInfo: networkArtworkInfo, delightnedAndAlpha: false),
-                    ]
-                  : tracksForColorPalette
-                        .take(4)
-                        .map(
-                          (e) => CurrentColor.inst.getTrackColors(e, networkArtworkInfo: null, delightnedAndAlpha: false),
-                        ),
+              tracksForColorPalette
+                  .take(4)
+                  .map(
+                    (e) => CurrentColor.inst.getTrackColors(e, networkArtworkInfo: networkArtworkInfo, delightnedAndAlpha: false),
+                  ),
             ),
             builder: (context, snapshot) {
               final trackColors = snapshot.data;
@@ -762,49 +765,17 @@ void showTrackAdvancedDialog({
                         ),
                 ),
                 onTap: () {
-                  void onAction() {
-                    NamidaNavigator.inst.closeAllDialogs(); // close all dialogs cuz dialog color should update
-                  }
-
                   _showTrackColorPaletteDialog(
                     colorScheme: colorScheme,
                     trackColor: trackColors?.combine(),
-                    onFinalColor: (palette, color) async {
-                      onAction();
+                    onFinalColor: (palette, color) {
                       final newNC = NamidaColor.create(
                         used: color,
                         palette: palette,
                       );
-                      if (networkArtworkInfo != null) {
-                        await CurrentColor.inst.reExtractNetworkArtworkColorPalette(
-                          networkArtworkInfo: networkArtworkInfo,
-                          newNC: newNC,
-                        );
-                      }
-                      for (final track in tracksForColorPalette) {
-                        await CurrentColor.inst.reExtractTrackColorPalette(
-                          track: track,
-                          imagePath: null,
-                          newNC: newNC,
-                        );
-                      }
+                      setColorPalettes(newNC);
                     },
-                    onRestoreDefaults: () async {
-                      onAction();
-                      if (networkArtworkInfo != null) {
-                        await CurrentColor.inst.reExtractNetworkArtworkColorPalette(
-                          networkArtworkInfo: networkArtworkInfo,
-                          newNC: null,
-                        );
-                      }
-                      for (final track in tracksForColorPalette) {
-                        await CurrentColor.inst.reExtractTrackColorPalette(
-                          track: track,
-                          imagePath: track.pathToImage,
-                          newNC: null,
-                        );
-                      }
-                    },
+                    onRestoreDefaults: () => setColorPalettes(null),
                   );
                 },
               );

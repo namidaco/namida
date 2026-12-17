@@ -45,6 +45,20 @@ void main() {
     return jsonDecode(encoded) as Map<String, dynamic>;
   }
 
+  test('repeated playlist entries get independent keys, retained across edits and reloads', () {
+    final keys = <String>{};
+    for (int i = 0; i < 10000; i++) {
+      keys.add(DownloadTaskFilename.create(initialFilename: 'title').key);
+    }
+    expect(keys.length, 10000);
+
+    final original = DownloadTaskFilename.fromMap({'filename': 'title', 'key': '1234'});
+    final edited = original.copyWithNewName('renamed');
+    expect(edited.key, '1234');
+    expect(original.filename, 'title');
+    expect(DownloadTaskFilename.fromMap(edited.toMap()).key, '1234');
+  });
+
   test('every field survives saving and loading', () {
     final fileDate = DateTime.fromMillisecondsSinceEpoch(1600000000123);
     final config = createConfig(fileDate: fileDate, cacheOnly: true);

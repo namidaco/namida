@@ -1504,9 +1504,9 @@ class _MiniplayerGeometry extends ChangeNotifier {
   late final currentImageOffset = _SwipeLayoutValue(this, (l, s) => Offset(-s * l.imageSwitchSpacing + l.currentImage.leftOffset, l.currentImage.vOffset));
   late final nextImageOffset = _SwipeLayoutValue(this, (l, s) => Offset(-s * l.imageSwitchSpacing + l.imageSwitchSpacing + l.nextImage.leftOffset, l.nextImage.vOffset));
 
-  late final previousTrackInfoOffset = _SwipeLayoutValue(this, (l, s) => Offset(-s * l.infoSwitchSpacing - l.infoSwitchSpacing, l.vOffsetTrackInfo));
+  late final previousTrackInfoOffset = _SwipeLayoutValue(this, (l, s) => Offset(-s * l.infoSwitchSpacing - l.infoSwitchSpacing + (12.0 * l.qp), l.vOffsetTrackInfo));
   late final currentTrackInfoOffset = _SwipeLayoutValue(this, (l, s) => Offset(-s * l.sMaxOffset / MiniPlayerController.kStParallax + (12.0 * l.qp), l.vOffsetTrackInfo));
-  late final nextTrackInfoOffset = _SwipeLayoutValue(this, (l, s) => Offset(-s * l.infoSwitchSpacing + l.infoSwitchSpacing, l.vOffsetTrackInfo));
+  late final nextTrackInfoOffset = _SwipeLayoutValue(this, (l, s) => Offset(-s * l.infoSwitchSpacing + l.infoSwitchSpacing + (12.0 * l.qp), l.vOffsetTrackInfo));
   late final trackInfoPadding = _LayoutValue(this, (l) {
     final paddingAll = 12.0 * (1 - l.bcp);
     final paddingAllHorizontal = (paddingAll + 24.0 * l.bcp) * (1 - l.qcp);

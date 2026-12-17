@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import 'package:namida/class/faudiomodel.dart';
 import 'package:namida/class/file_matcher.dart';
+import 'package:namida/class/split_config.dart';
 import 'package:namida/class/track.dart';
 import 'package:namida/class/video.dart';
 import 'package:namida/controller/current_color.dart';
@@ -36,8 +37,8 @@ import 'package:namida/ui/widgets/library/multi_artwork_container.dart';
 import 'package:namida/ui/widgets/library/track_tile.dart';
 import 'package:namida/ui/widgets/reorderable_active_items_list.dart';
 import 'package:namida/ui/widgets/text_suggestions.dart';
+import 'package:namida/youtube/controller/youtube_controller.dart';
 import 'package:namida/youtube/pages/yt_search_results_page.dart';
-
 
 final _editingInProgress = <String, bool>{}.obs;
 
@@ -134,7 +135,7 @@ Future<void> showSetYTLinkCommentDialog(Track singleTrackPre, Color colorScheme,
     } catch (e) {
       snackyy(
         title: lang.error,
-        message: e.toString(),
+        message: YoutubeController.toStreamDownloadErrorText(e),
         isError: true,
         top: false,
       );
@@ -391,8 +392,35 @@ Future<void> _editSingleTrackTagsDialog(PhysicalMedia track, Color? colorScheme,
   final editedTags = <TagField, String>{};
 
   final lrcUtils = LrcSearchUtilsSelectable(track.toTrackExt(), track);
+
+  late final filenameParts = FilenameParts.parse(track.filenameWOExt);
+  late final filenameSuggestions = filenameParts.toSuggestions();
+  Iterable<String>? getItemSuggestions(TextSuggestionsSource source) => switch (source) {
+    TextSuggestionsSource.title || TextSuggestionsSource.artist => filenameSuggestions,
+    TextSuggestionsSource.album => filenameSuggestions.followedBy([track.folderName]),
+    TextSuggestionsSource.albumArtist ||
+    TextSuggestionsSource.composer ||
+    TextSuggestionsSource.genre ||
+    TextSuggestionsSource.style ||
+    TextSuggestionsSource.mood ||
+    TextSuggestionsSource.tags ||
+    TextSuggestionsSource.language ||
+    TextSuggestionsSource.explicit ||
+    TextSuggestionsSource.recordLabel ||
+    TextSuggestionsSource.releaseType ||
+    TextSuggestionsSource.musicalKey ||
+    TextSuggestionsSource.format ||
+    TextSuggestionsSource.channels ||
+    TextSuggestionsSource.extension ||
+    TextSuggestionsSource.folderName ||
+    TextSuggestionsSource.folderPath ||
+    TextSuggestionsSource.playlist ||
+    TextSuggestionsSource.playlistTags => null,
+  };
+
   final suggestionsProvider = TextSuggestionsProvider(
     languageHintText: () => _buildLanguageHintText(tagsControllers, lrcUtils),
+    itemValuesFor: getItemSuggestions,
   );
 
   void onTagChanged(TagField tag, String value) {
@@ -666,9 +694,9 @@ Future<void> _editSingleTrackTagsDialog(PhysicalMedia track, Color? colorScheme,
                     const SizedBox(
                       height: 12.0,
                     ),
-                    NamidaText(
+                    SelectableText(
                       track.path.toDisplayPath(),
-                      style: NText.small,
+                      style: NText.small.of(context),
                     ),
                     const SizedBox(
                       height: 4.0,
@@ -681,13 +709,17 @@ Future<void> _editSingleTrackTagsDialog(PhysicalMedia track, Color? colorScheme,
                     NamidaInkWell(
                       borderRadius: 2.0,
                       onTap: () {
-                        final titleAndArtist = FileMatcher.getTitleAndArtistFromFilename(track.filenameWOExt);
-                        final title = titleAndArtist.$1;
-                        final artist = titleAndArtist.$2;
+                        final titleController = tagsControllers[TagField.title]!;
+                        final artistController = tagsControllers[TagField.artist]!;
+                        final (title, artist) = filenameParts.guessTitleAndArtist(
+                          title: titleController.text,
+                          artist: artistController.text,
+                          splitArtist: (artist) => ArtistsSplitConfig.settings().splitText(artist),
+                        );
 
-                        if (tagsControllers[TagField.title]!.text != title || tagsControllers[TagField.artist]!.text != artist) {
-                          tagsControllers[TagField.title]!.text = title;
-                          tagsControllers[TagField.artist]!.text = artist;
+                        if (titleController.text != title || artistController.text != artist) {
+                          titleController.text = title;
+                          artistController.text = artist;
 
                           editedTags[TagField.title] = title;
                           editedTags[TagField.artist] = artist;
@@ -2040,7 +2072,7 @@ class _TagTextField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final suggestionsSource = tag.toSuggestionsSource();
-    if (suggestionsSource == null) return _buildField(null);
+    if (suggestionsSource == null || !suggestionsProvider.canSuggest(suggestionsSource)) return _buildField(null);
     return TextFieldSuggestionsDropdown(
       provider: suggestionsProvider,
       source: suggestionsSource,

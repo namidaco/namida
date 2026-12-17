@@ -30,7 +30,6 @@ import 'package:namida/core/namida_converter_ext.dart';
 import 'package:namida/core/ntheme.dart';
 import 'package:namida/core/themes.dart';
 import 'package:namida/core/translations/language.dart';
-import 'package:namida/core/ui_scale.dart';
 import 'package:namida/core/utils.dart';
 import 'package:namida/ui/widgets/animated_widgets.dart';
 import 'package:namida/ui/widgets/custom_widgets.dart';
@@ -52,6 +51,10 @@ class NamidaNavigator {
   int get openedMenusCount => _openedNumbersManager._currentMenusNumber;
 
   bool get _shouldUpdateSubpagesColors => settings.autoColor.value;
+
+  void refreshCurrentRouteColorScheme() {
+    if (_shouldUpdateSubpagesColors) currentRoute?.updateColorScheme();
+  }
 
   final navKey = GlobalKey<NavigatorState>();
 
@@ -89,8 +92,8 @@ class NamidaNavigator {
   /// the color of the top open dialog, or the app color when it has none of its own.
   Color get inheritedColor => _dialogColorEntries.lastOrNull?.color ?? CurrentColor.inst.color;
 
-  /// the color of the dialog [context] is in, null outside dialogs or when the dialog follows the app color.
-  static Color? dialogColorOf(BuildContext context) => context.getInheritedWidgetOfExactType<_DialogColorScope>()?.entry.color;
+  /// the color of the dialog or [NamidaColorScope] [context] is in, null outside them or when the dialog follows the app color.
+  static Color? dialogColorOf(BuildContext context) => context.getInheritedWidgetOfExactType<NamidaColorScope>()?._entry.color;
 
   static Color inheritedColorOf(BuildContext context) => dialogColorOf(context) ?? CurrentColor.inst.color;
 
@@ -452,8 +455,8 @@ class NamidaNavigator {
         color: Colors.black.withOpacityExt(blackBg ? 1.0 : 0.45),
         child: Transform.scale(
           scale: scale,
-          child: _DialogColorScope(
-            entry: dialogColorEntry,
+          child: NamidaColorScope._(
+            dialogColorEntry,
             child: NTheme(
               data: theme,
               child: dialogBuilder == null ? dialog! : dialogBuilder(theme),
@@ -744,7 +747,7 @@ class NamidaNavigator {
       navKey.currentState?.pop();
 
       if (waitForAnimation) await Future.delayed(const Duration(milliseconds: _defaultRouteAnimationDurMS));
-      if (_shouldUpdateSubpagesColors) currentRoute?.updateColorScheme();
+      refreshCurrentRouteColorScheme();
       _hideSearchMenusAndUnfocus();
     } else {
       if (!settings.extra.autoLibraryTab.value) {
@@ -885,8 +888,8 @@ class _CustomModalBottomSheetRoute<T> extends ModalBottomSheetRoute<T> {
     final dialogColor = this.dialogColor;
     final child = dialogColor == null
         ? sheet
-        : _DialogColorScope(
-            entry: _DialogColorEntry(dialogColor),
+        : NamidaColorScope(
+            color: dialogColor,
             child: NTheme(
               data: AppThemes.inst.getAppTheme(dialogColor),
               child: sheet,
@@ -985,7 +988,7 @@ class NamidaDialogTheme extends StatefulWidget {
 }
 
 class _NamidaDialogThemeState extends State<NamidaDialogTheme> {
-  late final _entry = context.getInheritedWidgetOfExactType<_DialogColorScope>()?.entry;
+  late final _entry = context.getInheritedWidgetOfExactType<NamidaColorScope>()?._entry;
 
   @override
   void initState() {
@@ -1010,19 +1013,23 @@ class _NamidaDialogThemeState extends State<NamidaDialogTheme> {
   }
 }
 
-class _DialogColorScope extends InheritedTheme {
-  final _DialogColorEntry entry;
+/// menus and switches inside [child] take [color], the same as inside a dialog.
+class NamidaColorScope extends InheritedTheme {
+  final _DialogColorEntry _entry;
 
-  const _DialogColorScope({
-    required this.entry,
+  NamidaColorScope({
+    super.key,
+    required Color color,
     required super.child,
-  });
+  }) : _entry = _DialogColorEntry(color);
+
+  const NamidaColorScope._(this._entry, {required super.child});
 
   @override
-  Widget wrap(BuildContext context, Widget child) => _DialogColorScope(entry: entry, child: child);
+  Widget wrap(BuildContext context, Widget child) => NamidaColorScope._(_entry, child: child);
 
   @override
-  bool updateShouldNotify(_DialogColorScope oldWidget) => false;
+  bool updateShouldNotify(NamidaColorScope oldWidget) => false;
 }
 
 class _DialogColorEntry {

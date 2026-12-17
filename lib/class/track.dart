@@ -1114,12 +1114,17 @@ extension TrackExtUtils on TrackExtended {
 
     var title = TrackExtended._sentOriginal(tag.title, artistsConfig, UnknownTags.TITLE) ?? this.title;
     var originalArtist = TrackExtended._sentOriginal(tag.artist, artistsConfig, UnknownTags.ARTIST) ?? this.originalArtist;
+    final multiValues = FTagsMultiValues.merge(tag, this.multiValues);
     final isTitleUnknown = title == UnknownTags.TITLE;
     final isArtistUnknown = originalArtist == UnknownTags.ARTIST;
     if (isTitleUnknown || isArtistUnknown) {
-      final fromFilename = FileMatcher.getTitleAndArtistFromFilename(newPath.getFilenameWOExt);
-      if (isTitleUnknown) title = fromFilename.$1;
-      if (isArtistUnknown) originalArtist = fromFilename.$2;
+      final filenameParts = FilenameParts.parse(newPath.getFilenameWOExt);
+      final knownTitle = isTitleUnknown ? null : title;
+      if (isTitleUnknown) {
+        final knownArtists = isArtistUnknown ? null : multiValues?.artists ?? artistsConfig.splitText(originalArtist);
+        title = filenameParts.titleFor(artists: knownArtists);
+      }
+      if (isArtistUnknown) originalArtist = filenameParts.artistFor(title: knownTitle);
     }
     final originalAlbum = TrackExtended._sentOriginal(tag.album, splittersConfigs.albumConfig, UnknownTags.ALBUM) ?? this.originalAlbum;
     final albumArtist = TrackExtended._sentOriginal(tag.albumArtist, artistsConfig, UnknownTags.ALBUMARTIST) ?? this.albumArtist;
@@ -1127,7 +1132,6 @@ extension TrackExtUtils on TrackExtended {
     final originalStyle = TrackExtended._sentOriginal(tag.style, genresConfig, UnknownTags.STYLE) ?? this.originalStyle;
     final originalMood = TrackExtended._sentOriginal(tag.mood, splittersConfigs.generalConfig, UnknownTags.MOOD) ?? this.originalMood;
     final composer = TrackExtended._sentOriginal(tag.composer, artistsConfig, UnknownTags.COMPOSER) ?? this.composer;
-    final multiValues = FTagsMultiValues.merge(tag, this.multiValues);
 
     final trackNumber = tag.trackNumber;
     final trackTotal = tag.trackTotal;

@@ -743,6 +743,7 @@ class ScreenshotsDriver {
         showTrackAdvancedDialog(
           tracks: [track],
           networkArtworkInfo: null,
+          trackToExtractColorFrom: track,
           colorScheme: colorScheme,
           source: QueueSource.allTracks,
         );

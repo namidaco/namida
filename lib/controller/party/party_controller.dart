@@ -184,9 +184,41 @@ class PartyController implements PartyConnectionListener, PartyHostDelegate, Par
       if (server == null || !server.hasScheme) return null;
       return PartyInvite(server, code.toUpperCase());
     }
-    final code = text.toUpperCase();
-    if (RegExp(r'^[A-Z2-9]{8}$').hasMatch(code)) return PartyInvite(defaultServer, code);
+    final code = parseRoomCode(text);
+    if (code != null) return PartyInvite(defaultServer, code);
     return null;
+  }
+
+  static final _roomCodeRegex = RegExp(r'^[A-Z2-9]{8}$');
+  static final _portRegex = RegExp(r'^\d{1,5}$');
+
+  /// uppercased, null when [text] isn't a room code.
+  static String? parseRoomCode(String text) {
+    final code = text.trim().toUpperCase();
+    return _roomCodeRegex.hasMatch(code) ? code : null;
+  }
+
+  /// a local host's ip typed instead of an invite, with an optional port. the code is asked separately.
+  static Uri? parseServerAddress(String text) {
+    text = text.trim();
+    final address = InternetAddress.tryParse(text);
+    if (address != null) return Uri(scheme: 'http', host: address.address, port: _lanRelayPort);
+    final colon = text.lastIndexOf(':');
+    if (colon <= 0) return null;
+    final portText = text.substring(colon + 1);
+    if (!_portRegex.hasMatch(portText)) return null;
+    final port = int.parse(portText);
+    if (port == 0 || port > 65535) return null;
+    var host = text.substring(0, colon);
+    if (host.startsWith('[') && host.endsWith(']')) {
+      host = host.substring(1, host.length - 1);
+      if (!host.contains(':')) return null;
+    } else if (host.contains(':')) {
+      return null;
+    }
+    final ip = InternetAddress.tryParse(host);
+    if (ip == null) return null;
+    return Uri(scheme: 'http', host: ip.address, port: port);
   }
 
   // ------------------------------------------------------------ remembered rooms
@@ -428,12 +460,13 @@ class PartyController implements PartyConnectionListener, PartyHostDelegate, Par
     final isClosingRoom = (closeRoom || isLan) && isHost;
     final isRoomGone = isClosingRoom || isLan;
     final memory = _currentRoomMemory();
+    // -- before the session ends, the lobby reads the rooms once it shows
+    if (memory != null && isRoomGone) forgetRoom(memory);
     var isCloseSent = false;
     if (isClosingRoom) isCloseSent = connection.closeRoom();
     await connection.leave();
     await _endSession();
-    if (memory == null || !isRoomGone) return;
-    forgetRoom(memory);
+    if (memory == null) return;
     // -- the close never left while reconnecting
     if (isClosingRoom && !isCloseSent && !isLan) unawaited(closeRemoteRoom(memory));
   }

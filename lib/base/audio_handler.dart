@@ -732,7 +732,7 @@ class NamidaAudioVideoHandler<Q extends Playable> extends BasicAudioHandler<Q> w
       CurrentColor.inst.resetCurrentPlayingTrack();
       // -- party clears etc dont snap the player back by themselves
       final miniplayer = MiniPlayerController.inst;
-      miniplayer.snapToMini(haptic: miniplayer.isInQueue);
+      miniplayer.snapToMini(haptic: miniplayer.isInQueue, instant: true);
       // await pause();
       await [
         onDispose(),
