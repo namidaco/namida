@@ -253,14 +253,21 @@ class _YoutubeInfoUtils {
         (await _getMissingInfo(videoId))?.channelName?.nullifyEmpty();
   }
 
-  static const _kTopicChannelSuffix = '- Topic';
+  static const _kTopicChannelSuffix = ' - Topic';
+
+  bool isTopicChannel(String channelName) => channelName.endsWith(_kTopicChannelSuffix);
+
+  String? getTopicChannelArtist(String channelName) {
+    if (!channelName.endsWith(_kTopicChannelSuffix)) return null;
+    return channelName.substring(0, channelName.length - _kTopicChannelSuffix.length);
+  }
 
   /// a square cover saved to [tempFilePath]: the yt music one for `- Topic` channels, or cropped from a thumbnail holding
   /// a square cover between solid bars. the cached video thumbnail otherwise.
   Future<({File file, bool isTemp})?> getVideoThumbnailOrSquareCover(String videoId, {required String tempFilePath}) async {
     try {
       final channelName = await getVideoChannelName(videoId);
-      if (channelName != null && channelName.endsWith(_kTopicChannelSuffix)) {
+      if (channelName != null && isTopicChannel(channelName)) {
         final thumbFile = await YoutubeInfoController.video.fetchMusicVideoThumbnailToFile(videoId, tempFilePath);
         if (thumbFile != null) return (file: thumbFile, isTemp: true);
       }

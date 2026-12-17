@@ -3415,21 +3415,16 @@ extension YoutubeIDToMediaItem on YoutubeID {
   Future<MediaItem> toMediaItem(String videoId, VideoStreamInfo? videoInfo, File? thumbnail, int currentIndex, int queueLength, Duration? duration, bool? isFavourite) async {
     final id = this.id.isNotEmpty ? this.id : videoInfo?.id ?? videoId;
     final videoTitle = videoInfo?.title ?? await YoutubeInfoController.utils.getVideoName(videoId);
-    final artistAndTitle = videoTitle?.splitArtistAndTitle();
     final videoChannelTitle = videoInfo?.channelName ?? await YoutubeInfoController.utils.getVideoChannelName(videoId);
+    final topicArtist = videoChannelTitle == null ? null : YoutubeInfoController.utils.getTopicChannelArtist(videoChannelTitle);
+    final artistAndTitle = topicArtist == null ? videoTitle?.splitArtistAndTitle() : null;
     final isLiveNow = videoInfo?.isLiveNow == true;
     final videoDuration = isLiveNow
         ? null
         : duration ?? videoInfo?.durSeconds?.seconds ?? await YoutubeInfoController.utils.getVideoDurationSeconds(videoId).then((value) => value?.seconds);
 
     final title = artistAndTitle?.$2?.keepFeatKeywordsOnly() ?? videoTitle ?? '';
-    String? artistName = artistAndTitle?.$1;
-    if ((artistName == null || artistName.isEmpty) && videoChannelTitle != null) {
-      const topic = '- Topic';
-      if (videoChannelTitle.endsWith(topic)) {
-        artistName = videoChannelTitle.substring(0, videoChannelTitle.length - topic.length);
-      }
-    }
+    final artistName = topicArtist ?? artistAndTitle?.$1;
 
     final imagePath = thumbnail?.path;
     String? imagePathToUse = imagePath != null && await File(imagePath).exists() ? imagePath : null;

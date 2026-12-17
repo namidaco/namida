@@ -12,10 +12,6 @@ class _YtFilenameRebuilder {
   static final _linkRegex = RegExp(r'https?://|www\.', caseSensitive: false);
   static final _trailingSeparatorsRegex = RegExp(r'[\s\-–—|]+$');
   static final _leadingSeparatorsRegex = RegExp(r'^[\s:\-–—|•·>»]+');
-  static final _artistTitleSeparatorRegex = RegExp(r'\s[\-–—|]\s');
-  static final _titleByArtistRegex = RegExp(r'^(.+?)\s+by\s+(.+)$', caseSensitive: false);
-
-  bool get fallbackExtractInfoFromDescription => settings.youtube.fallbackExtractInfoDescription.value;
 
   String? rebuildFilenameWithDecodedParams(
     String filenameEncoded,
@@ -31,39 +27,20 @@ class _YtFilenameRebuilder {
     String fallback = 'NA',
     String fallbackExt = 'mp4',
   }) {
-    bool didConvertSmth = false;
-    var decodedFilename = filenameEncoded.replaceAllMapped(
-      paramRegex,
-      (match) {
-        var keyword = match.group(1)?.toLowerCase();
-        if (keyword != null) {
-          try {
-            var converted = _keywordToInfo(
-              keyword,
-              videoId,
-              streamInfo,
-              pageResult,
-              videoItem,
-              playlistInfo,
-              videoStream,
-              audioStream,
-              originalIndex,
-              totalLength,
-              fallbackExt,
-            );
-            didConvertSmth = true; // always set to true, even if converted value is null (ex. null playlist name)
-            if (converted != null) return converted;
-          } on _NonMatched catch (_) {
-            // confusing param, ex: `%(blabla)s`
-            // ain't changing it to 'NA' or etc.
-            return match.group(0)!;
-          }
-        }
-
-        return fallback;
-      },
+    final decode = buildDecoder(
+      videoId,
+      streamInfo,
+      pageResult,
+      videoItem,
+      playlistInfo,
+      videoStream,
+      audioStream,
+      originalIndex,
+      totalLength,
+      fallback: fallback,
+      fallbackExt: fallbackExt,
     );
-    return didConvertSmth ? decodedFilename : null;
+    return decode(filenameEncoded);
   }
 
   bool isBuildingDefaultFilenameSafe(String defaultFilename) {
@@ -87,6 +64,7 @@ class _YtFilenameRebuilder {
     'video_title', // 'fulltitle'
     'title',
     'artist',
+    'album',
     'genre',
     'ext',
     'channel_fulltitle',
@@ -95,6 +73,7 @@ class _YtFilenameRebuilder {
     'channel_url', // 'uploader_url'
     'timestamp',
     'upload_date',
+    'release_date',
     'view_count',
     'like_count',
     'description',
@@ -111,8 +90,7 @@ class _YtFilenameRebuilder {
 
   String buildParamForFilename(String e) => '%($e)s';
 
-  String? _keywordToInfo(
-    String keyword,
+  String? Function(String) buildDecoder(
     String videoId,
     VideoStreamInfo? streamInfo,
     YoutiPieVideoPageResult? pageResult,
@@ -121,158 +99,162 @@ class _YtFilenameRebuilder {
     VideoStream? videoStream,
     AudioStream? audioStream,
     int? originalIndex,
-    int? totalLength,
-    String fallbackExt,
-  ) {
-    return switch (keyword) {
-      'none' => '',
-      'id' || 'video_id' => videoId,
-      'url' || 'video_url' => YTUrlUtils.buildVideoUrl(videoId),
-      'video_title' || 'fulltitle' => pageResult?.videoInfo?.title.nullifyEmpty() ?? videoItem?.title.nullifyEmpty() ?? streamInfo?.title.nullifyEmpty(),
-      'title' => () {
-        final fulltitle = pageResult?.videoInfo?.title.nullifyEmpty() ?? videoItem?.title.nullifyEmpty() ?? streamInfo?.title.nullifyEmpty();
-        final splitted = fulltitle?.splitArtistAndTitle();
+    int? totalLength, {
+    String fallback = 'NA',
+    String fallbackExt = 'mp4',
+  }) {
+    late final fullTitle = pageResult?.videoInfo?.title.nullifyEmpty() ?? videoItem?.title.nullifyEmpty() ?? streamInfo?.title.nullifyEmpty();
+    late final fullChannel = pageResult?.channelInfo?.title?.nullifyEmpty() ?? videoItem?.channel?.title?.nullifyEmpty() ?? streamInfo?.channelName?.nullifyEmpty();
+    late final topicArtist = fullChannel == null ? null : YoutubeInfoController.utils.getTopicChannelArtist(fullChannel);
+    late final channel = (topicArtist ?? fullChannel)?.trimAll();
+    late final streamDescription = streamInfo?.description?.nullifyEmpty();
+    late final rawDescription = pageResult?.videoInfo?.description?.rawText?.nullifyEmpty() ?? streamDescription ?? videoItem?.availableDescription?.nullifyEmpty();
+    late final extractDescription = settings.youtube.fallbackExtractInfoDescription.value;
+    late final artTrack = extractDescription ? _getArtTrackInfo(streamDescription ?? rawDescription) : null;
+    late final split = topicArtist == null ? _extractArtistAndTitle(fullTitle, extractDescription ? rawDescription : null) : (null, fullTitle);
+    // tries extracting artist from video title, or else uses channel name
+    late final artist = artTrack == null ? split.$1 ?? channel : _joinArtTrackArtists(artTrack);
+    late final uploadDate = _getUploadDate(streamInfo, videoItem);
+    late final channelId = pageResult?.channelInfo?.id.nullifyEmpty() ?? videoItem?.channel?.id.nullifyEmpty() ?? streamInfo?.channelId?.nullifyEmpty();
+    late final durationSeconds = videoStream?.duration?.inSeconds ?? audioStream?.duration?.inSeconds ?? streamInfo?.durSeconds ?? videoItem?.durSeconds;
 
-        if (fallbackExtractInfoFromDescription) {
-          final possibleExtracted = _extractArtistTitleFromDescriptionIfNecessary(splitted, (infos) => infos.$2?.keepFeatKeywordsOnly(), streamInfo, pageResult, videoItem);
-          if (possibleExtracted != null) return possibleExtracted;
-        }
+    String? keywordToInfo(String keyword) {
+      return switch (keyword) {
+        'none' => '',
+        'id' || 'video_id' => videoId,
+        'url' || 'video_url' => YTUrlUtils.buildVideoUrl(videoId),
+        'video_title' || 'fulltitle' => fullTitle,
+        'title' => artTrack?.title ?? split.$2 ?? streamInfo?.title.nullifyEmpty() ?? fullTitle,
+        'artist' => artist,
+        'album' => artTrack?.album ?? channel,
+        'genre' => fullTitle != null && _nightcoreRegex.hasMatch(fullTitle) ? 'Nightcore' : null,
+        'ext' => YoutubeController.getOutputContainer(videoStream, audioStream)?.nullifyEmpty() ?? fallbackExt,
+        'channel_fulltitle' => fullChannel,
+        'uploader' || 'channel' => channel,
+        'uploader_id' || 'channel_id' => channelId,
+        'uploader_url' || 'channel_url' => channelId == null ? null : YTUrlUtils.buildChannelUrl(channelId),
+        'timestamp' =>
+          (streamInfo?.publishDate.accurateDate ?? streamInfo?.uploadDate.accurateDate ?? pageResult?.videoInfo?.publishedAt.accurateDate ?? videoItem?.publishedAt.accurateDate)
+              ?.millisecondsSinceEpoch
+              .toString(),
+        'upload_date' => uploadDate,
+        'release_date' => artTrack?.releaseDate ?? uploadDate,
+        'view_count' =>
+          streamInfo?.viewsCount?.toString() ??
+              pageResult?.videoInfo?.viewsCount?.toString() ??
+              pageResult?.videoInfo?.viewsText?.nullifyEmpty() ??
+              videoItem?.viewsCount?.toString(),
+        'like_count' => pageResult?.videoInfo?.engagement?.likesCount?.toString() ?? pageResult?.videoInfo?.engagement?.likesCountText?.nullifyEmpty(),
+        'description' => _getDescription(pageResult, rawDescription),
+        'duration' => durationSeconds?.toString(),
+        'duration_string' => durationSeconds?.secondsLabel,
+        'playlist_title' => playlistInfo?.title,
+        'playlist_id' => playlistInfo?.id,
+        'playlist' => () {
+          var finalTitle = playlistInfo?.title;
+          if (finalTitle == null || finalTitle.isEmpty) finalTitle = playlistInfo?.id;
+          return finalTitle;
+        }(),
+        'playlist_count' => (totalLength ?? playlistInfo?.videosCount)?.toString(),
+        'playlist_index' => originalIndex?.toString().padLeft((totalLength ?? playlistInfo?.videosCount)?.toString().length ?? 0, '0'),
+        'playlist_autonumber' => originalIndex == null ? null : (originalIndex + 1).toString().padLeft((totalLength ?? playlistInfo?.videosCount)?.toString().length ?? 0, '0'),
+        _ => throw const _NonMatched(),
+      };
+    }
 
-        return splitted?.$2?.keepFeatKeywordsOnly().nullifyEmpty() ?? streamInfo?.title.nullifyEmpty() ?? fulltitle?.nullifyEmpty();
-      }(),
-      'artist' => () {
-        // tries extracting artist from video title, or else uses channel name
-        final fulltitle = pageResult?.videoInfo?.title.nullifyEmpty() ?? videoItem?.title.nullifyEmpty() ?? streamInfo?.title.nullifyEmpty();
-
-        if (fulltitle != null) {
-          final splitted = fulltitle.splitArtistAndTitle();
-          if (fallbackExtractInfoFromDescription) {
-            final possibleExtracted = _extractArtistTitleFromDescriptionIfNecessary(splitted, (infos) => infos.$1, streamInfo, pageResult, videoItem);
-            if (possibleExtracted != null) return possibleExtracted;
+    return (String template) {
+      bool didConvertSmth = false;
+      var decodedFilename = template.replaceAllMapped(
+        paramRegex,
+        (match) {
+          var keyword = match.group(1)?.toLowerCase();
+          if (keyword != null) {
+            try {
+              var converted = keywordToInfo(keyword);
+              didConvertSmth = true; // always set to true, even if converted value is null (ex. null playlist name)
+              if (converted != null) return converted;
+            } on _NonMatched catch (_) {
+              // confusing param, ex: `%(blabla)s`
+              // ain't changing it to 'NA' or etc.
+              return match.group(0)!;
+            }
           }
-          final String? artist = splitted.$1;
-          if (artist != null) return artist;
-        } else {
-          final possibleExtracted = _extractArtistTitleFromDescriptionIfNecessary(null, (infos) => infos.$1, streamInfo, pageResult, videoItem);
-          if (possibleExtracted != null) return possibleExtracted;
-        }
 
-        final fullChannelName = pageResult?.channelInfo?.title?.nullifyEmpty() ?? videoItem?.channel?.title?.nullifyEmpty() ?? streamInfo?.channelName?.nullifyEmpty();
-        return fullChannelName == null ? null : _removeTopicKeyword(fullChannelName);
-      }(),
-      'genre' => () {
-        final fulltitle = pageResult?.videoInfo?.title.nullifyEmpty() ?? videoItem?.title.nullifyEmpty() ?? streamInfo?.title.nullifyEmpty();
-        if (fulltitle != null && fulltitle.contains(RegExp('nightcore', caseSensitive: false))) {
-          return 'Nightcore';
-        }
-        return null;
-      }(),
-      'ext' => YoutubeController.getOutputContainer(videoStream, audioStream)?.nullifyEmpty() ?? fallbackExt,
-      'channel_fulltitle' => pageResult?.channelInfo?.title?.nullifyEmpty() ?? videoItem?.channel?.title?.nullifyEmpty() ?? streamInfo?.channelName?.nullifyEmpty(),
-      'uploader' || 'channel' => () {
-        final fullChannelName = pageResult?.channelInfo?.title?.nullifyEmpty() ?? videoItem?.channel?.title?.nullifyEmpty() ?? streamInfo?.channelName?.nullifyEmpty();
-        return fullChannelName == null ? null : _removeTopicKeyword(fullChannelName);
-      }(),
-      'uploader_id' || 'channel_id' => pageResult?.channelInfo?.id.nullifyEmpty() ?? videoItem?.channel?.id.nullifyEmpty() ?? streamInfo?.channelId?.nullifyEmpty(),
-      'uploader_url' || 'channel_url' => () {
-        final id = pageResult?.channelInfo?.id.nullifyEmpty() ?? videoItem?.channel?.id.nullifyEmpty() ?? streamInfo?.channelId?.nullifyEmpty();
-        return id == null ? null : YTUrlUtils.buildChannelUrl(id);
-      }(),
-      'timestamp' =>
-        (streamInfo?.publishDate.accurateDate ?? streamInfo?.uploadDate.accurateDate ?? pageResult?.videoInfo?.publishedAt.accurateDate ?? videoItem?.publishedAt.accurateDate)
-            ?.millisecondsSinceEpoch
-            .toString(),
-      'upload_date' => () {
-        final date = streamInfo?.publishDate.accurateDate ?? streamInfo?.uploadDate.accurateDate ?? videoItem?.publishedAt.accurateDate;
-        return date == null ? null : _uploadDateFormat.format(date.toLocal());
-      }(),
-      'view_count' =>
-        streamInfo?.viewsCount?.toString() ??
-            pageResult?.videoInfo?.viewsCount?.toString() ??
-            pageResult?.videoInfo?.viewsText?.nullifyEmpty() ??
-            videoItem?.viewsCount?.toString(),
-      'like_count' => pageResult?.videoInfo?.engagement?.likesCount?.toString() ?? pageResult?.videoInfo?.engagement?.likesCountText?.nullifyEmpty(),
-      'description' => _getDescription(streamInfo, pageResult, videoItem),
-      'duration' => (videoStream?.duration?.inSeconds ?? audioStream?.duration?.inSeconds ?? streamInfo?.durSeconds ?? videoItem?.durSeconds)?.toString(),
-      'duration_string' => () {
-        final durSeconds = videoStream?.duration?.inSeconds ?? audioStream?.duration?.inSeconds ?? streamInfo?.durSeconds ?? videoItem?.durSeconds;
-        return durSeconds?.secondsLabel;
-      }(),
-      'playlist_title' => playlistInfo?.title,
-      'playlist_id' => playlistInfo?.id,
-      'playlist' => () {
-        var finalTitle = playlistInfo?.title;
-        if (finalTitle == null || finalTitle.isEmpty) finalTitle = playlistInfo?.id;
-        return finalTitle;
-      }(),
-      'playlist_count' => (totalLength ?? playlistInfo?.videosCount)?.toString(),
-      'playlist_index' => originalIndex?.toString().padLeft((totalLength ?? playlistInfo?.videosCount)?.toString().length ?? 0, '0'),
-      'playlist_autonumber' => originalIndex == null ? null : (originalIndex + 1).toString().padLeft((totalLength ?? playlistInfo?.videosCount)?.toString().length ?? 0, '0'),
-      _ => throw const _NonMatched(),
+          return fallback;
+        },
+      );
+      return didConvertSmth ? decodedFilename : null;
     };
   }
 
-  String? _getDescription(
-    VideoStreamInfo? streamInfo,
-    YoutiPieVideoPageResult? pageResult,
-    StreamInfoItem? videoItem,
-  ) {
+  String? _getUploadDate(VideoStreamInfo? streamInfo, StreamInfoItem? videoItem) {
+    final date = streamInfo?.publishDate.accurateDate ?? streamInfo?.uploadDate.accurateDate ?? videoItem?.publishedAt.accurateDate;
+    return date == null ? null : _uploadDateFormat.format(date.toLocal());
+  }
+
+  String? _lastArtTrackDescription;
+  YTArtTrackInfo? _lastArtTrackInfo;
+
+  YTArtTrackInfo? _getArtTrackInfo(String? description) {
+    if (description == null) return null;
+    if (identical(description, _lastArtTrackDescription)) return _lastArtTrackInfo;
+    final info = YTArtTrackInfo.parseDescription(description);
+    _lastArtTrackDescription = description;
+    _lastArtTrackInfo = info;
+    return info;
+  }
+
+  String _joinArtTrackArtists(YTArtTrackInfo artTrack) {
+    final artistsText = artTrack.artistsText;
+    if (!artistsText.contains(YTArtTrackInfo.kArtistsSeparator)) return artistsText;
+    final artists = artistsText.split(YTArtTrackInfo.kArtistsSeparator);
+    return SplitDelimiter.normalizeValues(artists).join(FTagsMultiValues.kJoiner);
+  }
+
+  String? _getDescription(YoutiPieVideoPageResult? pageResult, String? rawDescription) {
     final parts = pageResult?.videoInfo?.description?.parts;
-    if (parts != null && parts.isNotEmpty) {
-      return _formatDescription(parts);
-    }
-    return pageResult?.videoInfo?.description?.rawText?.nullifyEmpty() ?? streamInfo?.availableDescription?.nullifyEmpty() ?? videoItem?.availableDescription?.nullifyEmpty();
+    if (parts != null && parts.isNotEmpty) return _formatDescription(parts);
+    return rawDescription;
   }
 
-  T? _extractArtistTitleFromDescriptionIfNecessary<T>(
-    (String? artist, String? title)? info,
-    T? Function((String? artist, String? title) infos) onMatch,
-    VideoStreamInfo? streamInfo,
-    YoutiPieVideoPageResult? pageResult,
-    StreamInfoItem? videoItem,
-  ) {
-    if ((info?.$1 == null && info?.$2 == null) || info?.$1?.toLowerCase() == 'nightcore') {
-      final description = _getDescription(streamInfo, pageResult, videoItem);
-      if (description != null) {
-        final titleRaw = info?.$2?.splitFirst('(').splitFirst('[');
-        final title = titleRaw?.replaceFirst(_trailingSeparatorsRegex, '').nullifyEmpty();
-        final titlePattern = title == null ? null : RegExp.escape(title);
-        final regex = titlePattern == null ? _songInfoLineRegex : RegExp('^\\W*(song|info|details)?(.*$titlePattern.*)', caseSensitive: false);
-        for (String line in description.split('\n')) {
-          line = line.replaceFirst(_nightcoreRegex, '');
-          final m = regex.firstMatch(line);
-          try {
-            final songInfo = m?.group(2);
-            var infosLine = songInfo == null ? null : _splitSongInfo(songInfo);
-            if (infosLine == null) {
-              final fallback = (_artistLineRegex.firstMatch(line)?.group(1)?.trim(), _titleLineRegex.firstMatch(line)?.group(1)?.trim());
-              if (fallback.$1 != null || fallback.$2 != null) infosLine = fallback;
-            }
-            if (infosLine != null) {
-              final lineArtist = _nullifyEmptyOrLink(infosLine.$1);
-              final lineTitle = _nullifyEmptyOrLink(infosLine.$2);
-              final resolved = onMatch((lineArtist, lineTitle));
-              if (resolved != null) return resolved;
-            }
-          } catch (_) {}
-        }
-      }
+  (String?, String?) _extractArtistAndTitle(String? fullTitle, String? description) {
+    final split = fullTitle?.splitArtistAndTitle();
+    var artist = split?.$1;
+    var title = split?.$2;
+    if (description != null && (artist == null || artist.toLowerCase() == 'nightcore')) {
+      final extracted = _extractFromDescription(description, title);
+      artist = extracted.$1 ?? artist;
+      title = extracted.$2 ?? title;
     }
-    return null;
+    return (artist, title?.keepFeatKeywordsOnly().nullifyEmpty());
   }
 
-  // -- song lines write `title by artist`, splitArtistAndTitle would flip them
-  (String?, String?) _splitSongInfo(String text) {
-    final songInfo = text.replaceFirst(_leadingSeparatorsRegex, '');
-    if (!_artistTitleSeparatorRegex.hasMatch(songInfo)) {
-      final titleByArtist = _titleByArtistRegex.firstMatch(songInfo);
-      if (titleByArtist != null) {
-        final artist = titleByArtist.group(2)?.trim();
-        final title = titleByArtist.group(1)?.trim();
-        return (artist, title);
+  (String?, String?) _extractFromDescription(String description, String? splitTitle) {
+    final titleRaw = splitTitle?.splitFirst('(').splitFirst('[');
+    final title = titleRaw?.replaceFirst(_trailingSeparatorsRegex, '').nullifyEmpty();
+    final regex = title == null ? _songInfoLineRegex : RegExp('^\\W*(song|info|details)?(.*${RegExp.escape(title)}.*)', caseSensitive: false);
+    String? lineArtist;
+    String? lineTitle;
+    int start = 0;
+    while (start < description.length) {
+      final end = description.indexOf('\n', start);
+      final rawLine = end < 0 ? description.substring(start) : description.substring(start, end);
+      start = end < 0 ? description.length : end + 1;
+      if (rawLine.isEmpty) continue;
+      final line = rawLine.replaceFirst(_nightcoreRegex, '');
+      final song = regex.firstMatch(line)?.group(2);
+      if (song != null) {
+        final text = song.replaceFirst(_leadingSeparatorsRegex, '');
+        final info = text.splitArtistAndTitle(fromSongLine: true, knownTitle: title);
+        lineArtist ??= _nullifyEmptyOrLink(info.$1);
+        lineTitle ??= _nullifyEmptyOrLink(info.$2);
+      } else {
+        lineArtist ??= _nullifyEmptyOrLink(_artistLineRegex.firstMatch(line)?.group(1)?.trim());
+        lineTitle ??= _nullifyEmptyOrLink(_titleLineRegex.firstMatch(line)?.group(1)?.trim());
       }
+      if (lineArtist != null && lineTitle != null) break;
     }
-    return songInfo.splitArtistAndTitle();
+    return (lineArtist, lineTitle);
   }
 
   String? _nullifyEmptyOrLink(String? text) {
@@ -280,12 +262,6 @@ class _YtFilenameRebuilder {
     if (nonEmptyText == null) return null;
     if (_linkRegex.hasMatch(nonEmptyText)) return null;
     return nonEmptyText;
-  }
-
-  String _removeTopicKeyword(String text) {
-    const topic = '- Topic';
-    final startIndex = (text.length - topic.length).withMinimum(0);
-    return text.replaceFirst(topic, '', startIndex).trimAll();
   }
 
   String _formatDescription(List<StylesWrapper> parts) {

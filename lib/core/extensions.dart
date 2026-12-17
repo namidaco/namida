@@ -976,10 +976,10 @@ extension YTLinkToID on String {
 }
 
 extension TitleAndArtistUtils on String {
-  static final _artistTitleSplitRegex = RegExp(
-    r'^(.*?)(?:\s+-\s+|\s+\|\s+|\s+by\s+|\s+["「]|-\||-\s+|」)(.*?)(?:"|」)?$',
-    caseSensitive: false,
-  );
+  static final _artistTitleSplitRegex = RegExp(r'^(.*?)(?:\s+[-|]\s+|\s+["「]|-\||-\s+|」)(.*)$');
+  static final _byOrBracketRegex = RegExp(r'[\[\]()]|\s(by)(?=\s+\S)', caseSensitive: false);
+  static final _lineBreakRegex = RegExp(r'[\r\n\u2028\u2029]');
+  static final _byMeRegex = RegExp(r'^[Mm]e(?:$|\s*[\[(])');
 
   static final _keepFeatKeywordsOnlyRegex = RegExp(
     r'\s*\((?!remix|featured|features|ft\.|feat\.|featuring)(?!.*Remix)[^)]*\)|\s*\[(?!remix|featured|features|ft\.|feat\.|featuring)(?!.*Remix)[^\]]*\]',
@@ -987,19 +987,23 @@ extension TitleAndArtistUtils on String {
   );
 
   /// (artist, title)
-  (String?, String?) splitArtistAndTitle() {
+  (String?, String?) splitArtistAndTitle({bool fromSongLine = false, String? knownTitle}) {
     final input = this;
     if (input == '') return (null, null);
     final match2 = _artistTitleSplitRegex.firstMatch(input);
     if (match2 != null) {
       String? artist = match2.group(1)?.trim();
-      String? title = match2.group(2)?.trim();
+      String? title = match2.group(2);
       if (artist != null && title != null) {
         if (artist.startsWith('「')) artist = artist.replaceRange(0, 1, '');
+        if (title.endsWith('"') || title.endsWith('」')) title = title.substring(0, title.length - 1);
+        title = title.trim();
         if (title.startsWith('"')) title = title.replaceRange(0, 1, '');
         return (artist, title);
       }
     }
+    if (fromSongLine || input.contains('by')) return _splitTitleByArtist(fromSongLine, knownTitle);
+
     // final regexDoesntCareAboutSpaces = RegExp(
     //   r'^(.*?)(?:\s?-\s?|\s?\|\s?|\s?by\s|\s?["「])(.*?)(?:"|」)?$',
     //   caseSensitive: false,
@@ -1014,6 +1018,40 @@ extension TitleAndArtistUtils on String {
     //   }
     // }
     return (null, null);
+  }
+
+  (String?, String?) _splitTitleByArtist(bool fromSongLine, String? knownTitle) {
+    late final titleStart = knownTitle == null ? -1 : toLowerCase().indexOf(knownTitle.toLowerCase());
+    Match? by;
+    int? creditStart;
+    int depth = 0;
+    int bracketStart = 0;
+    for (final match in _byOrBracketRegex.allMatches(this)) {
+      final word = match.group(1);
+      if (word == null) {
+        final bracket = this[match.start];
+        if (bracket == '(' || bracket == '[') {
+          if (depth == 0) bracketStart = match.start;
+          depth++;
+        } else if (depth > 0) {
+          depth--;
+        }
+      } else if (depth > 0) {
+        creditStart ??= bracketStart;
+      } else {
+        if (word != 'by' && (!fromSongLine || by != null)) continue;
+        if (knownTitle != null && titleStart >= 0 && (by != null || match.start < titleStart + knownTitle.length)) continue;
+        by = match;
+        creditStart = null;
+      }
+    }
+    if (by == null) return (null, null);
+    final artist = substring(by.end, creditStart).trim();
+    if (artist.isEmpty || _byMeRegex.hasMatch(artist) || _lineBreakRegex.hasMatch(artist)) return (null, null);
+    var title = substring(0, by.start).trim();
+    if (title.length > 1 && title.startsWith('"') && title.endsWith('"')) title = title.substring(1, title.length - 1);
+    if (title.isEmpty || _lineBreakRegex.hasMatch(title)) return (null, null);
+    return (artist, title);
   }
 
   String keepFeatKeywordsOnly() {

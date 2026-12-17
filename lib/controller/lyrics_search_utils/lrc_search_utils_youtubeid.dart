@@ -77,16 +77,16 @@ class LrcSearchUtilsYoutubeID extends LrcSearchUtils {
   /// "Artist - Title" style titles carry the artist themselves, the channel is usually an uploader.
   static final _artistTitleSeparatorRegex = RegExp(r'\s[-–—]\s');
 
-  static const _topicChannelSuffix = ' - Topic';
-
   @override
   List<LRCSearchDetails> searchDetailsQueries() {
     final durMS = duration?.inMilliseconds ?? 0;
     final videoTitle = this.videoTitle ?? '';
 
-    String artist = '';
+    final channel = channelTitle ?? '';
+    final topicArtist = YoutubeInfoController.utils.getTopicChannelArtist(channel);
+    String artist = topicArtist ?? channel;
     String title = videoTitle;
-    final separator = _artistTitleSeparatorRegex.firstMatch(videoTitle);
+    final separator = topicArtist == null ? _artistTitleSeparatorRegex.firstMatch(videoTitle) : null;
     if (separator != null) {
       final before = videoTitle.substring(0, separator.start).trim();
       final after = videoTitle.substring(separator.end).trim();
@@ -94,10 +94,6 @@ class LrcSearchUtilsYoutubeID extends LrcSearchUtils {
         artist = before;
         title = after;
       }
-    }
-    if (artist.isEmpty) {
-      artist = channelTitle ?? '';
-      if (artist.endsWith(_topicChannelSuffix)) artist = artist.substring(0, artist.length - _topicChannelSuffix.length);
     }
 
     return [

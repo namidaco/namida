@@ -754,10 +754,13 @@ class YTUtils {
         FFMPEGTagField.artist: YoutubeController.filenameBuilder.buildParamForFilename('artist')
       else
         FFMPEGTagField.artist: YoutubeController.filenameBuilder.buildParamForFilename('channel'),
-      if (autoExtract) FFMPEGTagField.album: YoutubeController.filenameBuilder.buildParamForFilename('channel'),
+      if (autoExtract) FFMPEGTagField.album: YoutubeController.filenameBuilder.buildParamForFilename('album'),
       if (autoExtract) FFMPEGTagField.genre: YoutubeController.filenameBuilder.buildParamForFilename('genre'),
       FFMPEGTagField.comment: YoutubeController.filenameBuilder.buildParamForFilename('video_url'),
-      FFMPEGTagField.year: YoutubeController.filenameBuilder.buildParamForFilename('upload_date'),
+      if (autoExtract)
+        FFMPEGTagField.year: YoutubeController.filenameBuilder.buildParamForFilename('release_date')
+      else
+        FFMPEGTagField.year: YoutubeController.filenameBuilder.buildParamForFilename('upload_date'),
       FFMPEGTagField.trackNumber: YoutubeController.filenameBuilder.buildParamForFilename('playlist_autonumber'),
       FFMPEGTagField.trackTotal: YoutubeController.filenameBuilder.buildParamForFilename('playlist_count'),
       // FFMPEGTagField.synopsis: YoutubeController.filenameBuilder.buildParamForFilename('description'),
@@ -785,71 +788,31 @@ class YTUtils {
     final videoPage = await YoutubeInfoController.video.fetchVideoPage(id).catchError((_) => null);
     final streamInfo = await YoutubeInfoController.utils.buildOrUseVideoStreamInfo(id, streams);
 
+    final decode = YoutubeController.filenameBuilder.buildDecoder(
+      id,
+      streamInfo,
+      videoPage,
+      streamInfoItem,
+      playlistInfo,
+      videoStream,
+      audioStream,
+      originalIndex,
+      totalLength,
+      fallback: '',
+    );
     final infoMap = <String, String?>{};
-
     if (initialBuilding != null) {
-      for (final ib in initialBuilding.entries) {
-        final userText = ib.value;
-        if (userText != null) {
-          infoMap[ib.key] =
-              YoutubeController.filenameBuilder.rebuildFilenameWithDecodedParams(
-                userText,
-                id,
-                streamInfo,
-                videoPage,
-                streamInfoItem,
-                playlistInfo,
-                videoStream,
-                audioStream,
-                originalIndex,
-                totalLength,
-                fallback: '',
-              ) ??
-              userText;
-        }
+      for (final entry in initialBuilding.entries) {
+        final text = entry.value;
+        if (text != null) infoMap[entry.key] = decode(text) ?? text;
       }
     }
-
-    final defaultInfoSett = settings.youtube.initialDefaultMetadataTags.value;
-    for (final di in defaultInfoSett.entries) {
-      final defaultText = di.value;
-      infoMap[di.key] ??=
-          YoutubeController.filenameBuilder.rebuildFilenameWithDecodedParams(
-            defaultText,
-            id,
-            streamInfo,
-            videoPage,
-            streamInfoItem,
-            playlistInfo,
-            videoStream,
-            audioStream,
-            originalIndex,
-            totalLength,
-            fallback: '',
-          ) ??
-          defaultText;
+    for (final entry in settings.youtube.initialDefaultMetadataTags.value.entries) {
+      infoMap[entry.key] ??= decode(entry.value) ?? entry.value;
     }
-
-    final defaultInfo = getDefaultTagsFieldsBuilders(autoExtract);
-    for (final di in defaultInfo.entries) {
-      final defaultText = di.value;
-      infoMap[di.key.tagKey] ??=
-          YoutubeController.filenameBuilder.rebuildFilenameWithDecodedParams(
-            defaultText,
-            id,
-            streamInfo,
-            videoPage,
-            streamInfoItem,
-            playlistInfo,
-            videoStream,
-            audioStream,
-            originalIndex,
-            totalLength,
-            fallback: '',
-          ) ??
-          '';
+    for (final entry in getDefaultTagsFieldsBuilders(autoExtract).entries) {
+      infoMap[entry.key.tagKey] ??= decode(entry.value) ?? '';
     }
-
     return infoMap;
   }
 
