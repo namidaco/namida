@@ -43,8 +43,10 @@ void main(List<String> args) async {
 
   final betaSuffix = isBeta ? '-beta' : '';
   final filename = 'namida-v$versionOnly$betaSuffix';
+  // -- x64 keeps the plain name, aur + install script look for it
+  final archSuffix = _linuxBuildArch == 'arm64' ? '-aarch64' : '';
   String buildOutputPath(String ext) {
-    return "${bundleOutputDir.path}/$filename.linux.$ext";
+    return "${bundleOutputDir.path}/$filename.linux$archSuffix.$ext";
   }
 
   // final directoriesToWatchToCopyFFmpeg = [

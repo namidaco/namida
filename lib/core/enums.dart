@@ -135,7 +135,6 @@ enum GroupSortType {
 
   static List<GroupSortType> forAlbums() => [
     GroupSortType.album,
-    GroupSortType.albumSort,
     GroupSortType.albumArtist,
     GroupSortType.year,
     GroupSortType.duration,
@@ -153,6 +152,10 @@ enum GroupSortType {
     GroupSortType.label,
     GroupSortType.releaseType,
     GroupSortType.bpm,
+    GroupSortType.albumSort,
+    GroupSortType.albumArtistSort,
+    GroupSortType.artistSort,
+    GroupSortType.composerSort,
     GroupSortType.shuffle,
     GroupSortType.shuffleDaily,
   ];
@@ -163,13 +166,14 @@ enum GroupSortType {
     _ => GroupSortType.artistsList,
   };
 
+  static GroupSortType artistsNameSortTagOf(MediaType artistType) => switch (artistType) {
+    MediaType.albumArtist => GroupSortType.albumArtistSort,
+    MediaType.composer => GroupSortType.composerSort,
+    _ => GroupSortType.artistSort,
+  };
+
   static List<GroupSortType> forArtists(MediaType artistType) => [
     artistsNameOf(artistType),
-    artistType == MediaType.albumArtist
-        ? GroupSortType.albumArtistSort
-        : artistType == MediaType.composer
-        ? GroupSortType.composerSort
-        : GroupSortType.artistSort,
     GroupSortType.duration,
     GroupSortType.numberOfTracks,
     GroupSortType.albumsCount,
@@ -184,6 +188,8 @@ enum GroupSortType {
     GroupSortType.dateAdded,
     GroupSortType.dateModified,
     GroupSortType.bpm,
+    GroupSortType.albumSort,
+    artistsNameSortTagOf(artistType),
     GroupSortType.shuffle,
     GroupSortType.shuffleDaily,
   ];
@@ -207,6 +213,10 @@ enum GroupSortType {
     GroupSortType.dateModified,
     GroupSortType.composer,
     GroupSortType.bpm,
+    GroupSortType.albumSort,
+    GroupSortType.albumArtistSort,
+    GroupSortType.artistSort,
+    GroupSortType.composerSort,
     GroupSortType.shuffle,
     GroupSortType.shuffleDaily,
   ];
@@ -242,6 +252,10 @@ enum GroupSortType {
     GroupSortType.dateModified,
     GroupSortType.composer,
     GroupSortType.bpm,
+    GroupSortType.albumSort,
+    GroupSortType.albumArtistSort,
+    GroupSortType.artistSort,
+    GroupSortType.composerSort,
     GroupSortType.shuffle,
     GroupSortType.shuffleDaily,
   ];

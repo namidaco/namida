@@ -14,6 +14,7 @@ import 'package:collection/collection.dart';
 import 'package:dart_extensions/dart_extensions.dart';
 import 'package:lrc/lrc.dart';
 
+import 'package:namida/class/faudiomodel.dart';
 import 'package:namida/class/track.dart';
 import 'package:namida/controller/directory_index.dart';
 import 'package:namida/controller/history_controller.dart';
@@ -296,10 +297,28 @@ extension TracksUtils on List<Track> {
   String get recordLabel => _firstNonEmpty((e) => e.label);
   String get releaseType => _firstNonEmpty((e) => e.releaseType);
 
-  String get albumSort => _firstNonEmpty((e) => e.sortInfo?.album ?? '');
-  String get albumArtistSort => _firstNonEmpty((e) => e.sortInfo?.albumArtist ?? '');
-  String get artistSort => _firstNonEmpty((e) => e.sortInfo?.artist ?? '');
-  String get composerSort => _firstNonEmpty((e) => e.sortInfo?.composer ?? '');
+  String? getAlbumSortTag() => getSortTagOfValue((trExt) => trExt.originalAlbum, (sortInfo) => sortInfo.album, value: firstOrNull?.originalAlbum);
+  String? getAlbumArtistSortTag() => getSortTagOfValue((trExt) => trExt.albumArtist, (sortInfo) => sortInfo.albumArtist);
+  String? getArtistSortTag() => getSortTagOfValue((trExt) => trExt.originalArtist, (sortInfo) => sortInfo.artist, value: firstOrNull?.originalArtist);
+  String? getComposerSortTag() => getSortTagOfValue((trExt) => trExt.composer, (sortInfo) => sortInfo.composer);
+
+  /// sort tag of the first track holding [value] (first non-empty value when null), so it names the same artist/album the name sort reads.
+  String? getSortTagOfValue(String? Function(TrackExtended trExt) valueOf, String? Function(FTagsSortInfo sortInfo) sortTagOf, {String? value}) {
+    String? targetValue = value;
+    for (final tr in this) {
+      final trExt = tr.toTrackExtOrNull();
+      if (trExt == null) continue;
+      final trValue = valueOf(trExt);
+      if (trValue == null || trValue.isEmpty) continue;
+      targetValue ??= trValue;
+      if (trValue != targetValue) continue;
+      final sortInfo = trExt.sortInfo;
+      if (sortInfo == null) continue;
+      final sortTag = sortTagOf(sortInfo);
+      if (sortTag != null && sortTag.isNotEmpty) return sortTag;
+    }
+    return null;
+  }
 }
 
 extension StringListJoiner on Iterable<String?> {

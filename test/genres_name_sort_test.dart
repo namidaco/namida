@@ -39,6 +39,37 @@ void main() {
     });
   });
 
+  group('artists page name sort', () {
+    test('name and name sort tag entries follow the type anywhere in the chain, keeping their direction', () {
+      const artistSorting = SortChain<GroupSortType>(
+        [SortEntry(GroupSortType.playCount), SortEntry(GroupSortType.artistSort, reverse: true), SortEntry(GroupSortType.artistsList)],
+        reverse: true,
+      );
+      final composerSorting = SearchSortController.withArtistsNameSort(MediaType.composer, artistSorting);
+      expect(composerSorting.entries, const [SortEntry(GroupSortType.playCount), SortEntry(GroupSortType.composerSort, reverse: true), SortEntry(GroupSortType.composer)]);
+      expect(composerSorting.reverse, isTrue);
+
+      final albumArtistSorting = SearchSortController.withArtistsNameSort(MediaType.albumArtist, composerSorting);
+      expect(albumArtistSorting.entries, const [SortEntry(GroupSortType.playCount), SortEntry(GroupSortType.albumArtistSort, reverse: true), SortEntry(GroupSortType.albumArtist)]);
+
+      final backSorting = SearchSortController.withArtistsNameSort(MediaType.artist, albumArtistSorting);
+      expect(backSorting.entries, artistSorting.entries);
+    });
+
+    test('a chain already matching the type is returned as is', () {
+      const sorting = SortChain<GroupSortType>([SortEntry(GroupSortType.composer), SortEntry(GroupSortType.albumSort)]);
+      expect(identical(SearchSortController.withArtistsNameSort(MediaType.composer, sorting), sorting), isTrue);
+    });
+
+    test('each type lists its own name sort tag only', () {
+      for (final artistType in const [MediaType.artist, MediaType.albumArtist, MediaType.composer]) {
+        final sorts = GroupSortType.forArtists(artistType);
+        final nameSortTag = GroupSortType.artistsNameSortTagOf(artistType);
+        expect(sorts.where((e) => e == GroupSortType.artistSort || e == GroupSortType.albumArtistSort || e == GroupSortType.composerSort), [nameSortTag]);
+      }
+    });
+  });
+
   group('style and genre sorts', () {
     test('tracks, albums and artists can sort by style, albums by genre too', () {
       expect(SortType.forTracks(), contains(SortType.stylesList));

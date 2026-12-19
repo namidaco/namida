@@ -5,7 +5,6 @@ import 'package:flutter_staggered_animations/flutter_staggered_animations.dart';
 
 import 'package:namida/class/count_per_row.dart';
 import 'package:namida/class/route.dart';
-import 'package:namida/class/sort_chain.dart';
 import 'package:namida/controller/history_controller.dart';
 import 'package:namida/controller/indexer_controller.dart';
 import 'package:namida/controller/scroll_search_controller.dart';
@@ -49,26 +48,8 @@ class ArtistsPage extends StatelessWidget with NamidaRouteWidget {
 
   List<NamidaPopupItem> _getTypeChooserChildren() {
     void onTap(MediaType type) {
-      GroupSortType? newArtistSort;
-      final currentSorting = settings.groupSortingOf(MediaType.artist);
-      final firstEntry = currentSorting.entries.first;
-      // -- automatically resorting by the new type
-      switch (firstEntry.type) {
-        case GroupSortType.artistsList:
-        case GroupSortType.albumArtist:
-        case GroupSortType.composer:
-          newArtistSort = GroupSortType.artistsNameOf(type);
-        default:
-          null;
-      }
-      SortChain<GroupSortType>? newSorting;
-      if (newArtistSort != null) {
-        final otherEntries = currentSorting.entries.skip(1).where((e) => e.type != newArtistSort);
-        final newFirstEntry = SortEntry(newArtistSort, reverse: firstEntry.reverse);
-        newSorting = currentSorting.copyWith(entries: [newFirstEntry, ...otherEntries]);
-      }
       settings.activeArtistType.save(type);
-      SearchSortController.inst.sortMedia(type, groupSorting: newSorting);
+      SearchSortController.inst.sortMedia(type);
     }
 
     return [

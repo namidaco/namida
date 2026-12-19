@@ -405,6 +405,17 @@ class SearchSortController extends SearchPortsProvider {
       return encapsulateSortCanIgnorePrefix(filter, (e) => normalize(e.key));
     }
 
+    Comparable Function(MapEntry<String, List<Track>> e)? sortTagOrNameSort(GroupSortType nameSort, String? Function(List<Track> tracks) groupSortTagOf) {
+      final nameSortKey = _getMediaSortingComparable(nameSort, overrideKey: overrideKey, filter: filter);
+      if (nameSortKey == null) return null;
+      final sortTagOf = _pageNameSortTagResolverOf(type, pageNameSort: overrideKey) ?? (name, tracks) => groupSortTagOf(tracks);
+      return (e) {
+        final sortTag = sortTagOf(e.key, e.value);
+        final sortTagKey = sortTag == null ? null : normalize(sortTag).nullifyEmpty();
+        return sortTagKey ?? nameSortKey(e);
+      };
+    }
+
     return switch (type) {
       GroupSortType.album => encapsulateSortCanIgnorePrefix(TrackSearchFilter.album, (e) => normalize(e.value.first.albumsList.join())),
       GroupSortType.albumArtist => encapsulateSortCanIgnorePrefix(TrackSearchFilter.albumartist, (e) => normalize(e.value.albumArtist)),
@@ -423,14 +434,10 @@ class SearchSortController extends SearchPortsProvider {
       GroupSortType.playCount => (e) => -e.value.getTotalListenCount(),
       GroupSortType.firstListen => (e) => e.value.getFirstListen() ?? DateTime(99999).millisecondsSinceEpoch,
       GroupSortType.latestPlayed => (e) => -(e.value.getLatestListen() ?? 0),
-      GroupSortType.albumSort =>
-        (e) => normalize(e.value.albumSort).nullifyEmpty() ?? encapsulateSortCanIgnorePrefix(TrackSearchFilter.album, (e) => normalize(e.value.first.albumsList.join()))(e),
-      GroupSortType.albumArtistSort =>
-        (e) => normalize(e.value.albumArtistSort).nullifyEmpty() ?? encapsulateSortCanIgnorePrefix(TrackSearchFilter.albumartist, (e) => normalize(e.value.albumArtist))(e),
-      GroupSortType.artistSort =>
-        (e) => normalize(e.value.artistSort).nullifyEmpty() ?? encapsulateSortCanIgnorePrefix(TrackSearchFilter.artist, (e) => normalize(e.value.first.artistsList.join()))(e),
-      GroupSortType.composerSort =>
-        (e) => normalize(e.value.composerSort).nullifyEmpty() ?? encapsulateSortCanIgnorePrefix(TrackSearchFilter.composer, (e) => normalize(e.value.composer))(e),
+      GroupSortType.albumSort => sortTagOrNameSort(GroupSortType.album, (tracks) => tracks.getAlbumSortTag()),
+      GroupSortType.albumArtistSort => sortTagOrNameSort(GroupSortType.albumArtist, (tracks) => tracks.getAlbumArtistSortTag()),
+      GroupSortType.artistSort => sortTagOrNameSort(GroupSortType.artistsList, (tracks) => tracks.getArtistSortTag()),
+      GroupSortType.composerSort => sortTagOrNameSort(GroupSortType.composer, (tracks) => tracks.getComposerSortTag()),
       GroupSortType.shuffleDaily => createDailyShuffleComparable<MapEntry<String, List<Track>>>((e) => e.key),
       _ => null,
     };
@@ -613,10 +620,10 @@ class SearchSortController extends SearchPortsProvider {
     GroupSortType.playCount => (tracks) => tracks.getTotalListenCount().toString(),
     GroupSortType.firstListen => (tracks) => tracks.getFirstListen()?.dateFormattedOriginal ?? '',
     GroupSortType.latestPlayed => (tracks) => tracks.getLatestListen()?.dateFormattedOriginal ?? '',
-    GroupSortType.albumSort => (tracks) => tracks.albumSort,
-    GroupSortType.albumArtistSort => (tracks) => tracks.albumArtistSort,
-    GroupSortType.artistSort => (tracks) => tracks.artistSort,
-    GroupSortType.composerSort => (tracks) => tracks.composerSort,
+    GroupSortType.albumSort => (tracks) => tracks.getAlbumSortTag(),
+    GroupSortType.albumArtistSort => (tracks) => tracks.getAlbumArtistSortTag(),
+    GroupSortType.artistSort => (tracks) => tracks.getArtistSortTag(),
+    GroupSortType.composerSort => (tracks) => tracks.getComposerSortTag(),
 
     // -- playlists
     GroupSortType.title => (tracks) => playlist?.name ?? '',
@@ -640,7 +647,23 @@ class SearchSortController extends SearchPortsProvider {
 
   String? Function(String artist, List<Track> tracks)? getArtistsExtraTextResolver(MediaType artistType, GroupSortType sort) {
     if (sort == GroupSortType.lastPlayed) return _createLastPlayedExtraTextResolver(_artistQueueSourceOf(artistType));
+    final pageNameSortTagOf = _pageNameSortTagResolverOf(sort, pageNameSort: GroupSortType.artistsNameOf(artistType));
+    if (pageNameSortTagOf != null) return pageNameSortTagOf;
     return _wrapTracksExtraTextResolver(sort);
+  }
+
+  /// the page's own name sort tag comes only from tracks credited to that name alone, like [_groupsSortTagsOf].
+  static String? Function(String name, List<Track> tracks)? _pageNameSortTagResolverOf(GroupSortType sort, {required GroupSortType? pageNameSort}) {
+    if (sort == GroupSortType.artistSort && pageNameSort == GroupSortType.artistsList) {
+      return (name, tracks) => tracks.getSortTagOfValue(_singleArtistOf, (sortInfo) => sortInfo.artist, value: name);
+    }
+    if (sort == GroupSortType.albumArtistSort && pageNameSort == GroupSortType.albumArtist) {
+      return (name, tracks) => tracks.getSortTagOfValue(_singleAlbumArtistOf, (sortInfo) => sortInfo.albumArtist, value: name);
+    }
+    if (sort == GroupSortType.composerSort && pageNameSort == GroupSortType.composer) {
+      return (name, tracks) => tracks.getSortTagOfValue(_singleComposerOf, (sortInfo) => sortInfo.composer, value: name);
+    }
+    return null;
   }
 
   String? Function(String genre, List<Track> tracks)? getGenresExtraTextResolver(MediaType genreType, GroupSortType sort) {
@@ -1642,7 +1665,7 @@ class SearchSortController extends SearchPortsProvider {
         final latestPlayedForSource = QueueController.latestPlayedForSourceManager;
         return (e) => -(latestPlayedForSource.latestPlayedTime(QueueSource.album(e.key, null)) ?? 0);
       } else {
-        final fn = _getMediaSortingComparable(s);
+        final fn = _getMediaSortingComparable(s, overrideKey: GroupSortType.album, filter: TrackSearchFilter.album);
         if (fn == null) return null;
         return (e) => fn(MapEntry(e.key.displayAlbumName, e.value));
       }
@@ -1657,7 +1680,8 @@ class SearchSortController extends SearchPortsProvider {
 
   /// Sorts Artists and Saves automatically to settings
   void _sortArtistsCurrent({required MediaType artistType, SortChain<GroupSortType>? sorting, bool? reverse}) {
-    final effectiveSorting = _effectiveGroupSorting(artistType, sorting, reverse);
+    final baseSorting = _effectiveGroupSorting(artistType, sorting, reverse);
+    final effectiveSorting = withArtistsNameSort(artistType, baseSorting);
 
     final finalMap = Indexer.inst.getArtistMapFor(artistType);
     final artistsList = finalMap.value.entries.toFixedList();
@@ -1674,6 +1698,26 @@ class SearchSortController extends SearchPortsProvider {
     settings.updateGroupSorting(artistType, effectiveSorting);
 
     _searchMediaType(type: artistType, text: LibraryTab.artists.textSearchController?.text ?? '');
+  }
+
+  /// artists, album artists and composers share one sorting, its name and name sort tag entries follow [artistType].
+  @visibleForTesting
+  static SortChain<GroupSortType> withArtistsNameSort(MediaType artistType, SortChain<GroupSortType> sorting) {
+    final nameSort = GroupSortType.artistsNameOf(artistType);
+    final nameSortTag = GroupSortType.artistsNameSortTagOf(artistType);
+
+    GroupSortType typeSortOf(GroupSortType type) {
+      if (type == GroupSortType.artistsList || type == GroupSortType.albumArtist || type == GroupSortType.composer) return nameSort;
+      if (type == GroupSortType.artistSort || type == GroupSortType.albumArtistSort || type == GroupSortType.composerSort) return nameSortTag;
+      return type;
+    }
+
+    if (sorting.entries.every((e) => typeSortOf(e.type) == e.type)) return sorting;
+    final entries = sorting.entries.map((e) {
+      final type = typeSortOf(e.type);
+      return type == e.type ? e : SortEntry(type, reverse: e.reverse);
+    }).toFixedList();
+    return sorting.copyWith(entries: entries);
   }
 
   SortChainComparables<MapEntry<String, List<Track>>> _getArtistsComparables(MediaType artistType, SortChain<GroupSortType> sorting) {

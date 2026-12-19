@@ -6,7 +6,7 @@
 name: release_beta
 
 # A toggle means "publish this asset", whatever it needs gets built implicitly:
-#   linux    -> build_linux (deb/rpm/tar.gz + AUR)
+#   linux    -> build_linux (deb/rpm/tar.gz + AUR, aarch64 tar.gz for the nix package)
 #   appimage -> build_linux (build only) + build_appimage, x86_64 + aarch64
 #   flatpak  -> build_linux_portable + build_flatpak
 #   macos    -> build_apple.yml (dmg + zip, beta only)
@@ -432,14 +432,14 @@ jobs:
             build_final/*
           token: ${{ inputs.is_beta && secrets.SNAPSHOTS_REPO_SECRET || secrets.GITHUB_TOKEN }}
 
-  # aarch64 only builds the tarball for its AppImage
+  # aarch64 only builds the tarball, for its AppImage and the nix package
   build_linux:
     if: ${{ (inputs.linux || inputs.appimage) && inputs.source_run_id == '' }}
     needs: [create_release, bundle_docs]
     strategy:
       fail-fast: false
       matrix:
-        arch: ${{ fromJSON(inputs.appimage && '["x86_64","aarch64"]' || '["x86_64"]') }}
+        arch: [x86_64, aarch64]
     runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
     container:
       image: ${{ matrix.arch == 'aarch64' && 'ghcr.io/pkgforge-dev/archlinux:latest' || 'archlinux:latest' }}
@@ -519,7 +519,7 @@ jobs:
           retention-days: 3
 
       - name: Upload files to Snapshot Release
-        if: ${{ inputs.linux && matrix.arch == 'x86_64' }}
+        if: ${{ inputs.linux }}
         uses: softprops/action-gh-release@v3
         with:
           repository: ${{ needs.create_release.outputs.target_repo }}

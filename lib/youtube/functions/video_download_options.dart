@@ -350,6 +350,10 @@ class YTDownloadFolderPicker extends StatefulWidget {
     required this.onChanged,
   });
 
+  static const _kChipHeight = 28.0;
+
+  static double getChipHeight(BuildContext context) => MediaQuery.textScalerOf(context).scale(_kChipHeight);
+
   @override
   State<YTDownloadFolderPicker> createState() => _YTDownloadFolderPickerState();
 }
@@ -485,7 +489,8 @@ class _YTDownloadFolderPickerState extends State<YTDownloadFolderPicker> {
     return NamidaPopupWrapper(
       childrenDefault: _getPopupItems,
       child: NContainer(
-        padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 4.0),
+        height: YTDownloadFolderPicker.getChipHeight(context),
+        padding: const EdgeInsets.symmetric(horizontal: 8.0),
         decoration: (colors) => BoxDecoration(
           color: colors.card,
           borderRadius: BorderRadius.circular(8.0.multipliedRadius),

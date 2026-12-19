@@ -852,13 +852,10 @@ Future<void> showDownloadVideoBottomSheet({
                                         );
                                       }),
                                     ),
-                                    if (canEditFileOptions)
-                                      NamidaIconButton(
-                                        tooltip: () => lang.configure,
-                                        horizontalPadding: 6.0,
-                                        iconSize: 20.0,
-                                        icon: Broken.setting_3,
-                                        onPressed: () {
+                                    if (canEditFileOptions) ...[
+                                      const SizedBox(width: 8.0),
+                                      _ConfigureChip(
+                                        onTap: () {
                                           NamidaNavigator.inst.navigateDialog(
                                             dialog: YTDownloadOptionsDialog(
                                               sponsorSegmentsCategories: sponsorSegmentsCategories,
@@ -867,6 +864,7 @@ Future<void> showDownloadVideoBottomSheet({
                                           );
                                         },
                                       ),
+                                    ],
                                     if (showFolderPicker) ...[
                                       const SizedBox(width: 8.0),
                                       YTDownloadFolderPicker(
@@ -1010,4 +1008,30 @@ Future<void> showDownloadVideoBottomSheet({
   }
 
   closeStreams.executeAfterDelay();
+}
+
+class _ConfigureChip extends StatelessWidget {
+  final VoidCallback onTap;
+
+  const _ConfigureChip({
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return NamidaTooltip(
+      message: () => lang.configure,
+      child: NamidaInkWell(
+        bgColor: NColors.card,
+        borderRadius: 8.0,
+        height: YTDownloadFolderPicker.getChipHeight(context),
+        padding: const EdgeInsets.symmetric(horizontal: 8.0),
+        onTap: onTap,
+        child: const Icon(
+          Broken.setting_3,
+          size: 16.0,
+        ),
+      ),
+    );
+  }
 }

@@ -1538,7 +1538,7 @@ class NamidaFileExtensionsWrapper {
   };
 
   static const _lrcExtensions = {
-    'lrc', 'xml', 'ttml', 'srt', 'vtt', 'sbv', 'ssa', 'ass', 'wlrc', //
+    'lrc', 'elrc', 'xml', 'ttml', 'srt', 'vtt', 'sbv', 'ssa', 'ass', 'wlrc', //
   };
 
   static const audio = NamidaFileExtensionsWrapper._(_audioExtensions);
