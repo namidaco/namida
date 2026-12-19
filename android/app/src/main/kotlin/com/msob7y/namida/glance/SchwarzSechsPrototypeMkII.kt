@@ -164,10 +164,13 @@ internal fun NamidaWidgetContent(
   val decoded = ArtworkStore.decode(context, payload.imagePath, artSize.toPxInt(context))
 
   val colors =
-    if (config.artworkColors) {
-      NamidaWidgetColors.buildColors(decoded?.mainColor, decoded?.accentColor, isDark)
-    } else {
-      NamidaWidgetColors.getDefault(isDark)
+    when (config.colorsSource) {
+      WidgetColorsSource.ARTWORK -> {
+        val artworkColors = decoded?.colors
+        NamidaWidgetColors.buildColors(artworkColors?.main, artworkColors?.accent, isDark)
+      }
+      WidgetColorsSource.WALLPAPER -> NamidaWidgetColors.buildFromWallpaper(context, isDark)
+      WidgetColorsSource.NONE -> NamidaWidgetColors.getDefault(isDark)
     }
 
   val artwork =
@@ -729,9 +732,34 @@ private fun GlanceModifier.tapAction(
 internal class DecodedArtwork(
   val key: String,
   val bitmap: Bitmap,
-  val mainColor: Int?,
-  val accentColor: Int?,
-)
+) {
+  val colors: ArtworkColors by lazy { ArtworkColors.of(bitmap) }
+}
+
+internal class ArtworkColors(
+  val main: Int?,
+  val accent: Int?,
+) {
+  companion object {
+    fun of(bitmap: Bitmap): ArtworkColors {
+      val palette =
+        try {
+          Palette.from(bitmap).resizeBitmapArea(64 * 64).maximumColorCount(12).generate()
+        } catch (_: Throwable) {
+          null
+        }
+      val main =
+        palette?.let { it.getMutedColor(0).nullIfZero() ?: it.getDominantColor(0).nullIfZero() }
+      val accent =
+        palette?.let {
+          it.getVibrantColor(0).nullIfZero()
+            ?: it.getLightVibrantColor(0).nullIfZero()
+            ?: it.getDarkVibrantColor(0).nullIfZero()
+        } ?: main
+      return ArtworkColors(main, accent)
+    }
+  }
+}
 
 internal object ArtworkStore {
   /**
@@ -766,22 +794,7 @@ internal object ArtworkStore {
         null
       } ?: return null
 
-    val palette =
-      try {
-        Palette.from(bitmap).resizeBitmapArea(64 * 64).maximumColorCount(12).generate()
-      } catch (_: Throwable) {
-        null
-      }
-    val main =
-      palette?.let { it.getMutedColor(0).nullIfZero() ?: it.getDominantColor(0).nullIfZero() }
-    val accent =
-      palette?.let {
-        it.getVibrantColor(0).nullIfZero()
-          ?: it.getLightVibrantColor(0).nullIfZero()
-          ?: it.getDarkVibrantColor(0).nullIfZero()
-      } ?: main
-
-    return DecodedArtwork(key, bitmap, main, accent).also { decodedCache[key] = it }
+    return DecodedArtwork(key, bitmap).also { decodedCache[key] = it }
   }
 
   fun artwork(

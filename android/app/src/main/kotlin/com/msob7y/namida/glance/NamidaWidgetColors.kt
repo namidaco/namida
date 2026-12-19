@@ -1,8 +1,10 @@
 package com.msob7y.namida.glance
 
+import android.content.Context
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.ColorUtils
+import com.msob7y.namida.SystemAccentColor
 
 class NamidaWidgetColors(
   val boxColor: Color,
@@ -57,6 +59,32 @@ class NamidaWidgetColors(
           Color.getArgbColor(mixColors(mainColor, base.titleColor, 0.8f), 180),
           Color.getArgbColor(mixColors(mainColor, base.subtitleColor, 0.8f), 160),
           Color.getArgbColor(mixColors(mainColor, base.iconsColor, 0.8f), 160),
+          accentColor,
+        )
+      }
+    }
+
+    fun buildFromWallpaper(context: Context, isDark: Boolean): NamidaWidgetColors {
+      if (!SystemAccentColor.isAvailable()) return getDefault(isDark)
+      val res = context.resources
+      fun toneOf(resId: Int, alpha: Int = 255) = Color.getArgbColor(res.getColor(resId, null), alpha)
+      val accentColor = toneOf(android.R.color.system_accent1_400)
+      return if (isDark) {
+        NamidaWidgetColors(
+          toneOf(android.R.color.system_accent1_800),
+          toneOf(android.R.color.system_accent1_600),
+          toneOf(android.R.color.system_accent1_100),
+          toneOf(android.R.color.system_accent1_200),
+          toneOf(android.R.color.system_accent1_200),
+          accentColor,
+        )
+      } else {
+        NamidaWidgetColors(
+          toneOf(android.R.color.system_accent1_100),
+          toneOf(android.R.color.system_accent1_200),
+          toneOf(android.R.color.system_accent1_900, 180),
+          toneOf(android.R.color.system_accent1_900, 160),
+          toneOf(android.R.color.system_accent1_900, 160),
           accentColor,
         )
       }

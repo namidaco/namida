@@ -9,6 +9,12 @@ enum class WidgetTheme {
   DARK,
 }
 
+enum class WidgetColorsSource {
+  ARTWORK,
+  WALLPAPER,
+  NONE,
+}
+
 enum class WidgetLayout {
   AUTO,
   ROW,
@@ -37,7 +43,7 @@ enum class TapAction {
 // config by claude
 data class NamidaWidgetConfig(
   val theme: WidgetTheme = WidgetTheme.SYSTEM,
-  val artworkColors: Boolean = true,
+  val colorsSource: WidgetColorsSource = WidgetColorsSource.ARTWORK,
   val backdrop: WidgetBackdrop = WidgetBackdrop.GRADIENT,
   val artworkEffect: ArtworkEffect = ArtworkEffect.GLOW,
   val backgroundOpacity: Int = 100,
@@ -73,7 +79,8 @@ data class NamidaWidgetConfig(
   companion object {
     private const val PREFS_NAME = "namida_widget_config"
     private const val KEY_VERSION = "v"
-    private const val CURRENT_VERSION = 1
+    private const val CURRENT_VERSION = 2
+    private const val LEGACY_ARTWORK_COLORS_VERSION = 1
 
     /**
      * fallback config for widgets that were never configured individually. never a real
@@ -99,9 +106,17 @@ data class NamidaWidgetConfig(
           else -> return defaults
         }
       val d = defaults
+      val version = p.getInt(k + KEY_VERSION, CURRENT_VERSION)
+      val colorsSource =
+        if (version == LEGACY_ARTWORK_COLORS_VERSION) {
+          val legacyArtworkColors = p.getBoolean(k + "artworkColors", true)
+          if (legacyArtworkColors) WidgetColorsSource.ARTWORK else WidgetColorsSource.NONE
+        } else {
+          p.getEnum(k + "colorsSource", d.colorsSource)
+        }
       return NamidaWidgetConfig(
         theme = p.getEnum(k + "theme", d.theme),
-        artworkColors = p.getBoolean(k + "artworkColors", d.artworkColors),
+        colorsSource = colorsSource,
         backdrop = p.getEnum(k + "backdrop", d.backdrop),
         artworkEffect = p.getEnum(k + "artworkEffect", d.artworkEffect),
         backgroundOpacity = p.getInt(k + "backgroundOpacity", d.backgroundOpacity),
@@ -130,7 +145,8 @@ data class NamidaWidgetConfig(
       prefs(context).edit().apply {
         putInt(k + KEY_VERSION, CURRENT_VERSION)
         putEnum(k + "theme", config.theme)
-        putBoolean(k + "artworkColors", config.artworkColors)
+        remove(k + "artworkColors")
+        putEnum(k + "colorsSource", config.colorsSource)
         putEnum(k + "backdrop", config.backdrop)
         putEnum(k + "artworkEffect", config.artworkEffect)
         putInt(k + "backgroundOpacity", config.backgroundOpacity)

@@ -3,6 +3,7 @@ package com.msob7y.namida
 
 import android.content.Context
 import android.os.Build
+import androidx.annotation.ChecksSdkIntAtLeast
 import java.util.Locale
 
 object SystemAccentColor {
@@ -33,9 +34,12 @@ object SystemAccentColor {
     }
   }
 
+  @ChecksSdkIntAtLeast(api = Build.VERSION_CODES.S)
+  fun isAvailable(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && isSupportedRom
+
   // -- tone 60 of the primary palette
   fun get(context: Context): Int? {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !isSupportedRom) return null
+    if (!isAvailable()) return null
     return context.resources.getColor(android.R.color.system_accent1_400, null)
   }
 }

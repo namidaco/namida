@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.glance.appwidget.ExperimentalGlanceRemoteViewsApi
 import androidx.glance.appwidget.GlanceRemoteViews
+import com.msob7y.namida.SystemAccentColor
 import es.antonborri.home_widget.HomeWidgetGlanceState
 import es.antonborri.home_widget.HomeWidgetPlugin
 import kotlinx.coroutines.CoroutineScope
@@ -63,6 +64,10 @@ class SchwarzConfigActivity : Activity() {
   private lateinit var payload: WidgetPayload
   private var previewSizes = emptyList<Pair<String, DpSize>>()
   private var previewSizeIndex = 0
+
+  private val colorsSources =
+    if (SystemAccentColor.isAvailable()) WidgetColorsSource.entries
+    else WidgetColorsSource.entries.filter { it != WidgetColorsSource.WALLPAPER }
 
   /** rebuilt on every change so option rows reflect the freshly applied config. */
   private lateinit var optionsHost: LinearLayout
@@ -230,8 +235,8 @@ class SchwarzConfigActivity : Activity() {
     optionsHost.segmented("Theme", WidgetTheme.entries, config.theme, ::labelOf) {
       config = config.copy(theme = it)
     }
-    optionsHost.switch("Colors from artwork", config.artworkColors) {
-      config = config.copy(artworkColors = it)
+    optionsHost.segmented("Colors", colorsSources, config.colorsSource, ::labelOf) {
+      config = config.copy(colorsSource = it)
     }
     optionsHost.segmented("Background", WidgetBackdrop.entries, config.backdrop, ::labelOf) {
       config = config.copy(backdrop = it)
@@ -290,6 +295,9 @@ class SchwarzConfigActivity : Activity() {
       WidgetTheme.SYSTEM -> "System"
       WidgetTheme.LIGHT -> "Light"
       WidgetTheme.DARK -> "Dark"
+      WidgetColorsSource.ARTWORK -> "Artwork"
+      WidgetColorsSource.WALLPAPER -> "Wallpaper"
+      WidgetColorsSource.NONE -> "None"
       WidgetBackdrop.SOLID -> "Solid"
       WidgetBackdrop.GRADIENT -> "Gradient"
       WidgetBackdrop.BLURRED_ARTWORK -> "Blurred art"
