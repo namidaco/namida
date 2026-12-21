@@ -9,6 +9,7 @@ import 'package:audio_service/audio_service.dart';
 import 'package:basic_audio_handler/basic_audio_handler.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:namico_db_wrapper/namico_db_wrapper.dart';
+import 'package:playlist_manager/playlist_manager.dart' show PlaylistAddDuplicateAction;
 import 'package:youtipie/class/streams/audio_stream.dart';
 import 'package:youtipie/class/streams/video_stream.dart';
 import 'package:youtipie/class/streams/video_streams_result.dart';
@@ -54,6 +55,9 @@ part 'player_controller.queue_replace.dart';
 class Player {
   static final inst = Player._();
   Player._();
+
+  @visibleForTesting
+  Player.forTesting(this._audioHandler);
 
   static final audioConfigs = _AudioConfigsManager();
 
@@ -627,12 +631,13 @@ class Player {
     return _audioHandler.removeDuplicatesFromQueue();
   }
 
-  /// returns true if tracks aren't empty and adding wasn't canceled.
+  /// returns true if at least one item was added.
   Future<bool> addToQueue(
     Iterable<Playable> tracks, {
     QueueInsertionType? insertionType,
     bool insertNext = false,
     bool insertAfterLatest = false,
+    bool isAutomatic = false,
     QueueAddFeedback feedback = QueueAddFeedback.pillOrSnackbar,
     String? emptyTracksMessage,
   }) async {
@@ -653,11 +658,11 @@ class Player {
               if (feedback.showsSnackbar) snackyy(title: lang.note, message: emptyTracksMessage ?? lang.noTracksFound, top: false);
               return false;
             }
-            final didAdd = await _addToQueueGated(finalTracks, insertNext: shouldInsertNext, insertAfterLatest: insertAfterLatest);
-            if (!didAdd) return false;
+            final addedCount = await _addToQueueGated(finalTracks, insertNext: shouldInsertNext, insertAfterLatest: insertAfterLatest, isAutomatic: isAutomatic);
+            if (addedCount == 0) return false;
             if (feedback.showsPill) {
               _showAddedToQueueFeedback(
-                finalTracks.length,
+                addedCount,
                 feedback: feedback,
                 action: action,
                 mergeGroup: shouldInsertNext ? .queueInsertTracks : .queueAddTracks,
@@ -674,11 +679,11 @@ class Player {
               if (feedback.showsSnackbar) snackyy(title: lang.note, message: emptyTracksMessage ?? lang.noTracksFound, top: false);
               return false;
             }
-            final didAdd = await _addToQueueGated(finalVideos, insertNext: shouldInsertNext, insertAfterLatest: insertAfterLatest);
-            if (!didAdd) return false;
+            final addedCount = await _addToQueueGated(finalVideos, insertNext: shouldInsertNext, insertAfterLatest: insertAfterLatest, isAutomatic: isAutomatic);
+            if (addedCount == 0) return false;
             if (feedback.showsPill) {
               _showAddedToQueueFeedback(
-                finalVideos.length,
+                addedCount,
                 feedback: feedback,
                 action: action,
                 mergeGroup: shouldInsertNext ? .queueInsertVideos : .queueAddVideos,
@@ -719,12 +724,70 @@ class Player {
     );
   }
 
-  Future<bool> _addToQueueGated(Iterable<Playable> items, {required bool insertNext, required bool insertAfterLatest}) async {
+  Future<int> _addToQueueGated(List<Playable> items, {required bool insertNext, required bool insertAfterLatest, required bool isAutomatic}) async {
     final gate = _audioHandler.partyGate;
-    if (gate != null) return gate.requestAdd(items, insertNext: insertNext || insertAfterLatest);
+    if (gate != null) {
+      final next = insertNext || insertAfterLatest;
+      final accepted = gate.requestAdd(items, insertNext: next);
+      return accepted ? items.length : 0;
+    }
     final shouldAdd = await _askBeforeReplacingQueueByAdding(items);
-    if (shouldAdd) await _audioHandler.addToQueue(items, insertNext: insertNext, insertAfterLatest: insertAfterLatest);
-    return shouldAdd;
+    if (!shouldAdd) return 0;
+
+    if (!isAutomatic && settings.askBeforeAddingQueueDuplicates.value) {
+      return _addWithDuplicateCheck(items, insertNext: insertNext, insertAfterLatest: insertAfterLatest);
+    }
+    await _audioHandler.addToQueue(items, insertNext: insertNext, insertAfterLatest: insertAfterLatest);
+    return items.length;
+  }
+
+  Future<int> _addWithDuplicateCheck(List<Playable> items, {required bool insertNext, required bool insertAfterLatest}) async {
+    Future<int> add(List<Playable> selection, {bool Function(Playable)? removeOldWhere}) async {
+      await _audioHandler.addToQueue(selection, insertNext: insertNext, insertAfterLatest: insertAfterLatest, removeOldWhere: removeOldWhere);
+      return selection.length;
+    }
+
+    final firstItem = items.firstOrNull;
+    if (firstItem == null) return 0;
+    if (currentQueue.value.isEmpty || !_audioHandler.canJoinCurrentQueue(firstItem)) return add(items);
+
+    final keys = items.length == 1 ? null : items.map(_audioHandler.identifyBy).toSet();
+    bool matches(Playable item) => keys == null ? _isSameItem(firstItem, item) : keys.contains(_audioHandler.identifyBy(item));
+    if (!currentQueue.value.any(matches)) return add(items);
+
+    final action = await _askAboutQueueDuplicates();
+    if (action == null || _audioHandler.partyGate != null || !_audioHandler.canJoinCurrentQueue(firstItem)) return 0;
+    if (action == .addAllAndRemoveOldOnes) return add(items, removeOldWhere: matches);
+    if (action == .addOnlyMissing) {
+      final missing = _missingQueueItems(items, keys);
+      if (missing.isEmpty) return 0;
+      return add(missing);
+    }
+    return add(items);
+  }
+
+  List<Playable> _missingQueueItems(List<Playable> items, Set<Object>? keys) {
+    final queue = currentQueue.value;
+    if (keys == null) {
+      final firstItem = items.firstOrNull;
+      if (firstItem == null) return const [];
+      return queue.any((item) => _isSameItem(firstItem, item)) ? const [] : items;
+    }
+    for (final queued in queue) {
+      keys.remove(_audioHandler.identifyBy(queued));
+      if (keys.isEmpty) return const [];
+    }
+    return items.where((item) => keys.remove(_audioHandler.identifyBy(item))).toFixedList();
+  }
+
+  Future<PlaylistAddDuplicateAction?> _askAboutQueueDuplicates() {
+    const actions = [
+      PlaylistAddDuplicateAction.justAddEverything,
+      PlaylistAddDuplicateAction.addAllAndRemoveOldOnes,
+      PlaylistAddDuplicateAction.addOnlyMissing,
+    ];
+    final title = '${lang.queue} • ${lang.alreadyExists}';
+    return NamidaOnTaps.inst.showDuplicatedDialogAction(actions, displayTitle: false, title: title);
   }
 
   Future<void> insertInQueue(Iterable<Playable> tracks, int index) async {
@@ -1047,13 +1110,7 @@ class Player {
     return _isSameItem(item, current);
   }
 
-  static bool _isSameItem(Playable item, Playable other) {
-    final isSame = item.execute(
-      selectable: (finalItem) => other is Selectable && other.track == finalItem.track,
-      youtubeID: (finalItem) => other is YoutubeID && other.id == finalItem.id,
-    );
-    return isSame == true;
-  }
+  bool _isSameItem(Playable item, Playable other) => _audioHandler.identifyBy(item) == _audioHandler.identifyBy(other);
 
   /// seeks when [item] is already playing, otherwise plays it next from [position].
   void seekOrPlayAt(Playable item, Duration position) {
@@ -1181,6 +1238,7 @@ class Player {
       await addToQueue(
         queue,
         insertNext: true,
+        isAutomatic: true,
         feedback: QueueAddFeedback.none,
       );
       if (startPosition != null) _audioHandler.requestStartPosition(queue.elementAt(index), startPosition);

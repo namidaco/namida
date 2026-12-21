@@ -537,7 +537,7 @@ class _VideoCardUtils {
         await playlist.basicInfo.fetchAllPlaylistStreams(showProgressSheet: false, playlist: playlist);
         if (currentItem != Player.inst.currentItem.value) return;
         final remainingItems = playlist.items.skip(loadedCount).map(toYoutubeID);
-        Player.inst.addToQueue(remainingItems);
+        Player.inst.addToQueue(remainingItems, isAutomatic: true);
       },
     );
   }

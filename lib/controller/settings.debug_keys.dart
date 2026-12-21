@@ -361,6 +361,7 @@ extension SettingsControllerDebugKeys on _SettingsController {
     alwaysExpandedSearchbar,
     mixedQueue,
     askBeforeReplacingQueue,
+    askBeforeAddingQueueDuplicates,
     onExternalFileOpen,
     bypassRefreshPrompt,
     desktopTitlebar,

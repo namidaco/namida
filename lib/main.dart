@@ -1103,7 +1103,7 @@ class NamidaReceiveIntentManager {
             if (dropZone != null) {
               dropZone.openYoutubeIds(youtubeIds);
             } else {
-              settings.youtube.onYoutubeLinkOpen.value.execute(youtubeIds);
+              settings.youtube.onYoutubeLinkOpen.value.execute(youtubeIds, isAutomatic: true);
             }
           } else if (ytPlaylistsIds.isNotEmpty) {
             for (final plid in ytPlaylistsIds) {
@@ -1158,9 +1158,9 @@ class NamidaReceiveIntentManager {
           case OnExternalFileOpenAction.keepQueue:
             await Player.inst.playKeepingQueue(trs, QueueSource.externalFile);
           case OnExternalFileOpenAction.playNext:
-            await Player.inst.addToQueue(trs, insertNext: true);
+            await Player.inst.addToQueue(trs, insertNext: true, isAutomatic: true);
           case OnExternalFileOpenAction.playLast:
-            await Player.inst.addToQueue(trs);
+            await Player.inst.addToQueue(trs, isAutomatic: true);
           case OnExternalFileOpenAction.alwaysAsk:
             await Player.inst.playWithOptions(0, trs, QueueSource.externalFile);
           case OnExternalFileOpenAction.showMenu:

@@ -961,6 +961,7 @@ class NamidaOnTaps {
   Future<PlaylistAddDuplicateAction?> showDuplicatedDialogAction(
     List<PlaylistAddDuplicateAction> duplicationActions, {
     bool displayTitle = true,
+    String? title,
     PlaylistAddDuplicateAction? initiallySelected,
   }) async {
     final actionRx = Rxn<PlaylistAddDuplicateAction>(initiallySelected);
@@ -971,7 +972,7 @@ class NamidaOnTaps {
       },
       dialog: CustomBlurryDialog(
         normalTitleStyle: true,
-        title: lang.confirm,
+        title: title ?? lang.confirm,
         actions: [
           NamidaTextButton(
             onTap: NamidaNavigator.inst.closeDialog,

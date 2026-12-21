@@ -1060,7 +1060,7 @@ extension TrackExecuteActionsUtils on TrackExecuteActions {
 }
 
 extension OnYoutubeLinkOpenActionUtils on OnYoutubeLinkOpenAction {
-  Future<bool> execute(Iterable<String> ids, {ThemeData? theme}) async {
+  Future<bool> execute(Iterable<String> ids, {ThemeData? theme, bool isAutomatic = false}) async {
     Iterable<YoutubeID> getPlayables() => ids.map((e) => YoutubeID(id: e, playlistID: null));
     switch (this) {
       case OnYoutubeLinkOpenAction.showDownload:
@@ -1095,11 +1095,11 @@ extension OnYoutubeLinkOpenActionUtils on OnYoutubeLinkOpenAction {
         await Player.inst.playOrPause(0, getPlayables(), QueueSourceYoutubeID.ytExternalLink, gentlePlay: true);
         return true;
       case OnYoutubeLinkOpenAction.playNext:
-        return Player.inst.addToQueue(getPlayables(), insertNext: true);
+        return Player.inst.addToQueue(getPlayables(), insertNext: true, isAutomatic: isAutomatic);
       case OnYoutubeLinkOpenAction.playLast:
-        return Player.inst.addToQueue(getPlayables(), insertNext: false);
+        return Player.inst.addToQueue(getPlayables(), insertNext: false, isAutomatic: isAutomatic);
       case OnYoutubeLinkOpenAction.playAfter:
-        return Player.inst.addToQueue(getPlayables(), insertAfterLatest: true);
+        return Player.inst.addToQueue(getPlayables(), insertAfterLatest: true, isAutomatic: isAutomatic);
       case OnYoutubeLinkOpenAction.alwaysAsk:
         final videoNamesSubtitle =
             await ids

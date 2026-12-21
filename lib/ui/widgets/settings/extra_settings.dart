@@ -820,6 +820,16 @@ class _ExtrasFlagsOptions extends StatelessWidget {
                   subtitle: 'when playing something else while manually queued items are still pending',
                 ),
               ),
+              ObxO(
+                rx: settings.askBeforeAddingQueueDuplicates,
+                builder: (context, askBeforeAddingQueueDuplicates) => CustomSwitchListTile(
+                  icon: Broken.copy,
+                  value: askBeforeAddingQueueDuplicates,
+                  onChanged: (isTrue) => settings.askBeforeAddingQueueDuplicates.save(!isTrue),
+                  title: 'ask_before_adding_queue_duplicates'.toUpperCase(),
+                  subtitle: 'Ask what to do when a track or video is already in the queue.',
+                ),
+              ),
               NamidaPopupWrapper(
                 childrenDefault: _getExternalFileOpenActionChildren,
                 childBuilder: (openMenu) => CustomListTile(
