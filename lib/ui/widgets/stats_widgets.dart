@@ -142,9 +142,8 @@ class StatsTopTrackTile extends StatelessWidget {
     this.listensRangeMS,
   });
 
-  void _openListens() {
+  static void openListens(Track track, (int, int)? range) {
     final all = HistoryController.inst.topTracksMapListens.value[track] ?? const <int>[];
-    final range = listensRangeMS;
     final dates = range == null ? all : all.where((ms) => ms >= range.$1 && ms <= range.$2).toList();
     showTrackListensDialog(track, datesOfListen: dates);
   }
@@ -203,7 +202,7 @@ class StatsTopTrackTile extends StatelessWidget {
           NamidaInkWell(
             borderRadius: 8.0,
             padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 4.0),
-            onTap: _openListens,
+            onTap: () => openListens(track, listensRangeMS),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.end,
               mainAxisSize: MainAxisSize.min,
@@ -591,11 +590,26 @@ enum StatsPlaylistList {
   monthlyTop,
   ;
 
+  static const _itemsPerMonth = 5;
+
   List<E> itemsOf<E>(HistoryStatsSnapshot<E> snapshot) => switch (this) {
     StatsPlaylistList.topItems => snapshot.topItems.map((e) => e.key).toFixedList(),
     StatsPlaylistList.discoveries => snapshot.newItemsTop.map((e) => e.item).toFixedList(),
-    StatsPlaylistList.monthlyTop => snapshot.monthlyTop?.expand((month) => month).map((e) => e.key).toSet().toFixedList() ?? const [],
+    StatsPlaylistList.monthlyTop => _monthlyTopItemsOf(snapshot),
   };
+
+  static List<E> _monthlyTopItemsOf<E>(HistoryStatsSnapshot<E> snapshot) {
+    final monthlyTop = snapshot.monthlyTop;
+    if (monthlyTop == null) return const [];
+    final items = <E>{};
+    for (final monthTop in monthlyTop) {
+      final itemsCount = monthTop.length.withMaximum(_itemsPerMonth);
+      for (int i = 0; i < itemsCount; i++) {
+        items.add(monthTop[i].key);
+      }
+    }
+    return items.toFixedList();
+  }
 }
 
 class StatsEmptyHint extends StatelessWidget {

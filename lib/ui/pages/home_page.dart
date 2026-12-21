@@ -45,7 +45,7 @@ import 'package:namida/core/ntheme.dart';
 import 'package:namida/core/translations/language.dart';
 import 'package:namida/core/utils.dart';
 import 'package:namida/ui/dialogs/common_dialogs.dart';
-import 'package:namida/ui/dialogs/general_popup_dialog.dart';
+import 'package:namida/ui/dialogs/mix_dialog.dart';
 import 'package:namida/ui/pages/queues_page.dart';
 import 'package:namida/ui/pages/subpages/smart_playlist_tracks_subpage.dart';
 import 'package:namida/ui/pages/subpages/your_year_page.dart';
@@ -57,7 +57,6 @@ import 'package:namida/ui/widgets/library/album_card.dart';
 import 'package:namida/ui/widgets/library/artist_card.dart';
 import 'package:namida/ui/widgets/library/multi_artwork_container.dart';
 import 'package:namida/ui/widgets/library/queue_card.dart';
-import 'package:namida/ui/widgets/library/track_tile.dart';
 import 'package:namida/ui/widgets/reorderable_active_items_list.dart';
 import 'package:namida/ui/widgets/stats.dart';
 import 'package:namida/youtube/class/youtube_id.dart';
@@ -2192,6 +2191,8 @@ class _MixesCardState extends State<_MixesCard> {
   Color? _cardColor;
   Track? _track;
 
+  String _getHeroTag() => 'mix_thumbnail_${widget.title}${widget.index}';
+
   @override
   void initState() {
     super.initState();
@@ -2204,150 +2205,22 @@ class _MixesCardState extends State<_MixesCard> {
     }
   }
 
-  void onMixTap(Widget thumbnailWidget) {
-    const contentColor = Color.fromRGBO(242, 242, 242, 0.7);
-    const contentColorAlt = Color.fromRGBO(42, 42, 42, 0.8);
-    NamidaNavigator.inst.navigateDialog(
-      colorScheme: _cardColor,
-      durationInMs: 250,
-      dialogBuilder: (theme) => Align(
-        alignment: Alignment.centerLeft,
-        child: SizedBox(
-          width: Dimensions.inst.availableAppContentWidth,
-          child: SafeArea(
-            child: SmoothCustomScrollView(
-              slivers: [
-                const SliverPadding(padding: EdgeInsets.only(top: kToolbarHeight)),
-                SliverPadding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8.0),
-                  sliver: SliverToBoxAdapter(
-                    child: thumbnailWidget,
-                  ),
-                ),
-                SliverToBoxAdapter(
-                  child: NamidaInkWell(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.vertical(
-                        top: Radius.circular(12.0.multipliedRadius),
-                      ),
-                    ),
-                    margin: const EdgeInsets.symmetric(horizontal: 32.0).add(const EdgeInsets.only(top: 12.0)),
-                    padding: const EdgeInsets.symmetric(vertical: 10.0, horizontal: 8.0),
-                    bgColor: NColors.fixed(Color.alphaBlend(_cardColor?.withOpacityExt(0.4) ?? Colors.transparent, const Color.fromRGBO(80, 80, 80, 0.4)).withOpacityExt(0.9)),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(
-                          Broken.audio_square,
-                          size: 26.0,
-                          color: contentColor,
-                        ),
-                        const SizedBox(width: 6.0),
-                        Expanded(
-                          child: NamidaText(
-                            widget.title,
-                            style: const NText(.large, size: .s15),
-                            color: NColors.fixed(contentColor),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        const SizedBox(width: 6.0),
-                        NamidaInkWell(
-                          onTap: () {
-                            Player.inst.playOrPause(
-                              0,
-                              widget.tracks,
-                              QueueSource.homePageItem,
-                              homePageItem: HomePageItems.mixes,
-                            );
-                          },
-                          borderRadius: 8.0,
-                          padding: const EdgeInsets.symmetric(vertical: 3.0, horizontal: 4.0),
-                          bgColor: NColors.fixed(contentColor.withOpacityExt(0.6)),
-                          child: Row(
-                            children: [
-                              const Icon(
-                                Broken.play_circle,
-                                size: 20.0,
-                                color: contentColorAlt,
-                              ),
-                              const SizedBox(width: 4.0),
-                              NamidaText(
-                                "${widget.tracks.length}",
-                                style: const NText(.large, size: .s15),
-                                color: NColors.fixed(contentColorAlt),
-                              ),
-                              const SizedBox(width: 2.0),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 6.0),
-                        NamidaInkWell(
-                          onTap: () => showGeneralPopupDialog(
-                            widget.tracks,
-                            widget.title,
-                            widget.tracks.length.displayTrackKeyword,
-                            QueueSource.homePageItem,
-                          ),
-                          borderRadius: 8.0,
-                          padding: const EdgeInsets.symmetric(vertical: 3.0, horizontal: 4.0),
-                          bgColor: NColors.fixed(contentColor.withOpacityExt(0.6)),
-                          child: const MoreIcon(
-                            iconSize: 20.0,
-                            iconColor: contentColorAlt,
-                            padding: 0.0,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                SliverPadding(
-                  padding: const EdgeInsets.symmetric(horizontal: 18.0),
-                  sliver: SliverFillRemaining(
-                    fillOverscroll: true,
-                    child: Container(
-                      clipBehavior: Clip.antiAlias,
-                      decoration: BoxDecoration(
-                        color: theme.cardColor,
-                        borderRadius: BorderRadius.circular(18.0.multipliedRadius),
-                      ),
-                      child: TrackTilePropertiesProvider(
-                        configs: const TrackTilePropertiesConfigs(
-                          queueSource: QueueSource.homePageItem,
-                        ),
-                        builder: (properties) => SuperSmoothListView.builder(
-                          itemExtent: Dimensions.inst.trackTileItemExtent,
-                          itemCount: widget.tracks.length,
-                          itemBuilder: (context, index) {
-                            final tr = widget.tracks[index];
-                            return Container(
-                              margin: const EdgeInsets.symmetric(vertical: 2.0, horizontal: 4.0),
-                              clipBehavior: Clip.antiAlias,
-                              decoration: BoxDecoration(
-                                color: theme.scaffoldBackgroundColor,
-                                borderRadius: BorderRadius.circular(12.0.multipliedRadius),
-                              ),
-                              child: TrackTile(
-                                properties: properties,
-                                homePageItem: HomePageItems.mixes,
-                                trackOrTwd: tr,
-                                index: index,
-                                tracks: widget.tracks,
-                              ),
-                            );
-                          },
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+  void _playMix() {
+    Player.inst.playOrPause(
+      0,
+      widget.tracks,
+      QueueSource.homePageItem,
+      homePageItem: HomePageItems.mixes,
+    );
+  }
+
+  void _openMix() {
+    showTracksMixDialog(
+      title: widget.title,
+      heroTag: _getHeroTag(),
+      tracks: widget.tracks,
+      queueSource: QueueSource.homePageItem,
+      homePageItem: HomePageItems.mixes,
     );
   }
 
@@ -2388,60 +2261,28 @@ class _MixesCardState extends State<_MixesCard> {
     );
   }
 
-  Widget artworkWidget({required bool displayShimmer, required bool fullscreen}) {
-    const contentColor = Color.fromRGBO(242, 242, 242, 0.1);
-    const contentColorAlt = Color.fromRGBO(242, 242, 242, 0.8);
-    final tag = 'mix_thumbnail_${widget.title}${widget.index}';
+  Widget artworkWidget({required bool displayShimmer}) {
+    final heroTag = _getHeroTag();
     return NamidaHero(
-      tag: tag,
+      tag: heroTag,
       child: ArtworkWidget(
-        key: Key(tag),
+        key: Key(heroTag),
         track: _track,
         compressed: false,
         blur: 10,
         disableBlurBgSizeShrink: true,
-        borderRadius: fullscreen ? 12.0 : 8.0,
+        borderRadius: 8.0,
         forceSquared: true,
         path: _track?.pathToImage,
         displayIcon: !displayShimmer,
         thumbnailSize: widget.width,
-        width: fullscreen ? context.width : null,
         onTopWidgets: [
-          if (fullscreen)
-            Positioned(
-              top: 12.0,
-              left: 0.0,
-              child: NamidaBgBlurClipped(
-                decoration: const BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: contentColor,
-                ),
-                blur: 8.0,
-                child: Padding(
-                  padding: const EdgeInsets.all(2.0),
-                  child: NamidaIconButton(
-                    verticalPadding: 4.0,
-                    horizontalPadding: 12.0,
-                    icon: Broken.arrow_left_2,
-                    iconColor: NColors.fixed(contentColorAlt),
-                    onPressed: NamidaNavigator.inst.closeDialog,
-                  ),
-                ),
-              ),
-            ),
-          if (!displayShimmer && !fullscreen)
+          if (!displayShimmer)
             Positioned(
               bottom: 0,
               right: 0,
               child: NamidaInkWell(
-                onTap: () {
-                  Player.inst.playOrPause(
-                    0,
-                    widget.tracks,
-                    QueueSource.homePageItem,
-                    homePageItem: HomePageItems.mixes,
-                  );
-                },
+                onTap: _playMix,
                 borderRadius: 8.0,
                 margin: const EdgeInsets.all(6.0),
                 padding: const EdgeInsets.symmetric(vertical: 3.0, horizontal: 4.0),
@@ -2491,13 +2332,13 @@ class _MixesCardState extends State<_MixesCard> {
         ),
         Padding(
           padding: const EdgeInsets.only(top: 6.0).add(const EdgeInsets.all(1.0)),
-          child: artworkWidget(fullscreen: false, displayShimmer: displayShimmer),
+          child: artworkWidget(displayShimmer: displayShimmer),
         ),
       ],
     );
 
     return NamidaInkWell(
-      onTap: () => onMixTap(artworkWidget(fullscreen: true, displayShimmer: displayShimmer)),
+      onTap: _openMix,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4.0),
         child: AnimatedSizedBox(
@@ -2563,7 +2404,7 @@ class _YTMixesCardState extends State<_YTMixesCard> {
 
   double get _contentWidth => widget.width - _kHorizontalPadding * 2;
 
-  static (String, YTWatch?) _videoIdToYTVideoId(String id) => (id, null);
+  String _getHeroTag() => 'ytmix_thumbnail_${widget.title}${widget.index}';
 
   void _onColorReady(NamidaColor? color) {
     if (color != null && mounted) setState(() => _cardColor = color.color);
@@ -2578,118 +2419,14 @@ class _YTMixesCardState extends State<_YTMixesCard> {
     );
   }
 
-  void onMixTap(Widget thumbnailWidget) {
-    const contentColor = Color.fromRGBO(242, 242, 242, 0.7);
-    const contentColorAlt = Color.fromRGBO(42, 42, 42, 0.8);
-    NamidaNavigator.inst.navigateDialog(
-      colorScheme: _cardColor,
-      durationInMs: 250,
-      dialogBuilder: (theme) => Align(
-        alignment: Alignment.centerLeft,
-        child: SizedBox(
-          width: Dimensions.inst.availableAppContentWidth,
-          child: SafeArea(
-            child: SmoothCustomScrollView(
-              slivers: [
-                const SliverPadding(padding: EdgeInsets.only(top: kToolbarHeight)),
-                SliverPadding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8.0),
-                  sliver: SliverToBoxAdapter(
-                    child: thumbnailWidget,
-                  ),
-                ),
-                SliverToBoxAdapter(
-                  child: NamidaInkWell(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.vertical(
-                        top: Radius.circular(12.0.multipliedRadius),
-                      ),
-                    ),
-                    margin: const EdgeInsets.symmetric(horizontal: 32.0).add(const EdgeInsets.only(top: 12.0)),
-                    padding: const EdgeInsets.symmetric(vertical: 10.0, horizontal: 8.0),
-                    bgColor: NColors.fixed(Color.alphaBlend(_cardColor?.withOpacityExt(0.4) ?? Colors.transparent, const Color.fromRGBO(80, 80, 80, 0.4)).withOpacityExt(0.9)),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(
-                          Broken.video_square,
-                          size: 26.0,
-                          color: contentColor,
-                        ),
-                        const SizedBox(width: 6.0),
-                        Expanded(
-                          child: NamidaText(
-                            widget.title,
-                            style: const NText(.large, size: .s15),
-                            color: NColors.fixed(contentColor),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        const SizedBox(width: 6.0),
-                        NamidaInkWell(
-                          onTap: _playMix,
-                          borderRadius: 8.0,
-                          padding: const EdgeInsets.symmetric(vertical: 3.0, horizontal: 4.0),
-                          bgColor: NColors.fixed(contentColor.withOpacityExt(0.6)),
-                          child: Row(
-                            children: [
-                              const Icon(
-                                Broken.play_circle,
-                                size: 20.0,
-                                color: contentColorAlt,
-                              ),
-                              const SizedBox(width: 4.0),
-                              NamidaText(
-                                "${widget.videoIds.length}",
-                                style: const NText(.large, size: .s15),
-                                color: NColors.fixed(contentColorAlt),
-                              ),
-                              const SizedBox(width: 2.0),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                SliverPadding(
-                  padding: const EdgeInsets.symmetric(horizontal: 18.0),
-                  sliver: SliverFillRemaining(
-                    fillOverscroll: true,
-                    child: Container(
-                      clipBehavior: Clip.antiAlias,
-                      decoration: BoxDecoration(
-                        color: theme.cardColor,
-                        borderRadius: BorderRadius.circular(18.0.multipliedRadius),
-                      ),
-                      child: VideoTilePropertiesProvider(
-                        configs: const VideoTilePropertiesConfigs(
-                          queueSource: QueueSourceYoutubeID.ytHomePageItem,
-                        ),
-                        builder: (properties) => SuperSmoothListView.builder(
-                          itemExtent: Dimensions.youtubeCardItemExtent,
-                          itemCount: widget.videoIds.length,
-                          itemBuilder: (context, index) {
-                            return YTHistoryVideoCardBase<String>(
-                              mainList: widget.videoIds,
-                              itemToYTVideoId: _videoIdToYTVideoId,
-                              info: null,
-                              day: null,
-                              index: index,
-                              properties: properties,
-                            );
-                          },
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+  void _openMix() {
+    showVideosMixDialog(
+      title: widget.title,
+      heroTag: _getHeroTag(),
+      videoIds: widget.videoIds,
+      queueSource: QueueSourceYoutubeID.ytHomePageItem,
+      homePageItem: HomePageItems.mixes,
+      color: _cardColor,
     );
   }
 
@@ -2721,49 +2458,24 @@ class _YTMixesCardState extends State<_YTMixesCard> {
     );
   }
 
-  Widget artworkWidget({required bool fullscreen}) {
-    const contentColor = Color.fromRGBO(242, 242, 242, 0.1);
-    const contentColorAlt = Color.fromRGBO(242, 242, 242, 0.8);
-    final tag = 'ytmix_thumbnail_${widget.title}${widget.index}';
-    final displayPlayCount = !fullscreen && widget.videoIds.isNotEmpty;
-    final width = fullscreen ? context.width : _contentWidth - 2.0;
+  Widget artworkWidget() {
+    final heroTag = _getHeroTag();
+    final width = _contentWidth - 2.0;
     return NamidaHero(
-      tag: tag,
+      tag: heroTag,
       child: YoutubeThumbnail(
-        key: Key(tag),
+        key: Key(heroTag),
         type: ThumbnailType.video,
         videoId: widget.videoIds.firstOrNull,
         width: width,
         height: width * 9 / 16,
-        borderRadius: fullscreen ? 12.0 : 8.0,
+        borderRadius: 8.0,
         isImportantInCache: true,
         preferLowerRes: false,
         extractColor: true,
         onColorReady: _onColorReady,
         onTopWidgets: (color) => [
-          if (fullscreen)
-            Positioned(
-              top: 12.0,
-              left: 0.0,
-              child: NamidaBgBlurClipped(
-                decoration: const BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: contentColor,
-                ),
-                blur: 8.0,
-                child: Padding(
-                  padding: const EdgeInsets.all(2.0),
-                  child: NamidaIconButton(
-                    verticalPadding: 4.0,
-                    horizontalPadding: 12.0,
-                    icon: Broken.arrow_left_2,
-                    iconColor: NColors.fixed(contentColorAlt),
-                    onPressed: NamidaNavigator.inst.closeDialog,
-                  ),
-                ),
-              ),
-            ),
-          if (displayPlayCount)
+          if (widget.videoIds.isNotEmpty)
             Positioned(
               bottom: 0,
               right: 0,
@@ -2820,7 +2532,7 @@ class _YTMixesCardState extends State<_YTMixesCard> {
           ),
           Padding(
             padding: const EdgeInsets.only(top: 6.0).add(const EdgeInsets.all(1.0)),
-            child: artworkWidget(fullscreen: false),
+            child: artworkWidget(),
           ),
         ],
       ),
@@ -2829,7 +2541,7 @@ class _YTMixesCardState extends State<_YTMixesCard> {
     final videoNamesJoined = widget.videoIds.take(5).map((id) => YoutubeInfoController.utils.getVideoNameSync(id, checkFromStorage: false)).nonNulls.join(', ');
 
     return NamidaInkWell(
-      onTap: () => onMixTap(artworkWidget(fullscreen: true)),
+      onTap: _openMix,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: _kHorizontalPadding),
         child: SizedBox(

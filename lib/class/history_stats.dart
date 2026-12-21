@@ -273,7 +273,7 @@ class HistoryStatsSnapshot<E> {
   static const rediscoveryGapDays = 180;
   static const heavyRotationCount = 10;
   static const maxObsessionsCount = 50;
-  static const monthlyTopCount = 5;
+  static const monthlyTopCount = 50;
 
   static const _kSliceBudgetMS = 8;
   static const _kSliceCheckItemsMask = 63;

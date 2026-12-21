@@ -506,17 +506,7 @@ class MostPlayedTracksPage extends StatelessWidget with NamidaRouteWidget {
                     trackOrTwd: track,
                     tracks: tracks,
                     onRightAreaTap: () => showTrackListensDialog(track, datesOfListen: listens),
-                    trailingWidget: NContainer(
-                      padding: const EdgeInsets.all(6.0),
-                      decoration: (colors) => BoxDecoration(
-                        color: colors.scaffold,
-                        shape: BoxShape.circle,
-                      ),
-                      child: NamidaText(
-                        listens.length.formatDecimal(),
-                        style: NText.small,
-                      ),
-                    ),
+                    trailingWidget: TrackTileListensCount(listens.length),
                   );
                 },
               );

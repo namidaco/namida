@@ -108,7 +108,7 @@ void main() {
     expect(snapshot.weekHours[sundayIndex * 24 + 6], 4);
   });
 
-  test('monthly top keeps the 5 most listened per month, and its playlist lists each item once in month order', () async {
+  test('monthly top is sorted by listens and capped, its playlist takes 5 per month and lists each item once in month order', () async {
     final tracks = List.generate(10, (i) => Track.explicit('${dir.path}${sep}monthly_$i.m4a'), growable: false);
     final januaryCounts = [7, 6, 5, 4, 3, 2, 1];
     final listens = <(DateTime, Track)>[];
@@ -124,6 +124,15 @@ void main() {
       listens.add((DateTime(2026, 2, 4, 10, c), tracks[9]));
     }
     listens.add((DateTime(2026, 4, 1, 10), tracks[8]));
+
+    const mayTracksCount = HistoryStatsSnapshot.monthlyTopCount + 10;
+    final mayTracks = List.generate(mayTracksCount, (i) => Track.explicit('${dir.path}${sep}monthly_may_$i.m4a'), growable: false);
+    for (int i = 0; i < mayTracksCount; i++) {
+      final listensCount = i == mayTracksCount - 1 ? 3 : 1;
+      for (int c = 0; c < listensCount; c++) {
+        listens.add((DateTime(2026, 5, 1 + i % 28, 10, c), mayTracks[i]));
+      }
+    }
 
     final historyMap = SplayTreeMap<int, List<TrackWithDate>>((date1, date2) => date2.compareTo(date1));
     for (final (date, track) in listens) {
@@ -147,12 +156,22 @@ void main() {
 
     final monthlyTop = snapshot.monthlyTop!;
     String describe(int month) => monthlyTop[month].map((e) => '${tracks.indexOf(e.key)}x${e.count}').join(',');
-    expect(describe(0), '0x7,1x6,2x5,3x4,4x3');
+    expect(describe(0), '0x7,1x6,2x5,3x4,4x3,5x2,6x1');
     expect(describe(1), '1x3,9x2');
     expect(describe(2), '');
     expect(describe(3), '8x1');
-    final playlistIndices = StatsPlaylistList.monthlyTop.itemsOf(snapshot).map(tracks.indexOf).toList();
-    expect(playlistIndices, [0, 1, 2, 3, 4, 9, 8]);
+    final mayTop = monthlyTop[4];
+    expect(mayTop.length, HistoryStatsSnapshot.monthlyTopCount);
+    expect(mayTop.first.key, mayTracks.last);
+    expect(mayTop.first.count, 3);
+    expect(mayTop.map((e) => e.key).toSet().length, mayTop.length);
+
+    final playlistTracks = StatsPlaylistList.monthlyTop.itemsOf(snapshot);
+    final mayPlaylistTracks = mayTop.take(5).map((e) => e.key);
+    expect(playlistTracks, [
+      ...[0, 1, 2, 3, 4, 9, 8].map((i) => tracks[i]),
+      ...mayPlaylistTracks,
+    ]);
   });
 
   group('listen time', () {

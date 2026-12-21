@@ -752,6 +752,28 @@ enum _TrackTileRowOrder {
   right2,
 }
 
+/// a [TrackTile.trailingWidget] showing how many times the track was listened to.
+class TrackTileListensCount extends StatelessWidget {
+  final int count;
+
+  const TrackTileListensCount(this.count, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return NContainer(
+      padding: const EdgeInsets.all(6.0),
+      decoration: (colors) => BoxDecoration(
+        color: colors.scaffold,
+        shape: BoxShape.circle,
+      ),
+      child: NamidaText(
+        count.formatDecimal(),
+        style: NText.small,
+      ),
+    );
+  }
+}
+
 class TrackTileManager {
   const TrackTileManager._();
 

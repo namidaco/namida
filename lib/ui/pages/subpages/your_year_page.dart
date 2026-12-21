@@ -34,12 +34,12 @@ import 'package:namida/core/translations/language.dart';
 import 'package:namida/core/utils.dart';
 import 'package:namida/packages/three_arched_circle.dart';
 import 'package:namida/ui/dialogs/common_dialogs.dart';
+import 'package:namida/ui/dialogs/mix_dialog.dart';
 import 'package:namida/ui/widgets/artwork.dart';
 import 'package:namida/ui/widgets/creative_animations.dart';
 import 'package:namida/ui/widgets/custom_widgets.dart';
 import 'package:namida/ui/widgets/stats_charts.dart';
 import 'package:namida/ui/widgets/stats_widgets.dart';
-import 'package:namida/youtube/class/youtube_id.dart';
 import 'package:namida/youtube/controller/youtube_history_controller.dart';
 import 'package:namida/youtube/controller/youtube_info_controller.dart';
 import 'package:namida/youtube/widgets/yt_thumbnail.dart';
@@ -585,10 +585,19 @@ class _YourYearPageState extends State<YourYearPage> with SingleTickerProviderSt
                       runSpacing: 8.0,
                       children: List.generate(
                         12,
-                        (m) => SizedBox(
-                          width: cell,
-                          child: a.monthCell(monthly[m].firstOrNull, monthFmt.format(DateTime(year, m + 1)), cell),
-                        ),
+                        (m) {
+                          final month = DateTime(year, m + 1);
+                          return SizedBox(
+                            width: cell,
+                            child: a.monthCell(
+                              monthly[m],
+                              month,
+                              label: monthFmt.format(month),
+                              size: cell,
+                              onOpeningMix: _stopSlideshow,
+                            ),
+                          );
+                        },
                       ),
                     );
                   },
@@ -1093,7 +1102,9 @@ abstract class _StoryAdapter<E> {
   Widget hero(E item);
   Widget item(E item, int count, {bool big = false, String? trailingText, (int, int)? listensRangeMS});
   Widget list(List<StatsRankEntry<E>> items, {List<String>? trailingTexts, (int, int)? listensRangeMS, bool big = false});
-  Widget monthCell(StatsRankEntry<E>? entry, String label, double size);
+  Widget monthCell(List<StatsRankEntry<E>> entries, DateTime month, {required String label, required double size, required VoidCallback onOpeningMix});
+
+  static String _monthMixTitle(DateTime month) => DateFormat('MMMM yyyy').format(month);
 }
 
 class _TrackStoryAdapter extends _StoryAdapter<Track> {
@@ -1166,26 +1177,49 @@ class _TrackStoryAdapter extends _StoryAdapter<Track> {
   }
 
   @override
-  Widget monthCell(StatsRankEntry<Track>? entry, String label, double size) => _MonthCell(
-    label: label,
-    size: size,
-    height: size,
-    count: entry?.count,
-    title: entry?.key.toTrackExt().title,
-    onTap: entry == null ? null : () => Player.inst.playOrPause(0, [entry.key], QueueSource.mostPlayed),
-    onLongPress: entry == null ? null : () => NamidaDialogs.inst.showTrackDialog(entry.key, source: QueueSource.mostPlayed, index: 0),
-    child: entry == null
-        ? null
-        : ArtworkWidget(
-            key: Key(entry.key.path),
-            track: entry.key,
-            path: entry.key.pathToImage,
-            thumbnailSize: size,
-            forceSquared: true,
-            borderRadius: 10.0,
-            blur: 0.0,
-          ),
-  );
+  Widget monthCell(List<StatsRankEntry<Track>> entries, DateTime month, {required String label, required double size, required VoidCallback onOpeningMix}) {
+    final topEntry = entries.firstOrNull;
+    if (topEntry == null) return _MonthCell.empty(label: label, size: size, height: size);
+
+    final topTrack = topEntry.key;
+    final heroTag = 'year_mix_$month';
+
+    void openMix() {
+      onOpeningMix();
+      final nextMonth = DateTime(month.year, month.month + 1);
+      final monthRangeMS = (month.millisecondsSinceEpoch, nextMonth.millisecondsSinceEpoch - 1);
+      showTracksMixDialog(
+        title: _StoryAdapter._monthMixTitle(month),
+        heroTag: heroTag,
+        tracks: entries.map((e) => e.key).toFixedList(),
+        queueSource: QueueSource.mostPlayed,
+        listensCounts: entries.map((e) => e.count).toFixedList(),
+        onListensTap: (track) => StatsTopTrackTile.openListens(track, monthRangeMS),
+      );
+    }
+
+    return _MonthCell(
+      label: label,
+      size: size,
+      height: size,
+      count: topEntry.count,
+      title: topTrack.toTrackExt().title,
+      onTap: openMix,
+      onLongPress: () => NamidaDialogs.inst.showTrackDialog(topTrack, source: QueueSource.mostPlayed, index: 0),
+      child: NamidaHero(
+        tag: heroTag,
+        child: ArtworkWidget(
+          key: Key(topTrack.path),
+          track: topTrack,
+          path: topTrack.pathToImage,
+          thumbnailSize: size,
+          forceSquared: true,
+          borderRadius: 10.0,
+          blur: 0.0,
+        ),
+      ),
+    );
+  }
 }
 
 class _YoutubeStoryAdapter extends _StoryAdapter<String> {
@@ -1234,25 +1268,46 @@ class _YoutubeStoryAdapter extends _StoryAdapter<String> {
   );
 
   @override
-  Widget monthCell(StatsRankEntry<String>? entry, String label, double size) => _MonthCell(
-    label: label,
-    size: size,
-    height: size * 9 / 16,
-    count: entry?.count,
-    title: entry == null ? null : title(entry.key),
-    onTap: entry == null ? null : () => Player.inst.playOrPause(0, [YoutubeID(id: entry.key, playlistID: null)], QueueSourceYoutubeID.ytMostPlayed),
-    child: entry == null
-        ? null
-        : YoutubeThumbnail(
-            key: Key(entry.key),
-            videoId: entry.key,
-            type: ThumbnailType.video,
-            width: size,
-            height: size * 9 / 16,
-            borderRadius: 10.0,
-            isImportantInCache: false,
-          ),
-  );
+  Widget monthCell(List<StatsRankEntry<String>> entries, DateTime month, {required String label, required double size, required VoidCallback onOpeningMix}) {
+    final height = size * 9 / 16;
+    final topEntry = entries.firstOrNull;
+    if (topEntry == null) return _MonthCell.empty(label: label, size: size, height: height);
+
+    final topVideoId = topEntry.key;
+    final heroTag = 'year_ytmix_$month';
+
+    void openMix() {
+      onOpeningMix();
+      showVideosMixDialog(
+        title: _StoryAdapter._monthMixTitle(month),
+        heroTag: heroTag,
+        videoIds: entries.map((e) => e.key).toFixedList(),
+        queueSource: QueueSourceYoutubeID.ytMostPlayed,
+        listensCounts: entries.map((e) => e.count).toFixedList(),
+      );
+    }
+
+    return _MonthCell(
+      label: label,
+      size: size,
+      height: height,
+      count: topEntry.count,
+      title: title(topVideoId),
+      onTap: openMix,
+      child: NamidaHero(
+        tag: heroTag,
+        child: YoutubeThumbnail(
+          key: Key(topVideoId),
+          videoId: topVideoId,
+          type: ThumbnailType.video,
+          width: size,
+          height: height,
+          borderRadius: 10.0,
+          isImportantInCache: false,
+        ),
+      ),
+    );
+  }
 }
 
 // ======================================== mix ========================================
@@ -2185,6 +2240,16 @@ class _MonthCell extends StatelessWidget {
     required this.onTap,
     this.onLongPress,
   });
+
+  const _MonthCell.empty({
+    required this.label,
+    required this.size,
+    required this.height,
+  }) : count = null,
+       title = null,
+       child = null,
+       onTap = null,
+       onLongPress = null;
 
   @override
   Widget build(BuildContext context) {
