@@ -372,7 +372,8 @@ abstract class _HomePageStateBase<T extends ItemWithDate, E, S extends StatefulW
 
       await _yieldFrame();
       if (generation != _fillGeneration) return;
-      final nowAgo = NamidaGeneratorBase.getItemsAroundTimeOfDay(topTracksMapListens.entriesSortedByValue, timeNow, count: 100, random: newRandom());
+      final nowAgoTime = kScreenshotsMode ? ScreenshotsDriver.inst.nowAgoTime(timeNow) : timeNow;
+      final nowAgo = NamidaGeneratorBase.getItemsAroundTimeOfDay(topTracksMapListens.entriesSortedByValue, nowAgoTime, count: 100, random: newRandom());
 
       final favsSample = getFavouritesSample(25);
       final topRecentListenedKeys = _topRecentListened.map((e) => e.key).toList();

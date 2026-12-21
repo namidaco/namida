@@ -27,7 +27,7 @@ class BookmarksController {
     _refreshCurrent();
   }
 
-  static const _kNearbyRangeMS = 1000;
+  static const kNearbyRangeMS = 1000;
   static const _kSeekbarReachPx = 12.0;
 
   RxBaseCore<List<PlayableBookmark>> get currentBookmarks => _currentBookmarks;
@@ -81,13 +81,13 @@ class BookmarksController {
   }
 
   Future<void> _addToCurrentItem(int positionMS) async {
-    if (positionMS < _kNearbyRangeMS) return;
+    if (positionMS < kNearbyRangeMS) return;
     final item = Player.inst.currentItem.value;
     if (item == null) return;
     final positionLabel = positionMS.milliSecondsLabel;
     final bookmark = PlayableBookmark(positionMS: positionMS, title: null, role: null);
     final newBookmarks = await _edit(item, (bookmarks) {
-      final alreadyExists = bookmarks.any((e) => (e.positionMS - positionMS).abs() < _kNearbyRangeMS);
+      final alreadyExists = bookmarks.any((e) => (e.positionMS - positionMS).abs() < kNearbyRangeMS);
       if (alreadyExists) return null;
       return [...bookmarks, bookmark]..sortBy((e) => e.positionMS);
     });

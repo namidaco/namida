@@ -68,6 +68,18 @@
       "fromAlbum": true,
       "seek": 64,
       "playing": false
+    },
+    {
+      "do": "bookmarkRole",
+      "track": "@bookmarks",
+      "seconds": 24,
+      "role": "start"
+    },
+    {
+      "do": "bookmarkRole",
+      "track": "@bookmarks",
+      "seconds": 98,
+      "role": "end"
     }
   ],
   "scenes": [
@@ -286,7 +298,7 @@
     {"id": "party_lobby", "parent": "settings", "platforms": ["windows", "linux"], "steps": [{"do": "tab", "name": "party", "settleMS": 2500}]},
     {"id": "party_room", "parent": "settings", "platforms": ["android"], "settleMS": 100, "steps": [{"do": "set", "file": "sync", "values": {"customDeviceName": "Alex"}}, {"do": "play", "track": "@party", "fromAlbum": true, "seek": 70}, {"do": "party", "room": "Night Drive", "guests": [{"name": "Mira", "admin": true}, {"name": "Jonas"}, {"name": "Sora", "listening": false}], "add": [{"from": "Mira", "track": "Alone"}, {"from": "Jonas", "track": "Darkside"}], "skip": 1, "chat": [{"from": "Sora", "text": "listening from the car, keep them coming"}, {"from": "Mira", "text": "this album at night hits different"}, {"text": "next one is my favourite"}, {"from": "Jonas", "text": "added Darkside, trust me"}, {"from": "Mira", "text": "ok that was a good call"}, {"from": "Sora", "text": "🔥🔥"}], "settleMS": 1500}, {"do": "seek", "seconds": 62}, {"do": "partyReact", "from": "Jonas", "emoji": "🔥", "settleMS": 0}]},
     {"id": "party_room_queue", "parent": "party_room", "platforms": ["android"], "steps": [{"do": "set", "file": "sync", "values": {"customDeviceName": "Alex"}}, {"do": "play", "track": "@party", "fromAlbum": true, "seek": 70}, {"do": "party", "room": "Night Drive", "guests": [{"name": "Mira", "admin": true}, {"name": "Jonas"}, {"name": "Sora", "listening": false}], "add": [{"from": "Mira", "track": "Alone"}, {"from": "Jonas", "track": "Darkside"}], "skip": 1, "chat": [{"from": "Sora", "text": "listening from the car, keep them coming"}, {"from": "Mira", "text": "this album at night hits different"}, {"text": "next one is my favourite"}, {"from": "Jonas", "text": "added Darkside, trust me"}, {"from": "Mira", "text": "ok that was a good call"}, {"from": "Sora", "text": "🔥🔥"}], "settleMS": 1500}, {"do": "seek", "seconds": 62}, {"do": "tap", "text": "Queue", "settleMS": 900}]},
-    {"id": "party_room_chat", "parent": "party_room", "platforms": ["android"], "steps": [{"do": "set", "file": "sync", "values": {"customDeviceName": "Alex"}}, {"do": "play", "track": "@party", "fromAlbum": true, "seek": 70}, {"do": "party", "room": "Night Drive", "guests": [{"name": "Mira", "admin": true}, {"name": "Jonas"}, {"name": "Sora", "listening": false}], "add": [{"from": "Mira", "track": "Alone"}, {"from": "Jonas", "track": "Darkside"}], "skip": 1, "chat": [{"from": "Sora", "text": "listening from the car, keep them coming"}, {"from": "Mira", "text": "this album at night hits different"}, {"text": "next one is my favourite"}, {"from": "Jonas", "text": "added Darkside, trust me"}, {"from": "Mira", "text": "ok that was a good call"}, {"from": "Sora", "text": "🔥🔥"}], "settleMS": 1500}, {"do": "seek", "seconds": 62}, {"do": "tap", "text": "Chat", "settleMS": 900}]},
+    {"id": "party_room_chat", "parent": "party_room", "platforms": ["android"], "steps": [{"do": "set", "file": "sync", "values": {"customDeviceName": "Alex"}}, {"do": "play", "track": "@party", "fromAlbum": true, "seek": 70}, {"do": "party", "room": "Night Drive", "guests": [{"name": "Mira", "admin": true}, {"name": "Jonas"}, {"name": "Sora", "listening": false}, {"name": "kuru"}], "add": [{"from": "Mira", "track": "Alone"}, {"from": "Jonas", "track": "Darkside"}], "skip": 1, "chat": [{"from": "Sora", "text": "yoyoyoo"}, {"text": "hold on let me cook"}, {"from": "Mira", "text": "let em cook now"}, {"from": "kuru", "text": "67"}], "settleMS": 1500}, {"do": "seek", "seconds": 62}, {"do": "tap", "text": "Chat", "settleMS": 900}]},
     {"id": "black_home", "variantOf": "home", "recommendedFirst": "Oblivion", "themes": ["black"], "steps": [{"do": "play", "track": "@main", "fromAlbum": true, "seek": 64}, {"do": "tab", "name": "home", "settleMS": 1500}]},
     {"id": "black_album_page", "variantOf": "album_page", "themes": ["black"], "steps": [{"do": "dismissMiniplayer"}, {"do": "tab", "name": "albums"}, {"do": "album", "play": false, "settleMS": 1500}]},
     {"id": "black_player", "variantOf": "player", "themes": ["black"], "steps": [{"do": "play", "track": "@video", "video": true, "playing": false, "seek": 50.1}, {"do": "miniplayer", "name": "expanded", "settleMS": 1500}]},
@@ -338,7 +350,7 @@
     {"id": "lyrics_editor_latency", "parent": "lyrics_editor", "steps": [{"do": "play", "track": "@lyrics", "seek": 24}, {"do": "open", "name": "lyricsEditor", "settleMS": 2000, "track": "@lyrics"}, {"do": "tap", "icon": "0xea4a", "settleMS": 1000, "index": 0}, {"do": "tap", "text": "Latency", "settleMS": 1000, "contains": true}]},
     {"id": "lyrics_editor_shortcuts", "parent": "lyrics_editor", "platforms": ["windows", "linux"], "steps": [{"do": "play", "track": "@lyrics", "seek": 24}, {"do": "open", "name": "lyricsEditor", "settleMS": 2000, "track": "@lyrics"}, {"do": "tap", "icon": "0xea4a", "settleMS": 1000, "index": 0}, {"do": "tap", "text": "Shortcuts", "settleMS": 1000}]},
     {"id": "sound_control_precise", "parent": "sound_control", "steps": [{"do": "open", "name": "soundControl", "settleMS": 1200}, {"do": "tap", "icon": "0xeb19", "settleMS": 1000, "index": 0, "platforms": ["windows", "linux"]}, {"do": "tap", "icon": "0xeb19", "settleMS": 1000, "index": 1, "platforms": ["android"]}, {"do": "hideKeyboard"}]},
-    {"id": "sound_control_band", "parent": "sound_equalizer", "steps": [{"do": "open", "name": "soundControl", "settleMS": 1200}, {"do": "scrollTo", "text": "Add band", "settleMS": 700}, {"do": "tap", "text": "Add band", "settleMS": 1000}]},
+    {"id": "sound_control_band", "parent": "sound_equalizer", "steps": [{"do": "set", "file": "equalizer", "values": {"parametricEqualizer": null}}, {"do": "open", "name": "soundControl", "settleMS": 1200}, {"do": "scrollTo", "text": "Add band", "settleMS": 700}, {"do": "tap", "text": "Add band", "settleMS": 1000}, {"do": "scrollTo", "text": "Equalizer", "alignment": 0.0, "settleMS": 900}]},
     {"id": "sound_control_eq_preset", "parent": "sound_equalizer", "steps": [{"do": "open", "name": "soundControl", "settleMS": 1200}, {"do": "scrollTo", "text": "Save as preset", "settleMS": 700}, {"do": "tap", "text": "Save as preset", "settleMS": 1000}, {"do": "hideKeyboard"}]},
     {"id": "sound_control_save_preset", "parent": "sound_control", "steps": [{"do": "open", "name": "soundControl", "settleMS": 1200}, {"do": "tap", "icon": "0xe9c6", "settleMS": 1000, "index": 0}, {"do": "hideKeyboard"}]},
     {"id": "party_reactions", "parent": "party_room", "platforms": ["android"], "steps": [{"do": "set", "file": "sync", "values": {"customDeviceName": "Alex"}}, {"do": "play", "track": "@party", "fromAlbum": true, "seek": 70}, {"do": "party", "room": "Night Drive", "guests": [{"name": "Mira", "admin": true}, {"name": "Jonas"}, {"name": "Sora", "listening": false}], "add": [{"from": "Mira", "track": "Alone"}, {"from": "Jonas", "track": "Darkside"}], "skip": 1, "chat": [{"from": "Sora", "text": "listening from the car, keep them coming"}, {"from": "Mira", "text": "this album at night hits different"}], "settleMS": 1500}, {"do": "scrollTo", "text": "Reactions", "settleMS": 700}, {"do": "tap", "icon": "0xeb58", "settleMS": 1000}, {"do": "hideKeyboard"}]},
@@ -383,6 +395,10 @@
     {"id": "yt_parallel_downloads", "parent": "yt_downloads", "steps": [{"do": "ytSection", "name": "downloads", "settleMS": 2500}, {"do": "tap", "icon": "0xeb2c", "settleMS": 1000}]},
     {"id": "yt_download_task_info", "parent": "yt_downloads", "platforms": ["windows", "linux"], "steps": [{"do": "ytSection", "name": "downloads", "settleMS": 2500}, {"do": "tap", "icon": "0xeac4", "settleMS": 1500, "index": 0}]},
     {"id": "yt_playlist_download_configure", "parent": "yt_local_playlist", "steps": [{"do": "online"}, {"do": "open", "name": "ytLocalPlaylist", "settleMS": 2000, "playlist": "[Nightcore]"}, {"do": "tap", "icon": "0xeac5", "settleMS": 6000, "index": 0}, {"do": "tap", "icon": "0xe9a6", "settleMS": 1200, "index": -1}]},
-    {"id": "yt_stats", "parent": "yt_home_feed", "steps": [{"do": "open", "name": "ytStats", "settleMS": 2500}]}
+    {"id": "yt_stats", "parent": "yt_home_feed", "steps": [{"do": "open", "name": "ytStats", "settleMS": 2500}]},
+    {"id": "history_grouped", "parent": "history", "steps": [{"do": "set", "values": {"historyListensGrouping": "sameDay"}}, {"do": "tab", "name": "playlists"}, {"do": "history", "settleMS": 1200}]},
+    {"id": "home_mix_now_ago", "parent": "home", "steps": [{"do": "play", "track": "@main", "fromAlbum": true, "seek": 64}, {"do": "tab", "name": "home"}, {"do": "scrollTo", "within": "Recommended", "text": "Now Ago"}, {"do": "tap", "text": "Now Ago", "settleMS": 1000}]},
+    {"id": "sound_presets_menu", "parent": "player", "steps": [{"do": "dismissMiniplayer"}, {"do": "set", "values": {"enableVideoPlayback": false}}, {"do": "play", "track": "@main", "fromAlbum": true, "seek": 64}, {"do": "miniplayer", "name": "expanded", "settleMS": 1500}, {"do": "longPress", "icon": "0xe979", "settleMS": 1000}]},
+    {"id": "tag_editor_artwork", "parent": "tag_editor", "steps": [{"do": "open", "name": "tagEditor", "track": "@queue", "editArtwork": true, "settleMS": 1500}]}
   ]
 }

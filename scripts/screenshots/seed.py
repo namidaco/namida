@@ -141,6 +141,12 @@ SMART_PLAYLISTS = [
     ('Alan Walker', [{'type': 'text', 'filter': 'contains', 'source': 'artist', 'data': [{'type': 'literal', 'text': 'alan walker'}], 'enableCleanup': True}]),
     ('Night Vibes', [{'type': 'text', 'filter': 'contains', 'source': 'album', 'data': [{'type': 'literal', 'text': 'night'}], 'enableCleanup': True}]),
 ]
+# -- PlayerConfig.toMap keys: s speed, p pitch
+SOUND_PRESETS = [
+    {'name': 'Nightcore', 'config': {'s': 1.12, 'p': 1.12}},
+    {'name': 'Sped Up', 'config': {'s': 1.15}},
+    {'name': 'Slowed', 'config': {'s': 0.85, 'p': 0.85}},
+]
 
 
 def read_json(path: Path):
@@ -997,7 +1003,7 @@ def cmd_data(args):
     })
     write_json(data_dir / 'namida_settings_player.json', {'_v': 2, 'volume': 0.0, 'pauseOnVolume0': False, 'killAfterDismissingApp': 'always'})
     # -- flat bands, enabled only so the sound control shots aren't dimmed
-    write_json(data_dir / 'namida_settings_eq.json', {'_v': 2, 'equalizerEnabled': True})
+    write_json(data_dir / 'namida_settings_eq.json', {'_v': 2, 'equalizerEnabled': True, 'configPresets': SOUND_PRESETS})
     write_json(data_dir / 'namida_settings_tutorial.json', {'_v': 2, 'llpfsSeen': True, 'snackDismissHints': 3})
     # -- a decided invasion never prompts
     write_json(data_dir / 'namida_settings_extra.json', {'_v': 2, 'jellysInvasion': False})

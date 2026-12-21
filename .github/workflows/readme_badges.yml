@@ -51,9 +51,13 @@ jobs:
           pip install fonttools uharfbuzz
           python scripts/gen_readme_badges.py site/badges
 
+      # -- re-runs keep the old attempt's artifact, a same name fails the deploy
       - uses: actions/upload-pages-artifact@v4
         with:
           path: site
+          name: github-pages-${{ github.run_attempt }}
 
       - id: deploy
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}

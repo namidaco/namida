@@ -152,6 +152,11 @@ class ScreenshotsDriver {
 
   String? _recommendedFirst;
 
+  static const _kNowAgoHour = 21;
+
+  /// the Now Ago mix reads the listens around this hour, the seeded sessions sit between 8 and 23 so a night run found none.
+  DateTime nowAgoTime(DateTime now) => DateTime(now.year, now.month, now.day, _kNowAgoHour);
+
   /// set by the `jellys` step, the invasion stops again after the scene.
   bool _isJellysInvading = false;
 
@@ -628,6 +633,8 @@ class ScreenshotsDriver {
         position.jumpTo(target);
       case 'bookmark':
         await BookmarksController.inst.addAtCurrentPosition();
+      case 'bookmarkRole':
+        await _setBookmarkRole(step);
       case 'hideKeyboard':
         await _hideKeyboard();
       case 'wait':
@@ -759,7 +766,8 @@ class ScreenshotsDriver {
       case 'tagEditor':
         final tracks = _resolveTracks(step);
         final physicalTracks = tracks.asPhysicalOrError();
-        showEditTracksTagsDialog(physicalTracks, null);
+        final isEditingArtwork = step['editArtwork'] as bool? ?? false;
+        showEditTracksTagsDialog(physicalTracks, null, instantEditArtwork: isEditingArtwork);
       case 'ytLink':
         final track = _resolveTrack(step);
         final colorScheme = CurrentColor.inst.color;
@@ -893,6 +901,7 @@ class ScreenshotsDriver {
     'youtube' => settings.youtube.buildJson(),
     'sync' => settings.sync.buildJson(),
     'extra' => settings.extra.buildJson(),
+    'equalizer' => settings.equalizer.buildJson(),
     _ => settings.buildJson(),
   };
 
@@ -908,6 +917,8 @@ class ScreenshotsDriver {
         settings.sync.applyBackupJson(json);
       case 'extra':
         settings.extra.applyBackupJson(json);
+      case 'equalizer':
+        settings.equalizer.applyBackupJson(json);
       default:
         settings.applyBackupJson(json);
     }
@@ -1236,6 +1247,19 @@ class ScreenshotsDriver {
     final seekMS = (seconds * 1000).round();
     final position = Duration(milliseconds: seekMS);
     await Player.inst.seek(position);
+  }
+
+  /// the bookmark at `seconds` of `track` becomes its `start` or `end`, the track then plays between them.
+  Future<void> _setBookmarkRole(Map<String, dynamic> step) async {
+    final track = _resolveTrack(step);
+    final role = PlayableBookmarkRole.values.getEnum(step['role'] as String?);
+    if (role == null) throw ArgumentError.value(step['role'], 'role', 'start or end');
+    final seconds = step['seconds'] as num;
+    final positionMS = (seconds * 1000).round();
+    final bookmarks = await BookmarksController.inst.getBookmarks(track);
+    final bookmark = bookmarks?.firstWhereEff((e) => (e.positionMS - positionMS).abs() < BookmarksController.kNearbyRangeMS);
+    if (bookmark == null) throw StateError('no bookmark at ${seconds}s of ${track.title}');
+    await BookmarksController.inst.toggleRole(track, bookmark, role);
   }
 
   static const _kVideoTimeoutMS = 60000;
