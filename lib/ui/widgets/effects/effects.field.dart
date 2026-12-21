@@ -615,12 +615,13 @@ class _EffectFieldViewState extends State<_EffectFieldView> {
       _detach();
       return const SizedBox();
     }
+    final opacity = widget.opacity * widget.preset.opacity;
     final fade = widget.fade;
     if (fade == kAlwaysCompleteAnimation) {
       return _EffectFieldContent(
         field: _attach(),
         scenery: widget.preset.scenery,
-        opacity: widget.opacity,
+        opacity: opacity,
         fade: fade,
       );
     }
@@ -635,7 +636,7 @@ class _EffectFieldViewState extends State<_EffectFieldView> {
         return _EffectFieldContent(
           field: _attach(),
           scenery: widget.preset.scenery,
-          opacity: widget.opacity,
+          opacity: opacity,
           fade: fade,
         );
       },

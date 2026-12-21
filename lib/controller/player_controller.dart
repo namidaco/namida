@@ -351,6 +351,8 @@ class Player {
                 try {
                   final ytMiniplayer = MiniPlayerController.inst.ytMiniplayerKey.currentState;
                   if (ytMiniplayer != null && ytMiniplayer.isExpanded == false) ytMiniplayer.animateToState(true);
+                  final ytQueue = NamidaNavigator.inst.ytQueueSheetKey.currentState;
+                  if (ytQueue != null && ytQueue.isOpened) ytQueue.dismissSheet();
                 } catch (_) {}
               },
             );

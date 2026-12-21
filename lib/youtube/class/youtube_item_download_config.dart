@@ -53,6 +53,8 @@ class YoutubeItemDownloadConfig {
 
   bool wantsVideo({required bool audioOnlyDefault}) => fetchMissingVideo ?? (videoStream != null || audioStream == null && !audioOnlyDefault);
 
+  bool canAddToLocalLibrary({required bool includeVideos}) => audioStream != null && (videoStream == null || includeVideos);
+
   YoutubeItemDownloadConfig({
     required this.id,
     required this.groupName,

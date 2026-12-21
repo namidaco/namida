@@ -4,7 +4,9 @@ import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
+import 'package:path/path.dart' as p;
 
+import 'package:namida/class/file_parts.dart';
 import 'package:namida/class/folder.dart';
 import 'package:namida/class/search_matcher.dart';
 import 'package:namida/controller/directory_index.dart';
@@ -51,6 +53,25 @@ class DirsFileFilter {
   }
 
   Future<DirsFileFilterResult> filterSync() => _filterIsolate(this);
+
+  static String? findLocalRootPath(String filePath, List<DirectoryIndex> directories) {
+    for (final dir in directories) {
+      if (dir is DirectoryIndexLocal && p.isWithin(dir.sourceRaw, filePath)) return dir.sourceRaw;
+    }
+    return null;
+  }
+
+  static Future<bool> hasNoMediaUpToRoot(String filePath, String rootPath) async {
+    var dir = File(filePath).parent;
+    while (true) {
+      final noMediaFile = FileParts.join(dir.path, _DirsWalker._kNoMediaFilename);
+      if (await noMediaFile.exists()) return true;
+      if (p.equals(dir.path, rootPath)) return false;
+      final parent = dir.parent;
+      if (parent.path.length >= dir.path.length) return false;
+      dir = parent;
+    }
+  }
 
   static Future<DirsFileFilterResult> _filterIsolate(DirsFileFilter parameters) async {
     if (parameters.useNativeLister && Platform.isWindows) {
@@ -262,8 +283,9 @@ class _DirsFilesCollector {
     }
 
     // -- skips if the file is included in one of the excluded folders.
-    for (final exc in _directoriesToExclude) {
-      if (path.startsWith(exc.sourceRaw)) return false;
+    if (_directoriesToExclude.isNotEmpty) {
+      final isExcluded = dir.isExcluded ??= DirsFileFilter.findLocalRootPath(path, _directoriesToExclude) != null;
+      if (isExcluded) return false;
     }
 
     // -- skip if not in extensions
@@ -377,6 +399,7 @@ class FilesStats {
 class _ListedDir {
   final Folder? folder;
   final String? noMediaDirPath;
+  bool? isExcluded;
   bool hasCover = false;
 
   _ListedDir(this.folder, this.noMediaDirPath);

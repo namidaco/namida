@@ -1302,7 +1302,7 @@ extension FileUtils on File {
   }
 
   /// [goodBytesIfCopied] is checked to delete the old file if renaming failed.
-  Future<File?> move(String newPath, {FutureOr<bool> Function(int newFileLength)? goodBytesIfCopied}) async {
+  Future<File?> move(String newPath, {FutureOr<bool> Function(int newFileLength)? goodBytesIfCopied, void Function(Object error)? onError}) async {
     File? newFile;
     final file = this;
     try {
@@ -1319,7 +1319,9 @@ extension FileUtils on File {
             await file.delete();
           }
         }
-      } catch (_) {}
+      } catch (e) {
+        onError?.call(e);
+      }
     }
     return newFile;
   }

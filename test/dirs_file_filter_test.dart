@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:namida/controller/directory_index.dart';
+import 'package:namida/controller/indexer_controller.dart';
 import 'package:namida/controller/settings_controller.dart';
 import 'package:namida/core/constants.dart';
 import 'package:namida/core/dirs_file_filter.dart';
@@ -40,6 +41,8 @@ void main() {
     createFile(['nomedia', 'child', 'f.mp3']);
     createFile(['nomedia sibling', 'i.mp3']);
     createFile(['excluded', 'g.mp3']);
+    createFile(['excluded', 'child', 'track.mp3']);
+    createFile(['excluded2', 'track.mp3']);
     createFile(['日本語 ñ', 'sóng 🎵.mp3'], size: 7);
     createFile(['list.m3u']);
     createFile(['sub1', 'deep', 'other.M3U8']);
@@ -160,6 +163,39 @@ void main() {
       expect(fileStats.creationDateMS! ~/ 1000, fileStat.creationDate.millisecondsSinceEpoch ~/ 1000, reason: path);
       index++;
     }
+  });
+
+  for (final respectNoMedia in [false, true]) {
+    test('download folders match a refresh, respectNoMedia: $respectNoMedia', () async {
+      settings.respectNoMedia.save(respectNoMedia);
+      final listed = await filter(useNativeLister: true);
+      final cases = {
+        pathOf(['a.mp3']): true,
+        pathOf(['sub1', 'deep', 'd.mp3']): true,
+        pathOf(['excluded', 'g.mp3']): false,
+        pathOf(['excluded', 'child', 'track.mp3']): false,
+        pathOf(['excluded2', 'track.mp3']): true,
+        pathOf(['nomedia', 'e.mp3']): !respectNoMedia,
+        pathOf(['nomedia', 'child', 'f.mp3']): !respectNoMedia,
+        pathOf(['nomedia sibling', 'i.mp3']): true,
+        '${root.path}2${Platform.pathSeparator}track.mp3': false,
+      };
+      for (final entry in cases.entries) {
+        final allowed = await Indexer.inst.isPathInLibraryFolders(entry.key);
+        expect(allowed, entry.value, reason: entry.key);
+        expect(listed.allPaths.contains(entry.key), entry.value, reason: entry.key);
+      }
+    });
+  }
+
+  test('the selected folder stops the .nomedia check even with a trailing separator', () async {
+    settings.respectNoMedia.save(true);
+    final original = settings.directoriesToScan.value.toFixedList();
+    addTearDown(() => settings.directoriesToScan.replace(original));
+    final child = pathOf(['nomedia', 'child']);
+    final filePath = pathOf(['nomedia', 'child', 'f.mp3']);
+    settings.directoriesToScan.replace([DirectoryIndexLocal('$child${Platform.pathSeparator}')]);
+    expect(await Indexer.inst.isPathInLibraryFolders(filePath), isTrue);
   });
 
   test('no stats unless requested', () async {

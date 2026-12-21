@@ -33,7 +33,7 @@ SnackbarController snackyy({
     visibleMergedSnackbar.addCount(merge.count);
     return visibleMergedSnackbar.controller;
   }
-  final mergedSnackbar = merge == null ? null : _MergedSnackbar(merge);
+  final mergedSnackbar = merge == null ? null : _MergedSnackbar(merge, message);
 
   isError ??= title == lang.error;
   final context = namida.context;
@@ -103,7 +103,6 @@ SnackbarController snackyy({
         )
       : _SnackbarMergedMessage(
           mergedSnackbar: mergedSnackbar,
-          initialMessage: message,
           style: messageStyle,
           latestCountStyle: latestCountStyle,
         );
@@ -317,14 +316,19 @@ class _SnackbarStackManager {
 
 class _MergedSnackbar extends ChangeNotifier {
   final SnackbarMerge merge;
+  String? _message;
   int total;
   int latestCount = 0;
   late final SnackbarController controller;
 
-  _MergedSnackbar(this.merge) : total = merge.count;
+  _MergedSnackbar(this.merge, this._message) : total = merge.count;
+
+  String getMessage() => _message ??= merge.toMessage(total);
 
   void addCount(int count) {
     total += count;
+    _message = null;
+    if (!hasListeners) return;
     latestCount = count;
     notifyListeners();
     controller.restartDuration();
@@ -333,13 +337,11 @@ class _MergedSnackbar extends ChangeNotifier {
 
 class _SnackbarMergedMessage extends StatefulWidget {
   final _MergedSnackbar mergedSnackbar;
-  final String initialMessage;
   final TextStyle style;
   final TextStyle latestCountStyle;
 
   const _SnackbarMergedMessage({
     required this.mergedSnackbar,
-    required this.initialMessage,
     required this.style,
     required this.latestCountStyle,
   });
@@ -363,7 +365,6 @@ class _SnackbarMergedMessageState extends State<_SnackbarMergedMessage> with Sin
   );
   late final _latestCountOpacity = _latestCountOpacityTween.animate(_latestCountController);
 
-  late String _message = widget.initialMessage;
   String _latestCountText = '';
 
   @override
@@ -382,7 +383,6 @@ class _SnackbarMergedMessageState extends State<_SnackbarMergedMessage> with Sin
   void _onCountAdded() {
     final mergedSnackbar = widget.mergedSnackbar;
     refreshState(() {
-      _message = mergedSnackbar.merge.toMessage(mergedSnackbar.total);
       _latestCountText = '+${mergedSnackbar.latestCount}';
     });
     _latestCountController.forward(from: 0.0);
@@ -394,7 +394,7 @@ class _SnackbarMergedMessageState extends State<_SnackbarMergedMessage> with Sin
       children: [
         Flexible(
           child: Text(
-            _message,
+            widget.mergedSnackbar.getMessage(),
             style: widget.style,
           ),
         ),
@@ -555,6 +555,7 @@ enum SnackbarMergeGroup {
   playlistAddTracks,
   playlistAddVideos,
   explicitTracksSkipped,
+  downloadsFailed,
 }
 
 typedef _SnackbarMergeKey = (SnackbarMergeGroup, String);

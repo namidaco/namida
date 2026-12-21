@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:namida/controller/pip_controller.dart';
+import 'package:namida/controller/platform/namida_channel/namida_channel.dart';
 import 'package:namida/controller/scroll_search_controller.dart';
 import 'package:namida/controller/wakelock_controller.dart';
 import 'package:namida/core/extensions.dart';
@@ -88,6 +89,17 @@ class NamidaYTMiniplayerState extends State<NamidaYTMiniplayer> with SingleTicke
   }
 
   @override
+  void didUpdateWidget(NamidaYTMiniplayer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.maxHeight != oldWidget.maxHeight) WidgetsBinding.instance.addPostFrameCallback((_) => _reapplyHeight());
+  }
+
+  void _reapplyHeight() {
+    if (!mounted || NamidaChannel.inst.isInPip.value) return;
+    _updateHeight(_wasExpanded ? maxHeight : widget.minHeight, duration: Duration.zero);
+  }
+
+  @override
   void dispose() {
     controller.dispose();
     super.dispose();
@@ -160,6 +172,7 @@ class NamidaYTMiniplayerState extends State<NamidaYTMiniplayer> with SingleTicke
   double get dismissPercentage => (controllerHeight / widget.minHeight).clampDouble(0.0, 1.0);
 
   TickerFuture _updateHeight(double heightPre, {Duration? duration}) {
+    if (widget.maxHeight == 0) return TickerFuture.complete();
     final height = _dismissible ? heightPre : heightPre.withMinimum(widget.minHeight);
     _dragheight = height;
     return controller.animateTo(

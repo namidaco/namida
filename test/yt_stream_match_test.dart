@@ -65,6 +65,16 @@ void main() {
       audioOnly: false,
     ).copyWith(videoStream: video(137, height: 1080), audioStream: audio(140), prefferedVideoQualityID: '137', prefferedAudioQualityID: '140');
 
+    test('library inclusion follows the downloaded streams even for audio-only WebM', () {
+      final audioOnly = both.copyWith(fetchMissingVideo: false);
+      final videoOnly = both.copyWith(fetchMissingAudio: false);
+      for (final includeVideos in [false, true]) {
+        expect(audioOnly.canAddToLocalLibrary(includeVideos: includeVideos), isTrue);
+        expect(videoOnly.canAddToLocalLibrary(includeVideos: includeVideos), isFalse);
+        expect(both.canAddToLocalLibrary(includeVideos: includeVideos), includeVideos);
+      }
+    });
+
     test('explicit media choices survive either global default', () {
       for (final audioOnly in [true, false]) {
         for (final includeAudio in [true, false]) {

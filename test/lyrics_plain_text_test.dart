@@ -9,14 +9,14 @@ void main() {
     expect(LrcPlainText.of(lrc), 'First line\nSecond line\nThird line');
   });
 
-  test('lines with several timestamps are repeated where sung', () {
+  test('a line with several timestamps is copied once', () {
     const lrc = '[00:01.00][00:10.00]Chorus\n[00:05.00]Verse';
-    expect(LrcPlainText.of(lrc), 'Chorus\nVerse\nChorus');
+    expect(LrcPlainText.of(lrc), 'Chorus\nVerse');
   });
 
-  test('verse gaps & headers are kept, runs of empty lines are one', () {
+  test('verse gaps, headers and timed empty lines stay in place', () {
     const lrc = '[00:01.00]A\n[00:02.00]B\n\n\n[Chorus]\n[00:03.00]C\n[00:04.00]\n[00:05.00]D\n';
-    expect(LrcPlainText.of(lrc), 'A\nB\n\n[Chorus]\nC\n\nD');
+    expect(LrcPlainText.of(lrc), 'A\nB\n\n\n[Chorus]\nC\n\nD');
   });
 
   test('same-timestamp translations stay right after their line', () {
@@ -24,14 +24,14 @@ void main() {
     expect(LrcPlainText.of(lrc), 'Hola\nHello\nAdios\nBye');
   });
 
-  test('a translation written as its own block keeps only the first block headers', () {
+  test('a translation written as its own block keeps its header and position', () {
     const lrc = '[Verse]\n[00:01.00]Hola\n[00:02.00]Adios\n\n[Verse]\n[00:01.00]Hello\n[00:02.00]Bye';
-    expect(LrcPlainText.of(lrc), '[Verse]\nHola\nHello\nAdios\nBye');
+    expect(LrcPlainText.of(lrc), '[Verse]\nHola\nAdios\n\n[Verse]\nHello\nBye');
   });
 
-  test('double spaced files lose their empty lines', () {
+  test('double spaced files keep their empty lines', () {
     const lrc = '[00:01.00]A\n\n[00:02.00]B\n\n[00:03.00]C\n';
-    expect(LrcPlainText.of(lrc), 'A\nB\nC');
+    expect(LrcPlainText.of(lrc), 'A\n\nB\n\nC');
   });
 
   test('word synced gaps add no empty lines', () {

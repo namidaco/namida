@@ -1238,17 +1238,14 @@ class YoutubeController {
       }
 
       if (outputFiles != null) {
-        // -- adding to library, if audio or audio+video downloaded
-        final addToLocalLibrary = addAudioToLocalLibrary && config.audioStream != null;
-        final tracksFutures = <Future<Track?>>[];
-        for (final file in outputFiles) {
-          if (addToLocalLibrary) tracksFutures.add(Indexer.inst.convertPathToTracksAndAddToListsSingle(file.path));
-        }
         final outputPaths = outputFiles.map((e) => e.path).toFixedList();
         NamidaChannel.inst.scanMediaFilesTry(outputPaths);
-        final localPlaylistName = config.localPlaylistName;
-        if (localPlaylistName != null && tracksFutures.isNotEmpty) {
-          _addDownloadedTracksToLocalPlaylist(localPlaylistName, groupName, config.originalIndex, tracksFutures);
+
+        final addToLocalLibrary = addAudioToLocalLibrary && config.canAddToLocalLibrary(includeVideos: settings.includeVideos.value);
+        if (addToLocalLibrary && await Indexer.inst.isPathInLibraryFolders(outputPaths.first)) {
+          final tracksFutures = outputPaths.map(Indexer.inst.convertPathToTracksAndAddToListsSingle).toFixedList();
+          final localPlaylistName = config.localPlaylistName;
+          if (localPlaylistName != null) _addDownloadedTracksToLocalPlaylist(localPlaylistName, groupName, config.originalIndex, tracksFutures);
         }
       } else if (!_isTaskStopped(groupName, config)) {
         _registerAutoResumeOnConnectionRestored(groupName, config);
@@ -2063,11 +2060,14 @@ class YoutubeController {
           } else {
             // -- renaming files, or copying if cached
             final sourceFile = videoFile ?? audioFile;
+            Object? outputError;
             if (sourceFile != null) {
               final isCachedVersion = videoFile != null ? isVideoFileCached : isAudioFileCached;
               try {
-                df = isCachedVersion ? await sourceFile.copy(output) : await sourceFile.move(output);
-              } catch (_) {}
+                df = isCachedVersion ? await sourceFile.copy(output) : await sourceFile.move(output, onError: (e) => outputError = e);
+              } catch (e) {
+                outputError = e;
+              }
             }
             if (df == null) {
               downloadErrorDescription = _DownloadErrorDescriptionsWrapper.createOrAdd(
@@ -2079,6 +2079,7 @@ class YoutubeController {
                   afile: audioFile,
                   apath: output,
                   aisCachedVersion: isAudioFileCached,
+                  error: outputError,
                 ),
               );
             }
@@ -2095,7 +2096,13 @@ class YoutubeController {
     } on DownloadCanceledException catch (_) {
     } catch (e, st) {
       printy('Error Downloading YT Video: $e', isError: true);
-      snackyy(title: 'Error Downloading', message: toStreamDownloadErrorText(e), isError: true);
+      final snackbar = getDownloadErrorSnackbar(e, directoryPath);
+      snackyy(
+        title: 'Error Downloading',
+        message: snackbar.message,
+        isError: true,
+        merge: snackbar.merge,
+      );
       logger.error('YoutubeController.downloadYoutubeVideoRaw: Error Downloading', e: e, st: st);
     }
 
@@ -2159,6 +2166,28 @@ class YoutubeController {
       DownloadRequestException(:final userText) => userText,
       _ => error.toString(),
     };
+  }
+
+  @visibleForTesting
+  static ({String message, SnackbarMerge? merge}) getDownloadErrorSnackbar(Object error, String directoryPath) {
+    final message = toStreamDownloadErrorText(error);
+    final cause = switch (error) {
+      _DownloadErrorDescriptionsWrapper(exceptions: [final exception]) => exception.error,
+      _ => error,
+    };
+    final sharedCause = switch (cause) {
+      FileSystemException(:final osError?) => '$osError\n$directoryPath',
+      DownloadRequestException() => message,
+      _ => null,
+    };
+    if (sharedCause == null) return (message: message, merge: null);
+    final merge = SnackbarMerge(
+      group: .downloadsFailed,
+      id: sharedCause,
+      count: 1,
+      toMessage: (total) => '${lang.failed}: $total\n$sharedCause',
+    );
+    return (message: message, merge: merge);
   }
 
   File? _latestSingleDownloadingFile;
@@ -2527,7 +2556,8 @@ class _DownloadErrorDescriptionsWrapper implements Exception {
 class _DownloadErrorDescription implements Exception {
   final _DownloadErrorType type;
   final String message;
-  const _DownloadErrorDescription._(this.type, this.message);
+  final Object? error;
+  const _DownloadErrorDescription._(this.type, this.message, {this.error});
 
   factory _DownloadErrorDescription.nonQualifiedFileSize(int? size, int requiredSize) {
     final msg = 'size: $size | requiredSize $requiredSize | diff ${requiredSize - (size ?? 0)}';
@@ -2571,13 +2601,16 @@ class _DownloadErrorDescription implements Exception {
     required File? afile,
     required String apath,
     required bool aisCachedVersion,
+    required Object? error,
   }) {
     final vmsg = 'vfile: $vfile | vpath $vpath | visCachedVersion $visCachedVersion';
     final amsg = 'afile: $afile | apath $apath | aisCachedVersion $aisCachedVersion';
-    final msg = '$vmsg\n$amsg';
+    String msg = '$vmsg\n$amsg';
+    if (error != null) msg = '$msg\nerror: $error';
     return _DownloadErrorDescription._(
       _DownloadErrorType.file_does_not_exist_after_rename_or_copy,
       msg,
+      error: error,
     );
   }
 

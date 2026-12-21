@@ -1022,6 +1022,16 @@ class Indexer<T extends Track> {
     if (globalSearchText.isNotEmpty) SearchSortController.inst.searchAll(globalSearchText);
   }
 
+  Future<bool> isPathInLibraryFolders(String path) async {
+    if (DirsFileFilter.findLocalRootPath(path, settings.directoriesToExclude.value) != null) return false;
+    if (_defaultUseMediaStore) return true;
+    final rootPath = DirsFileFilter.findLocalRootPath(path, settings.directoriesToScan.value);
+    if (rootPath == null) return false;
+    if (!settings.respectNoMedia.value) return true;
+    final hasNoMedia = await DirsFileFilter.hasNoMediaUpToRoot(path, rootPath);
+    return !hasNoMedia;
+  }
+
   Future<T?> convertPathToTracksAndAddToListsSingle(String trackPath) async {
     final infoInLib = allTracksMappedByPath[trackPath];
     if (infoInLib != null) {
@@ -2360,7 +2370,9 @@ class Indexer<T extends Track> {
     final excludedByNoMedia = result.excludedByNoMedia;
     _excludedByNoMedia = excludedByNoMedia;
     tracksExcludedByNoMedia.value += excludedByNoMedia.values.fold(0, (count, files) => count + files.length);
+    final isFirstFolderCoversListing = _allFolderCovers == null;
     _allFolderCovers = result.folderCovers;
+    if (isFirstFolderCoversListing) Player.inst.refreshNotification();
 
     printy("Paths Found: ${allPaths.length}");
     return result;
@@ -2370,11 +2382,8 @@ class Indexer<T extends Track> {
     if (!_defaultUseMediaStore) return [];
     final allMusic = await _audioQuery.querySongs();
     // -- folders selected will be ignored when [_defaultUseMediaStore] is enabled.
-    allMusic.retainWhere(
-      (element) => settings.directoriesToExclude.value.every(
-        (dir) => !element.data.startsWith(dir.sourceRaw),
-      ) /* && settings.directoriesToScan.value.any((dir) => element.data.startsWith(dir)) */,
-    );
+    final excludedDirs = settings.directoriesToExclude.value;
+    if (excludedDirs.isNotEmpty) allMusic.removeWhere((song) => DirsFileFilter.findLocalRootPath(song.data, excludedDirs) != null);
     final tracks = <TrackExtended>[];
 
     final splitConfig = SplitArtistGenreConfigsWrapper.settings();

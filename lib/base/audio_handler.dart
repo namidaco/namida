@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:basic_audio_handler/basic_audio_handler.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleState, WidgetsBinding;
 import 'package:http_cache_stream/http_cache_stream.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:playlist_manager/module/playlist_id.dart';
@@ -19,6 +20,7 @@ import 'package:namida/base/yt_video_like_manager.dart';
 import 'package:namida/class/audio_cache_detail.dart';
 import 'package:namida/class/custom_mpv_player.dart';
 import 'package:namida/class/eggs_data.dart';
+import 'package:namida/class/faudiomodel.dart';
 import 'package:namida/class/file_parts.dart';
 import 'package:namida/class/func_execute_limiter.dart';
 import 'package:namida/class/progress_span.dart';
@@ -496,6 +498,14 @@ class NamidaAudioVideoHandler<Q extends Playable> extends BasicAudioHandler<Q> w
     mediaItem.add(publishedMedia);
     playbackState.add(_transformEvent(PlaybackEvent(currentIndex: index), item, isItemFavourite, itemIndex));
     _refreshPlatformStatusDependers(media, _displayPlaying.value, isItemFavourite);
+  }
+
+  void _onNotificationArtworkExtracted(Selectable item, String imagePath, FArtwork artwork) async {
+    final bytes = artwork.bytes;
+    final isCachedByIndexer = item.track.isNetwork && Indexer.inst.isNetworkArtworkCachingEnabled;
+    final needsTempFile = artwork.file == null && bytes != null && !isCachedByIndexer && item == currentItem.value;
+    if (needsTempFile) await _NotificationArtworkFile.write(imagePath, bytes);
+    refreshNotification();
   }
 
   /// for extras arriving after [media] was published, ignored once another item took over.
@@ -1241,7 +1251,7 @@ class NamidaAudioVideoHandler<Q extends Playable> extends BasicAudioHandler<Q> w
     File(imagePath).exists().then((exists) {
       // -- we check if it exists to avoid refreshing notification redundently.
       // -- otherwise `getArtwork` already handles duplications.
-      if (!exists) {
+      if (!exists && _NotificationArtworkFile.pathFor(imagePath) == null) {
         Indexer.inst
             .getArtwork(
               imagePath: imagePath,
@@ -1249,7 +1259,7 @@ class NamidaAudioVideoHandler<Q extends Playable> extends BasicAudioHandler<Q> w
               compressed: false,
               checkFileFirst: false,
             )
-            .then((value) => refreshNotification());
+            .then((artwork) => _onNotificationArtworkExtracted(item, imagePath, artwork));
       }
     });
 
@@ -1304,20 +1314,24 @@ class NamidaAudioVideoHandler<Q extends Playable> extends BasicAudioHandler<Q> w
         // -- this is a fix for not playing some external files reported by some users.
         final hadPermissionBefore = await PermissionManager.platform.hasManageExternalStoragePermission();
         if (checkInterrupted()) return;
-        if (hadPermissionBefore) {
+        // -- the permission page cant open in background, the request would never return
+        final canAskPermission = !hadPermissionBefore && WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+        if (!canAskPermission) {
           _onTrackPlayError(tr, e, st, skipItem);
           return;
-        } else {
-          final hasPermission = await requestManageStoragePermission();
-          if (!hasPermission) return;
+        }
+        final hasPermission = await requestManageStoragePermission();
+        if (checkInterrupted()) return;
+        if (!hasPermission) {
+          _onTrackPlayError(tr, e, st, skipItem);
+          return;
+        }
+        try {
+          duration = await setPls();
+        } catch (e, st) {
           if (checkInterrupted()) return;
-          try {
-            duration = await setPls();
-          } catch (e, st) {
-            if (checkInterrupted()) return;
-            _onTrackPlayError(tr, e, st, skipItem);
-            return;
-          }
+          _onTrackPlayError(tr, e, st, skipItem);
+          return;
         }
       }
     }
@@ -3374,6 +3388,7 @@ extension TrackToAudioSourceMediaItem on Selectable {
     final artist = tr.originalArtist == '' ? UnknownTags.ARTIST : tr.originalArtist;
     final imagePath = tr.pathToImage;
     String? imagePathToUse = await File(imagePath).exists() ? imagePath : null;
+    imagePathToUse ??= _NotificationArtworkFile.pathFor(imagePath);
     imagePathToUse ??= Indexer.inst.getFallbackFolderArtworkPath(folder: tr.folder);
     final extraTags = tr.extraTags;
     return MediaItem(
@@ -3476,6 +3491,28 @@ Uri _fileToContentUri(String filePath) {
     }
   }
   return Uri.file(filePath);
+}
+
+// by claude
+class _NotificationArtworkFile {
+  static String? _imagePath;
+  static String? _filePath;
+
+  static String? pathFor(String imagePath) => imagePath == _imagePath ? _filePath : null;
+
+  static Future<void> write(String imagePath, List<int> bytes) async {
+    final filePath = FileParts.joinPath(AppDirs.NOTIFICATION_ARTWORK_TEMP, imagePath.getFilename);
+    try {
+      final file = await File(filePath).create(recursive: true);
+      await file.writeAsBytes(bytes);
+    } catch (_) {
+      return;
+    }
+    final previousFilePath = _filePath;
+    _imagePath = imagePath;
+    _filePath = filePath;
+    if (previousFilePath != null && previousFilePath != filePath) File(previousFilePath).tryDeleting();
+  }
 }
 
 extension PlayableExecuter on Playable {

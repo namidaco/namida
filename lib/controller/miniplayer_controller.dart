@@ -139,6 +139,7 @@ class MiniPlayerController {
     bottomInset = newBottomInset / newPanelScale;
     rightInset = newRightInset / newPanelScale;
     screenSize = newScreenSize;
+    if (newScreenSize.height != maxOffset) _offset = _snapPosition * newScreenSize.height;
     maxOffset = newScreenSize.height;
     sMaxOffset = newScreenSize.width;
 
@@ -250,12 +251,13 @@ class MiniPlayerController {
   late double topInset;
   late double bottomInset;
   late double rightInset;
-  late double maxOffset;
+  double maxOffset = 0.0;
   final _velocity = VelocityTracker.withKind(PointerDeviceKind.touch);
   static const _bouncingCurve = Cubic(0.175, 0.885, 0.32, 1.125);
   static const _bouncingCurveSoft = Cubic(0.150, 0.96, 0.28, 1.04);
   double _offset = 0.0;
   double _prevOffset = 0.0;
+  double _snapPosition = 0.0;
 
   final _headRoom = 50.0;
   late double _actuationOffset; // Min distance to snap
@@ -568,10 +570,9 @@ class MiniPlayerController {
     ScrollSearchController.inst.unfocusKeyboard();
     queueSearch.close();
 
-    _offset = maxOffset;
     if (_prevOffset < maxOffset) bounceUp = true;
     if (_prevOffset > maxOffset) bounceDown = true;
-    await _snap(haptic: haptic, curve: Curves.fastEaseInToSlowEaseOut);
+    await _snap(1.0, haptic: haptic, curve: Curves.fastEaseInToSlowEaseOut);
   }
 
   void snapToMini({bool haptic = true, bool instant = false}) async {
@@ -579,9 +580,8 @@ class MiniPlayerController {
 
     WakelockController.inst.updateMiniplayerStatus(false);
     queueSearch.close();
-    _offset = 0;
     bounceDown = false;
-    await _snap(haptic: haptic, curve: _bouncingCurve, duration: instant ? Duration.zero : _kSnapDuration);
+    await _snap(0.0, haptic: haptic, curve: _bouncingCurve, duration: instant ? Duration.zero : _kSnapDuration);
   }
 
   /// set [enabled] to null to refresh based on default values.
@@ -605,7 +605,6 @@ class MiniPlayerController {
     if (isInQueue && _offset >= maxOffset * 2) return;
 
     WakelockController.inst.updateMiniplayerStatus(false);
-    _offset = maxOffset * 2;
     bounceUp = false;
 
     // prevents scrolling when user is already inside queue, like failed snapping to expanded.
@@ -615,7 +614,7 @@ class MiniPlayerController {
         queueFollower.jumpToCurrentItem();
       });
     }
-    await _snap(haptic: haptic, curve: _bouncingCurveSoft);
+    await _snap(2.0, haptic: haptic, curve: _bouncingCurveSoft);
   }
 
   Future<void> animateMiniplayer(
@@ -633,9 +632,11 @@ class MiniPlayerController {
 
   static const _kSnapDuration = Duration(milliseconds: 300);
 
-  Future<void> _snap({bool haptic = true, required Curve curve, Duration duration = _kSnapDuration}) async {
+  Future<void> _snap(double position, {bool haptic = true, required Curve curve, Duration duration = _kSnapDuration}) async {
+    _snapPosition = position;
+    _offset = position * maxOffset;
     await animateMiniplayer(
-      _offset / maxOffset,
+      position,
       curve: curve,
       duration: duration,
     );

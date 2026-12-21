@@ -66,14 +66,16 @@ class LyricsModel {
 }
 
 // by claude
-/// Lyrics text without any timing, in the order the lyrics view shows it: headers & verse gaps kept,
-/// lines with several timestamps repeated where they are sung, same-timestamp translations right after their line.
+/// Keep LRC translation blocks in file order.
 abstract final class LrcPlainText {
   /// word synced lines aren't separated by their gaps, only by the empty lines of the file.
   static const _kNoGapEmptyLines = Duration(days: 1);
 
   /// null when [lyrics] has no timed lines.
   static String? of(String lyrics) {
+    final plainLrc = LyricsParser.stripLrcTimings(lyrics);
+    if (plainLrc != null) return plainLrc;
+
     final lrc = LyricsParser.parse(lyrics);
     if (lrc == null) return null;
     final display = lrc.forUiDisplay(

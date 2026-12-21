@@ -11,11 +11,11 @@ _EffectPreset? _presetOf(EffectTheme theme, _Layer layer) {
     EffectTheme.aurora => const _EffectPreset(_kAuroraStars, scenery: _Scenery.aurora),
     EffectTheme.deepOcean => isOverlay ? const _EffectPreset(_kDeepOceanOverlay) : const _EffectPreset(_kDeepOcean, scenery: _Scenery.deepWater),
     EffectTheme.rain => isOverlay ? const _EffectPreset(_kRainOverlay) : const _EffectPreset(_kRain),
-    EffectTheme.sakura => isOverlay ? const _EffectPreset(_kSakuraOverlay) : const _EffectPreset(_kSakura),
+    EffectTheme.sakura => isOverlay ? const _EffectPreset(_kSakuraOverlay) : const _EffectPreset(_kSakura, opacity: NamidaEffects._seasonalOpacity),
     EffectTheme.fireworks => isOverlay ? const _EffectPreset(_kFireworksOverlay) : const _EffectPreset(_kFireworks),
-    EffectTheme.halloween => isOverlay ? const _EffectPreset(_kHalloweenOverlay) : const _EffectPreset(_kHalloween),
-    EffectTheme.christmas => isOverlay ? const _EffectPreset(_kChristmasOverlay) : const _EffectPreset(_kChristmas),
-    EffectTheme.ramadan => isOverlay ? const _EffectPreset(_kRamadanOverlay) : const _EffectPreset(_kRamadan),
+    EffectTheme.halloween => isOverlay ? const _EffectPreset(_kHalloweenOverlay) : const _EffectPreset(_kHalloween, opacity: NamidaEffects._seasonalOpacity),
+    EffectTheme.christmas => isOverlay ? const _EffectPreset(_kChristmasOverlay) : const _EffectPreset(_kChristmas, opacity: NamidaEffects._seasonalOpacity),
+    EffectTheme.ramadan => isOverlay ? const _EffectPreset(_kRamadanOverlay) : const _EffectPreset(_kRamadan, opacity: NamidaEffects._seasonalOpacity),
   };
 }
 
@@ -1009,8 +1009,9 @@ const _kRamadanOverlay = [
 class _EffectPreset {
   final List<_Emitter> emitters;
   final _Scenery scenery;
+  final double opacity;
 
-  const _EffectPreset(this.emitters, {this.scenery = _Scenery.none});
+  const _EffectPreset(this.emitters, {this.scenery = _Scenery.none, this.opacity = 1.0});
 }
 
 enum _Scenery {

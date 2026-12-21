@@ -47,6 +47,7 @@ abstract class NamidaEffects {
   static const _pace = 0.4;
   static const _backgroundOpacity = 0.5;
   static const _overlayOpacity = 0.3;
+  static const _seasonalOpacity = 0.65;
 
   static final season = Rxn<EffectTheme>();
 

@@ -827,7 +827,7 @@ class _ExtrasFlagsOptions extends StatelessWidget {
                   value: askBeforeAddingQueueDuplicates,
                   onChanged: (isTrue) => settings.askBeforeAddingQueueDuplicates.save(!isTrue),
                   title: 'ask_before_adding_queue_duplicates'.toUpperCase(),
-                  subtitle: 'Ask what to do when a track or video is already in the queue.',
+                  subtitle: 'what to do when a track or video is already in the queue.',
                 ),
               ),
               NamidaPopupWrapper(

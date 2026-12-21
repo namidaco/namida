@@ -1304,6 +1304,7 @@ class AppDirs {
   // ================= App Cache =================
   static final WAVEFORMS_CACHE = _join(APP_CACHE, 'waveform');
   static final ABOUT_CACHE = _join(APP_CACHE, 'about');
+  static final NOTIFICATION_ARTWORK_TEMP = _join(APP_CACHE, 'notification_artwork');
 
   static final LOGIN = _join(ROOT_DIR, 'login'); // this should never be accessed/backed up etc.
   static final ROMANIZATION = _join(ROOT_DIR, 'romanization');
