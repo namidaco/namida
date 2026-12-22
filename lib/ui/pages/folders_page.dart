@@ -160,8 +160,7 @@ class _FoldersPageState<T extends Track, F extends Folder> extends State<Folders
     final foldersController = widget.foldersController;
     if (widget.config.enableFoldersHierarchy.value) return foldersController.currentFolderslist.value;
     if (foldersController.isInside.value) return const [];
-    final foldersMap = foldersController.foldersMap.value;
-    return foldersMap.entries.where((e) => e.value.isNotEmpty).map((e) => e.key).toFixedList();
+    return foldersController.getFlatFolders();
   }
 
   String _getHeaderLabel(List<Track> folderTracks) {

@@ -85,11 +85,7 @@ class NamidaDialogs {
       }
       albumsSet.add(t.originalAlbum); // -- if albums list was empty
     }
-    final queueSource = type == MediaType.albumArtist
-        ? QueueSource.albumArtist(name)
-        : type == MediaType.composer
-        ? QueueSource.composer(name)
-        : QueueSource.artist(name);
+    final queueSource = QueueSource.artistFor(type)(name);
     await showGeneralPopupDialog(
       tracks,
       name,
@@ -107,11 +103,7 @@ class NamidaDialogs {
 
   Future<void> showGenreDialog(String name, [MediaType type = MediaType.genre]) async {
     final tracks = name.getGenresTracksFor(type);
-    final queueSource = switch (type) {
-      MediaType.style => QueueSource.style(name),
-      MediaType.language => QueueSource.language(name),
-      _ => QueueSource.genre(name),
-    };
+    final queueSource = QueueSource.genreFor(type)(name);
     await showGeneralPopupDialog(
       tracks,
       name,

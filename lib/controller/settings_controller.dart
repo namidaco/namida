@@ -566,7 +566,7 @@ class _SettingsController extends _SettingsKeysWriter {
 
   late final canAskForBatteryOptimizations = _key('canAskForBatteryOptimizations', true, sync: false);
 
-  /// queue published to media browser clients (android auto, wear).
+  /// queue & library published to media browser clients (android auto, wear).
   late final mediaBrowserQueue = _key('mediaBrowserQueue', true, sync: false);
   late final nowPlayingBroadcast = _key('nowPlayingBroadcast', false, sync: false);
   late final discordPresence = _key('discordPresence', false, sync: false);

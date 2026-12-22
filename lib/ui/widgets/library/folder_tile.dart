@@ -93,9 +93,7 @@ class _FolderTileState extends State<FolderTile> {
                 );
         } else {
           if (Platform.isAndroid) {
-            if (folderTitle == 'emulated') {
-              folderTitle = 'Internal Storage';
-            }
+            folderTitle = Folder.formatStorageName(folderTitle);
           } else if (Platform.isIOS) {
             folderTitle = widget.folder.path.toDisplayPath().getFilename;
           }

@@ -36,6 +36,11 @@ class Folder {
     return serverFolder == null ? serverKey : '$serverKey$_kNetworkFolderSeparator$serverFolder';
   }
 
+  static String formatStorageName(String folderName) => switch (folderName) {
+    'emulated' => 'Internal Storage',
+    _ => folderName,
+  };
+
   static String nameOf(String path) {
     if (path.startsWith('http')) {
       final serverFolderStart = path.indexOf(_kNetworkFolderSeparator) + 1;

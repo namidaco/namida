@@ -572,6 +572,16 @@ class QueueSource extends QueueSourceBase<QueueSourceEnum> {
   static const allTracks = QueueSource._(QueueSourceEnum.allTracks);
   static QueueSource album(AlbumIdentifierWrapper? identifier, String? name) =>
       QueueSource._(QueueSourceEnum.album, title: identifier?.displayAlbumName ?? name, albumIdentifier: identifier);
+  static QueueSource Function(String name) artistFor(MediaType type) => switch (type) {
+    MediaType.albumArtist => albumArtist,
+    MediaType.composer => composer,
+    _ => artist,
+  };
+  static QueueSource Function(String name) genreFor(MediaType type) => switch (type) {
+    MediaType.style => style,
+    MediaType.language => language,
+    _ => genre,
+  };
   static QueueSource artist(String? name) => QueueSource._(QueueSourceEnum.artist, title: name);
   static QueueSource albumArtist(String? name) => QueueSource._(QueueSourceEnum.albumArtist, title: name);
   static QueueSource composer(String? name) => QueueSource._(QueueSourceEnum.composer, title: name);

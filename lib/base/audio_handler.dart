@@ -41,6 +41,7 @@ import 'package:namida/controller/listen_time_controller.dart';
 import 'package:namida/controller/logs_controller.dart';
 import 'package:namida/controller/lyrics_controller.dart';
 import 'package:namida/controller/lyrics_integrations.dart';
+import 'package:namida/controller/media_browser_library.dart';
 import 'package:namida/controller/miniplayer_controller.dart';
 import 'package:namida/controller/music_web_server/music_web_server_base.dart';
 import 'package:namida/controller/navigator_controller.dart';
@@ -3201,7 +3202,14 @@ class NamidaAudioVideoHandler<Q extends Playable> extends BasicAudioHandler<Q> w
   @override
   Future<List<MediaItem>> getChildren(String parentMediaId, [Map<String, dynamic>? options]) async {
     await _waitForQueueRestore();
-    return super.getChildren(parentMediaId, options);
+    if (!publishQueueToMediaBrowser) return const [];
+    if (MediaBrowserLibrary.isLibraryId(parentMediaId)) return MediaBrowserLibrary.getChildren(parentMediaId);
+    final queueItems = await super.getChildren(parentMediaId, options);
+    if (parentMediaId != AudioService.browsableRootId) return queueItems;
+    return [
+      ...queueItems.map((e) => e.copyWith(title: lang.queue)),
+      ...MediaBrowserLibrary.getRootItems(),
+    ];
   }
 
   @override
@@ -3213,7 +3221,11 @@ class NamidaAudioVideoHandler<Q extends Playable> extends BasicAudioHandler<Q> w
   @override
   Future<void> playFromMediaId(String mediaId, [Map<String, dynamic>? extras]) async {
     await _waitForQueueRestore();
-    return super.playFromMediaId(mediaId, extras);
+    if (!MediaBrowserLibrary.isLibraryId(mediaId)) return super.playFromMediaId(mediaId, extras);
+    final found = await MediaBrowserLibrary.findTrack(mediaId);
+    if (found == null) return;
+    // -- the car can't show the replace dialog
+    await Player.inst.playOrPause(found.index, found.tracks, found.source, canAskBeforeReplacing: false);
   }
 
   @override
@@ -3383,13 +3395,24 @@ extension TrackToAudioSourceMediaItem on Selectable {
 
   String toMediaItemId() => track.path;
 
+  Future<Uri> getMediaArtworkUri() async {
+    final tr = track.toTrackExt();
+    final imagePath = tr.pathToImage;
+    final hasArtwork = await File(imagePath).exists();
+    return _artworkUri(tr, imagePath, hasArtwork);
+  }
+
+  static Uri _artworkUri(TrackExtended tr, String imagePath, bool hasArtwork) {
+    if (hasArtwork) return _fileToContentUri(imagePath);
+    final fallback = _NotificationArtworkFile.pathFor(imagePath) ?? Indexer.inst.getFallbackFolderArtworkPath(folder: tr.folder);
+    return _fileToContentUri(fallback ?? AppPaths.NAMIDA_LOGO_LAYER);
+  }
+
   Future<MediaItem> toMediaItem(int currentIndex, int queueLength, Duration? duration, bool? isFavourite) async {
     final tr = track.toTrackExt();
     final artist = tr.originalArtist == '' ? UnknownTags.ARTIST : tr.originalArtist;
     final imagePath = tr.pathToImage;
-    String? imagePathToUse = await File(imagePath).exists() ? imagePath : null;
-    imagePathToUse ??= _NotificationArtworkFile.pathFor(imagePath);
-    imagePathToUse ??= Indexer.inst.getFallbackFolderArtworkPath(folder: tr.folder);
+    final hasArtwork = await File(imagePath).exists();
     final extraTags = tr.extraTags;
     return MediaItem(
       id: this.toMediaItemId(),
@@ -3402,7 +3425,7 @@ extension TrackToAudioSourceMediaItem on Selectable {
       album: tr.hasUnknownAlbum ? '' : tr.originalAlbum,
       genre: tr.hasUnknownGenre ? null : tr.originalGenre,
       duration: duration ?? Duration(milliseconds: tr.durationMS),
-      artUri: _fileToContentUri(imagePathToUse ?? AppPaths.NAMIDA_LOGO_LAYER),
+      artUri: _artworkUri(tr, imagePath, hasArtwork),
       rating: _heartRatingOf(isFavourite),
       extras: {
         NowPlayingExtras.path: tr.path,

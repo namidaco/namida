@@ -449,14 +449,6 @@ class SearchSortController extends SearchPortsProvider {
     _ => (e) => -e.key.getArtistTracks().toUniqueAlbums().length,
   };
 
-  static QueueSource Function(String name) _artistQueueSourceOf(MediaType artistType) => switch (artistType) {
-    MediaType.albumArtist => QueueSource.albumArtist,
-    MediaType.composer => QueueSource.composer,
-    _ => QueueSource.artist,
-  };
-
-  static QueueSource Function(String name) _genreQueueSourceOf(MediaType genreType) => genreType == MediaType.style ? QueueSource.style : QueueSource.genre;
-
   static TrackSearchFilter _genreSearchFilterOf(MediaType genreType) => genreType == MediaType.style ? TrackSearchFilter.style : TrackSearchFilter.genre;
 
   static QueueSource Function(String name) _moodsTagsQueueSourceOf(MediaType type) => type == MediaType.tag ? QueueSource.tags : QueueSource.moods;
@@ -467,7 +459,7 @@ class SearchSortController extends SearchPortsProvider {
   }
 
   Comparable Function(MapEntry<String, List<Track>>)? _getArtistsSortingComparable(MediaType artistType, GroupSortType sortBy) {
-    if (sortBy == GroupSortType.lastPlayed) return _createLastPlayedComparable(_artistQueueSourceOf(artistType));
+    if (sortBy == GroupSortType.lastPlayed) return _createLastPlayedComparable(QueueSource.artistFor(artistType));
     if (artistType == MediaType.albumArtist && sortBy == GroupSortType.albumArtist) {
       return _getMediaSortingComparable(sortBy, overrideKey: GroupSortType.albumArtist, filter: TrackSearchFilter.albumartist);
     }
@@ -478,7 +470,7 @@ class SearchSortController extends SearchPortsProvider {
   }
 
   Comparable Function(MapEntry<String, List<Track>>)? _getGenresSortingComparable(MediaType genreType, GroupSortType sortBy) {
-    if (sortBy == GroupSortType.lastPlayed) return _createLastPlayedComparable(_genreQueueSourceOf(genreType));
+    if (sortBy == GroupSortType.lastPlayed) return _createLastPlayedComparable(QueueSource.genreFor(genreType));
     final nameSort = GroupSortType.genresNameOf(genreType);
     final filter = _genreSearchFilterOf(genreType);
     return _getMediaSortingComparable(sortBy, overrideKey: nameSort, filter: filter);
@@ -646,7 +638,7 @@ class SearchSortController extends SearchPortsProvider {
   }
 
   String? Function(String artist, List<Track> tracks)? getArtistsExtraTextResolver(MediaType artistType, GroupSortType sort) {
-    if (sort == GroupSortType.lastPlayed) return _createLastPlayedExtraTextResolver(_artistQueueSourceOf(artistType));
+    if (sort == GroupSortType.lastPlayed) return _createLastPlayedExtraTextResolver(QueueSource.artistFor(artistType));
     final pageNameSortTagOf = _pageNameSortTagResolverOf(sort, pageNameSort: GroupSortType.artistsNameOf(artistType));
     if (pageNameSortTagOf != null) return pageNameSortTagOf;
     return _wrapTracksExtraTextResolver(sort);
@@ -667,7 +659,7 @@ class SearchSortController extends SearchPortsProvider {
   }
 
   String? Function(String genre, List<Track> tracks)? getGenresExtraTextResolver(MediaType genreType, GroupSortType sort) {
-    if (sort == GroupSortType.lastPlayed) return _createLastPlayedExtraTextResolver(_genreQueueSourceOf(genreType));
+    if (sort == GroupSortType.lastPlayed) return _createLastPlayedExtraTextResolver(QueueSource.genreFor(genreType));
     return _wrapTracksExtraTextResolver(sort);
   }
 

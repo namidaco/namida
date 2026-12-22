@@ -58,11 +58,7 @@ class _GenreTracksPageState extends State<GenreTracksPage> with PortsProvider<Tr
     final tracks = widget.tracks;
     final searchResults = this.searchResults;
     final rangeOrder = searchResults == null ? null : FilteredRangeOrder(searchResults);
-    final queueSource = switch (widget.type) {
-      MediaType.style => QueueSource.style(name),
-      MediaType.language => QueueSource.language(name),
-      _ => QueueSource.genre(name),
-    };
+    final queueSource = QueueSource.genreFor(widget.type)(name);
     final heroTag = widget.type.toGenreHeroTag(name);
     return AnimationLimiter(
       child: BackgroundWrapper(

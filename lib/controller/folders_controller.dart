@@ -102,48 +102,45 @@ class FoldersController<T extends Folder, E extends Track> {
     return !stepOut();
   }
 
+  _FolderNode<T, E>? _resolveFolder(T folder, {_FolderNode<T, E>? from, bool isFromStepOut = false}) {
+    final found = from?.children[folder] ?? _pathsTreeMapRoot.lookup(folder);
+    if (found == null || isFromStepOut || !_config.skipSingleSubfolder.value) return found;
+    var node = found;
+    while (node.isSkippable) {
+      node = node.children.values.first;
+    }
+    return node;
+  }
+
   void stepIn(T? folder, {E? trackToScrollTo, bool restorePosition = false, bool isFromStepOut = false}) {
     if (folder == null || folder.path == '') {
       isHome.value = true;
       _pathsTreeMapCurrent = null;
     }
 
-    final treeMap = _pathsTreeMapCurrent ??= _pathsTreeMapRoot;
-
-    _FolderNode<T, E>? nextNode;
-    if (folder != null) {
-      nextNode = treeMap.children[folder] ?? _pathsTreeMapRoot.lookup(folder);
-    }
-
-    bool isInitialNodeNested = false;
+    var nextNode = folder == null ? null : _resolveFolder(folder, from: _pathsTreeMapCurrent, isFromStepOut: isFromStepOut);
     if (nextNode == null) {
       isHome.value = true;
-      isInitialNodeNested = true;
       nextNode = _homeNode;
-    }
-
-    if (!isInitialNodeNested && !isFromStepOut) {
+    } else if (!isFromStepOut) {
+      if (nextNode.parent != folder) {
+        // -- skipped a single subfolder
+        folder = nextNode.parent;
+        trackToScrollTo = null;
+        restorePosition = false;
+      }
       isInside.value = true;
       isHome.value = false;
     }
 
-    final upcomingFolders = nextNode.foldersList;
-
     _pathsTreeMapCurrent = nextNode;
-
-    if (!isFromStepOut && _config.skipSingleSubfolder.value) {
-      if (!isInitialNodeNested && nextNode.isSkippable) {
-        stepIn(upcomingFolders.first);
-        return;
-      }
-    }
 
     if (!isFromStepOut) {
       _saveScrollOffset(currentFolder.value);
       _markLastVisitedFolder(currentFolder.value, folder);
     }
 
-    currentFolderslist.value = upcomingFolders;
+    currentFolderslist.value = nextNode.foldersList;
     currentFolder.value = folder;
 
     if (trackToScrollTo != null) {
@@ -161,6 +158,17 @@ class FoldersController<T extends Folder, E extends Track> {
     } else {
       _scrollJump(0);
     }
+  }
+
+  List<T> getFlatFolders() => _foldersMap.value.entries.where((e) => e.value.isNotEmpty).map((e) => e.key).toFixedList();
+
+  ({T? folder, List<T> subfolders}) peekInto(T? folder) {
+    if (!_config.enableFoldersHierarchy.value) {
+      return (folder: folder, subfolders: folder == null ? getFlatFolders() : <T>[]);
+    }
+    if (folder == null) return (folder: null, subfolders: _homeNode.foldersList);
+    final node = _resolveFolder(folder);
+    return (folder: node?.parent ?? folder, subfolders: node?.foldersList ?? <T>[]);
   }
 
   bool stepOut() {

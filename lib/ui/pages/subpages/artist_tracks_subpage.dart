@@ -77,11 +77,7 @@ class _ArtistTracksPageState extends State<ArtistTracksPage> with PortsProvider<
   Widget build(BuildContext context) {
     final name = widget.name;
     final type = widget.type;
-    final queueSource = type == MediaType.albumArtist
-        ? QueueSource.albumArtist(name)
-        : type == MediaType.composer
-        ? QueueSource.composer(name)
-        : QueueSource.artist(name);
+    final queueSource = QueueSource.artistFor(type)(name);
     final tracks = widget.tracks;
     final searchResults = this.searchResults;
     final rangeOrder = searchResults == null ? null : FilteredRangeOrder(searchResults);

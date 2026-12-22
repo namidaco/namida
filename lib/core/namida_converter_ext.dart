@@ -18,6 +18,7 @@ import 'package:youtipie/core/url_utils.dart';
 import 'package:namida/base/audio_handler.dart';
 import 'package:namida/class/count_per_row.dart';
 import 'package:namida/class/faudiomodel.dart';
+import 'package:namida/class/folder.dart';
 import 'package:namida/class/media_info.dart';
 import 'package:namida/class/queue.dart';
 import 'package:namida/class/queue_insertion.dart';
@@ -563,6 +564,24 @@ extension QueueNameGetter on Queue {
 //     return trs;
 //   }
 // }
+
+extension QueueSourceTracks on QueueSource {
+  List<Selectable> getLibraryTracks() {
+    final List<Selectable>? tracks = switch ((s, title)) {
+      (QueueSourceEnum.folder, final path?) => FoldersController.tracksAndVideos.folderToTracks(Folder.explicit(path)),
+      (QueueSourceEnum.album, _) => albumIdentifier?.getAlbumTracks(),
+      (QueueSourceEnum.artist, final name?) => name.getArtistTracks(),
+      (QueueSourceEnum.albumArtist, final name?) => name.getAlbumArtistTracks(),
+      (QueueSourceEnum.composer, final name?) => name.getComposerTracks(),
+      (QueueSourceEnum.genre, final name?) => name.getGenresTracks(),
+      (QueueSourceEnum.style, final name?) => name.getStylesTracks(),
+      (QueueSourceEnum.playlist, final name?) => PlaylistController.inst.getPlaylist(name)?.tracks,
+      (QueueSourceEnum.favourites, _) => PlaylistController.inst.favouritesPlaylist.value.tracks,
+      _ => null,
+    };
+    return tracks ?? const [];
+  }
+}
 
 extension PlaylistToQueueSource on LocalPlaylist {
   QueueSource toQueueSource() {
