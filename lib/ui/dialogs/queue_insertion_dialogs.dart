@@ -56,8 +56,8 @@ void showAdvancedPlayDialog(Iterable<Selectable> Function() tracksFn, QueueSourc
             icon: Broken.next,
             title: lang.playNext,
             onTap: () {
-              Player.inst.addToQueue(buildTracks(), insertNext: true);
               NamidaNavigator.inst.closeDialog();
+              Player.inst.addToQueue(buildTracks(), insertNext: true);
             },
           ),
           if (playAfterTrack != null)
@@ -66,16 +66,16 @@ void showAdvancedPlayDialog(Iterable<Selectable> Function() tracksFn, QueueSourc
               title: lang.playAfter,
               subtitle: [playAfterTrack.artistsList.firstOrNull, playAfterTrack.title].joinText(separator: ' - '),
               onTap: () {
-                Player.inst.addToQueue(buildTracks(), insertAfterLatest: true);
                 NamidaNavigator.inst.closeDialog();
+                Player.inst.addToQueue(buildTracks(), insertAfterLatest: true);
               },
             ),
           CustomListTile(
             icon: Broken.play_cricle,
             title: lang.playLast,
             onTap: () {
-              Player.inst.addToQueue(buildTracks());
               NamidaNavigator.inst.closeDialog();
+              Player.inst.addToQueue(buildTracks());
             },
           ),
         ],
@@ -130,8 +130,8 @@ void showAdvancedShuffleDialog(Iterable<Selectable> Function() tracksFn, QueueSo
             icon: Broken.next,
             title: "${lang.playNext} (${lang.shuffle})",
             onTap: () {
-              Player.inst.addToQueue(buildTracks(), insertNext: true);
               NamidaNavigator.inst.closeDialog();
+              Player.inst.addToQueue(buildTracks(), insertNext: true);
             },
           ),
           if (playAfterTrack != null)
@@ -140,16 +140,16 @@ void showAdvancedShuffleDialog(Iterable<Selectable> Function() tracksFn, QueueSo
               title: "${lang.playAfter} (${lang.shuffle})",
               subtitle: [playAfterTrack.artistsList.firstOrNull, playAfterTrack.title].joinText(separator: ' - '),
               onTap: () {
-                Player.inst.addToQueue(buildTracks(), insertAfterLatest: true);
                 NamidaNavigator.inst.closeDialog();
+                Player.inst.addToQueue(buildTracks(), insertAfterLatest: true);
               },
             ),
           CustomListTile(
             icon: Broken.play_cricle,
             title: "${lang.playLast} (${lang.shuffle})",
             onTap: () {
-              Player.inst.addToQueue(buildTracks());
               NamidaNavigator.inst.closeDialog();
+              Player.inst.addToQueue(buildTracks());
             },
           ),
         ],

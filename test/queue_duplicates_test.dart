@@ -13,10 +13,12 @@ import 'package:namida/class/video.dart';
 import 'package:namida/controller/player_controller.dart';
 import 'package:namida/controller/settings_controller.dart';
 import 'package:namida/core/constants.dart';
+import 'package:namida/core/enums.dart';
 import 'package:namida/core/ntheme.dart';
 import 'package:namida/core/themes.dart';
 import 'package:namida/core/translations/language.dart';
 import 'package:namida/core/utils.dart';
+import 'package:namida/ui/dialogs/queue_insertion_dialogs.dart';
 import 'package:namida/youtube/class/youtube_id.dart';
 
 void main() {
@@ -29,6 +31,7 @@ void main() {
     root = Directory.systemTemp.createTempSync('namida_queue_duplicates');
     AppDirs.USER_DATA = '${root.path}${Platform.pathSeparator}';
     Language.inst.update(language: NamidaLanguage.fromCode('en'));
+    await Player.inst.initializePlayer();
     handler = _Handler();
     player = Player.forTesting(handler);
     expect(settings.askBeforeAddingQueueDuplicates.value, isFalse);
@@ -39,10 +42,7 @@ void main() {
     await NamicoDBWrapper.suspend(() => root.delete(recursive: true));
   });
 
-  Future<void> start(WidgetTester tester, List<Playable> queue) async {
-    handler.currentQueue.assignAll(queue);
-    handler.currentIndex.set(0);
-    handler.currentItem.set(queue.first);
+  Future<void> pumpApp(WidgetTester tester) async {
     final theme = AppThemes.inst.getAppTheme(null, true);
     await tester.pumpWidget(
       MaterialApp(
@@ -54,6 +54,13 @@ void main() {
         ),
       ),
     );
+  }
+
+  Future<void> start(WidgetTester tester, List<Playable> queue) async {
+    handler.currentQueue.assignAll(queue);
+    handler.currentIndex.set(0);
+    handler.currentItem.set(queue.first);
+    await pumpApp(tester);
   }
 
   Future<void> choose(WidgetTester tester, String label) async {
@@ -143,6 +150,55 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
     expect(player.currentQueue.value, [a, b, b, a]);
   });
+
+  testWidgets('confirming Play Next or Play Last replaces the incompatible queue', (tester) async {
+    settings.askBeforeReplacingQueue.save(true);
+    for (final (playing, first, second) in <(Playable, Playable, Playable)>[(video, a, b), (a, video, other)]) {
+      for (final next in [true, false]) {
+        await start(tester, [playing]);
+        final adding = player.addToQueue([first, second], insertNext: next, feedback: .none);
+        await tester.pumpAndSettle();
+        expect(player.currentQueue.value, [playing]);
+        await tester.tap(find.text('${lang.play} (${lang.replaceQueue})'));
+        await tester.pumpAndSettle();
+        expect(await adding, isTrue);
+        expect(player.currentQueue.value, [first, second]);
+        expect(player.currentItem.value, first);
+      }
+    }
+    settings.askBeforeReplacingQueue.reset();
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('advanced play and shuffle leave the YouTube queue replacement prompt open', (tester) async {
+    settings.askBeforeReplacingQueue.save(true);
+    await pumpApp(tester);
+    final current = Player.inst.currentItem;
+    if (current is! Rxn<Playable>) fail('Expected a writable current item');
+    current.set(video);
+    Player.inst.currentQueue.value.add(video);
+    final tracks = [a, b];
+    for (final shuffle in [false, true]) {
+      final open = shuffle ? showAdvancedShuffleDialog : showAdvancedPlayDialog;
+      for (final action in [lang.playNext, lang.playLast]) {
+        open(() => tracks, QueueSource.allTracksAll);
+        await tester.pumpAndSettle();
+        final tile = find.text(shuffle ? '$action (${lang.shuffle})' : action);
+        await tester.ensureVisible(tile);
+        await tester.tap(tile);
+        await tester.pumpAndSettle();
+        expect(find.text('${lang.play} (${lang.replaceQueue})'), findsOneWidget);
+        await tester.tap(find.text(lang.cancel));
+        await tester.pumpAndSettle();
+        expect(tile, findsNothing);
+        expect(Player.inst.currentQueue.value, [video]);
+      }
+    }
+    Player.inst.currentQueue.value.clear();
+    current.set(null);
+    settings.askBeforeReplacingQueue.reset();
+    await tester.pump(const Duration(seconds: 2));
+  });
 }
 
 class _Handler extends NamidaAudioVideoHandler<Playable> {
@@ -152,4 +208,15 @@ class _Handler extends NamidaAudioVideoHandler<Playable> {
 
   @override
   void onIndexChanged(int newIndex, Playable newItem) {}
+
+  @override
+  void onPlayingStateChange(bool isPlaying) {}
+
+  @override
+  // ignore: must_call_super, no platform player in widget tests
+  Future<void> onDispose() async {}
+
+  @override
+  // ignore: must_call_super, no platform player in widget tests
+  Future<void> playFunction(Playable item, int index, Function skipItem) async {}
 }

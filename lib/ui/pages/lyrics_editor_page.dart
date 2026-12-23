@@ -561,8 +561,10 @@ class _LyricsEditorPageState extends State<LyricsEditorPage> with SingleTickerPr
   }
 
   void _nudgeSelected(int deltaMS, {bool saveUndo = true}) {
+    final lines = _doc.lines;
     final index = _selectedIndex.value;
-    if (index >= _doc.lines.length) return;
+    if (index >= lines.length) return;
+    if (lines[index].startMS == null) return;
     if (saveUndo) _pushUndo();
     _doc.shiftLines(index, index, deltaMS);
     _onDocChanged();

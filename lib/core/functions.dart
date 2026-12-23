@@ -1762,11 +1762,11 @@ class TracksAddOnTap {
                           for (var m in selectedmoodsTracks.value) {
                             finalTracks.addAll(allAvailableMoodsTracks[m] ?? []);
                           }
+                          NamidaNavigator.inst.closeDialog();
                           Player.inst.addToQueue(
                             finalTracks.uniqued(),
                             insertionType: insertionType,
                           );
-                          NamidaNavigator.inst.closeDialog();
                         },
                       ),
                     ),
@@ -1835,8 +1835,8 @@ class TracksAddOnTap {
                           minRating.value,
                           maxRating.value,
                         );
-                        Player.inst.addToQueue(tracks, insertionType: insertionType);
                         NamidaNavigator.inst.closeDialog();
+                        Player.inst.addToQueue(tracks, insertionType: insertionType);
                       },
                     ),
                   ],
