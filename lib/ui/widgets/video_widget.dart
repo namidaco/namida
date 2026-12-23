@@ -1751,7 +1751,7 @@ class NamidaVideoControlsState extends State<NamidaVideoControls> with TickerPro
         behavior: HitTestBehavior.translucent,
         onHorizontalDragStart: canHorizontalSeek ? (details) => _seekReady?.onHorizontalDragStartSimple() : null,
         onHorizontalDragUpdate: canHorizontalSeek ? (event) => _seekReady?.onHorizontalDragUpdateSimple(event) : null,
-        onHorizontalDragEnd: canHorizontalSeek ? (event) => _seekReady?.onHorizontalDragEnd(allowMagnet: false) : null,
+        onHorizontalDragEnd: canHorizontalSeek ? (event) => _seekReady?.onHorizontalDragEnd() : null,
         onHorizontalDragCancel: canHorizontalSeek ? _seekReady?.onHorizontalDragCancel : null,
         onVerticalDragUpdate: !shouldShowSliders
             ? null

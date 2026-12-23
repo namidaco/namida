@@ -70,7 +70,7 @@ class SeekReadyWidget extends StatefulWidget {
 }
 
 class SeekReadyWidgetState extends State<SeekReadyWidget> with SingleTickerProviderStateMixin {
-  late final _defaultSeekLeftMagnet = SeekMagnet.threshold(isFullscreen: widget.isFullscreen);
+  late final _magnet = SeekMagnet(isFullscreen: widget.isFullscreen);
   final _seekPercentage = 0.0.obs;
   final _longPress = SeekbarLongPress();
 
@@ -124,11 +124,6 @@ class SeekReadyWidgetState extends State<SeekReadyWidget> with SingleTickerProvi
     _seekPercentage.value = span.fractionOf(newPositionMs.round());
   }
 
-  void _onSeekDragUpdate(double positionx, double maxWidth) {
-    final percentageSwiped = (positionx / maxWidth).clampDouble(0.0, 1.0);
-    _seekPercentage.value = percentageSwiped;
-  }
-
   Duration get _currentDurationR => (Player.inst.currentItemDuration.valueR ?? Player.inst.getCurrentVideoDurationR);
 
   ProgressSpan _progressSpan() {
@@ -161,20 +156,21 @@ class SeekReadyWidgetState extends State<SeekReadyWidget> with SingleTickerProvi
     }
   }
 
-  void _onDragStart(double deltax, double maxWidth, {bool fromTap = false}) {
-    _onDragStartSimple(fromTap: fromTap);
-    _onSeekDragUpdate(deltax, maxWidth);
+  void _onTapStart(double x, double maxWidth) {
+    _onDragStartSimple(fromTap: true);
+    _seekPercentage.value = (x / maxWidth).clampDouble(0.0, 1.0);
   }
 
-  void _onDragFinish({required bool allowMagnet}) {
+  void onHorizontalDragEnd({bool snapTap = false}) {
     widget.onDraggingChange?.call(false);
     _frozenPositionMS = Player.inst.nowPlayingPosition.value;
 
-    if (allowMagnet) _seekPercentage.value = SeekMagnet.snapPercentage(_seekPercentage.value, _defaultSeekLeftMagnet);
-
     _isPointerDown = false;
     _animation.animateTo(0);
-    if (_dragUpToCancel < _dragUpToCancelMax) _onSeekEnd();
+    if (_dragUpToCancel < _dragUpToCancelMax) {
+      if (snapTap && _magnet.trySnapTap(_seekPercentage.value)) _seekPercentage.value = 0.0;
+      _onSeekEnd();
+    }
     _dragUpToCancel = 0.0;
 
     _dragToSeek = true;
@@ -211,6 +207,7 @@ class SeekReadyWidgetState extends State<SeekReadyWidget> with SingleTickerProvi
   void onHorizontalDragStartSimple() {
     if (!_canDragToSeek) return;
 
+    _magnet.reset();
     final span = _progressSpan();
     _seekPercentage.value = span.fractionOf(Player.inst.nowPlayingPosition.value);
     _onDragStartSimple();
@@ -218,7 +215,8 @@ class SeekReadyWidgetState extends State<SeekReadyWidget> with SingleTickerProvi
 
   void onHorizontalDragStart(DragStartDetails details, double maxWidth) {
     if (!_canDragToSeek) return;
-    _onDragStart(details.localPosition.dx, maxWidth);
+    _onDragStartSimple();
+    _seekPercentage.value = _magnet.dragPercentage(details.localPosition.dx, maxWidth);
   }
 
   void onHorizontalDragUpdateSimple(DragUpdateDetails event) {
@@ -228,11 +226,7 @@ class SeekReadyWidgetState extends State<SeekReadyWidget> with SingleTickerProvi
 
   void onHorizontalDragUpdate(DragUpdateDetails event, double maxWidth) {
     if (!_canDragToSeekLatest) return;
-    _onSeekDragUpdate(event.localPosition.dx, maxWidth);
-  }
-
-  void onHorizontalDragEnd({required bool allowMagnet}) {
-    _onDragFinish(allowMagnet: allowMagnet);
+    _seekPercentage.value = _magnet.dragPercentage(event.localPosition.dx, maxWidth);
   }
 
   void onHorizontalDragCancel() {
@@ -242,7 +236,7 @@ class SeekReadyWidgetState extends State<SeekReadyWidget> with SingleTickerProvi
     widget.onDraggingChange?.call(false);
   }
 
-  Widget createHitTestWidget({required bool expandHitTest, required bool allowTapping, bool allowMagnet = true, required double maxWidth}) {
+  Widget createHitTestWidget({required bool expandHitTest, required bool allowTapping, required double maxWidth}) {
     const barHeight = SeekReadyDimensions.barHeight;
     return Padding(
       padding: expandHitTest
@@ -253,6 +247,7 @@ class SeekReadyWidgetState extends State<SeekReadyWidget> with SingleTickerProvi
       child: Listener(
         behavior: HitTestBehavior.translucent,
         onPointerDown: (event) {
+          _magnet.reset();
           _canDragToSeekLatest = _canDragToSeek;
           _dragUpToCancel = 0.0;
           if (allowTapping) _longPress.onPointerDown(event);
@@ -284,14 +279,14 @@ class SeekReadyWidgetState extends State<SeekReadyWidget> with SingleTickerProvi
           behavior: HitTestBehavior.translucent,
           onPanDown: (event) {
             if (!_canDragToSeek) return;
-            if (_tapToSeek) _onDragStart(event.localPosition.dx, maxWidth, fromTap: true);
+            if (_tapToSeek) _onTapStart(event.localPosition.dx, maxWidth);
           },
           onPanEnd: (_) {
-            if (_tapToSeek) _onDragFinish(allowMagnet: allowMagnet);
+            if (_tapToSeek) onHorizontalDragEnd(snapTap: true);
           },
           onHorizontalDragStart: (details) => onHorizontalDragStart(details, maxWidth),
           onHorizontalDragUpdate: (event) => onHorizontalDragUpdate(event, maxWidth),
-          onHorizontalDragEnd: (_) => onHorizontalDragEnd(allowMagnet: allowMagnet),
+          onHorizontalDragEnd: (_) => onHorizontalDragEnd(),
           onHorizontalDragCancel: onHorizontalDragCancel,
           onTapDown: !allowTapping
               ? null
@@ -299,7 +294,7 @@ class SeekReadyWidgetState extends State<SeekReadyWidget> with SingleTickerProvi
               ? null
               : (details) {
                   if (!_canDragToSeek) return;
-                  if (_tapToSeek) _onDragStart(details.localPosition.dx, maxWidth, fromTap: true);
+                  if (_tapToSeek) _onTapStart(details.localPosition.dx, maxWidth);
                 },
           onTapUp: !allowTapping
               ? null
@@ -312,7 +307,7 @@ class SeekReadyWidgetState extends State<SeekReadyWidget> with SingleTickerProvi
                   }
                   if (!_tapToSeek) return;
                   final didSnapToBookmark = _snapSeekToBookmark(maxWidth, durMS);
-                  _onDragFinish(allowMagnet: allowMagnet && !didSnapToBookmark);
+                  onHorizontalDragEnd(snapTap: !didSnapToBookmark);
                 },
           child: Padding(
             padding: !expandHitTest
@@ -755,10 +750,10 @@ class SeekReadyWidgetState extends State<SeekReadyWidget> with SingleTickerProvi
                   rx: _seekPercentage,
                   builder: (context, seekP) {
                     if (_animation.value == 0) return const SizedBox();
-                    final p = _animation.value * SeekMagnet.uiIntensity(seekP);
+                    final p = _animation.value * _magnet.uiIntensity(seekP);
                     if (p == 0) return const SizedBox();
                     return SeekMagnetGlow(
-                      width: _defaultSeekLeftMagnet * maxWidth,
+                      width: _magnet.threshold * maxWidth,
                       height: p * progressBarHeight * 2.0,
                       intensity: p,
                       color: progressColor,

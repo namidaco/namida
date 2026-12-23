@@ -2249,21 +2249,21 @@ class WaveformMiniplayer extends StatelessWidget {
     return 0;
   }
 
-  void onSeekDragUpdate(double deltax, double maxWidth) {
+  void onSeekDragUpdate(double x, double maxWidth) {
     if (!_canDragToSeekLatest) return;
-    final percentageSwiped = deltax / maxWidth;
+    final percentageSwiped = _magnet.dragPercentage(x, maxWidth);
     final span = Player.inst.getProgressSpan(_currentDurationInMS);
     final newSeek = span.positionAt(percentageSwiped);
     MiniPlayerController.inst.seekValue.value = newSeek;
   }
 
-  void onSeekEnd({bool allowSeek = true, bool allowMagnet = true}) {
+  void onSeekEnd({bool allowSeek = true}) {
     if (allowSeek && _dragUpToCancel < _dragUpToCancelMax) {
       final ms = MiniPlayerController.inst.seekValue.value;
       if (ms != null) {
-        final finalMS = allowMagnet ? SeekMagnet.snapMilliseconds(ms, _currentDurationInMS, _magnetThreshold) : ms;
-        Player.inst.seek(Duration(milliseconds: finalMS));
-        WaveformComponent.pokeAt(finalMS);
+        final position = Duration(milliseconds: ms);
+        Player.inst.seek(position);
+        WaveformComponent.pokeAt(ms);
       }
     }
 
@@ -2273,17 +2273,20 @@ class WaveformMiniplayer extends StatelessWidget {
     MiniPlayerController.inst.seekValue.value = null;
   }
 
-  bool _snapSeekToMarker(double maxWidth) {
-    final ms = MiniPlayerController.inst.seekValue.value;
-    if (ms == null) return false;
+  void _onSeekTap(double x, double maxWidth) {
     final durationMS = _currentDurationInMS;
-    final snappedMS = BookmarksController.inst.snapTapToBookmarkMS(ms, durationMS, maxWidth) ?? ChaptersController.inst.snapTapToChapterMS(ms, durationMS, maxWidth);
-    if (snappedMS == null) return false;
-    MiniPlayerController.inst.seekValue.value = snappedMS;
-    return true;
+    if (_longPress.handleTapUp(x, maxWidth, durationMS)) return;
+    final span = Player.inst.getProgressSpan(durationMS);
+    final percentage = x / maxWidth;
+    final ms = span.positionAt(percentage);
+    final markerMS = BookmarksController.inst.snapTapToBookmarkMS(ms, durationMS, maxWidth) ?? ChaptersController.inst.snapTapToChapterMS(ms, durationMS, maxWidth);
+    final didSnapToStart = markerMS == null && !span.isEmpty && _magnet.trySnapTap(percentage);
+    MiniPlayerController.inst.seekValue.value = didSnapToStart ? span.startMS : markerMS ?? ms;
+    onSeekEnd();
   }
 
   static void _onSeekPointerDown(PointerDownEvent event) {
+    _magnet.reset();
     _dragUpToCancel = 0.0;
     _canDragToSeekLatest = true;
     _longPress.onPointerDown(event);
@@ -2303,7 +2306,7 @@ class WaveformMiniplayer extends StatelessWidget {
   static bool _canDragToSeekLatest = true;
   static double _dragUpToCancel = 0.0;
   static const _dragUpToCancelMax = 5;
-  static final _magnetThreshold = SeekMagnet.threshold();
+  static final _magnet = SeekMagnet();
 
   @override
   Widget build(BuildContext context) {
@@ -2334,16 +2337,12 @@ class WaveformMiniplayer extends StatelessWidget {
                 onPointerCancel: _onSeekPointerCancel,
                 child: GestureDetector(
                   behavior: HitTestBehavior.translucent,
-                  onTapUp: (details) {
-                    final wasLongPress = _longPress.handleTapUp(details.localPosition.dx, constraints.maxWidth, _currentDurationInMS);
-                    if (wasLongPress) return;
-                    onSeekDragUpdate(details.localPosition.dx, constraints.maxWidth);
-                    final didSnapToMarker = _snapSeekToMarker(constraints.maxWidth);
-                    onSeekEnd(allowMagnet: !didSnapToMarker);
-                  },
+                  onTapUp: (details) => _onSeekTap(details.localPosition.dx, constraints.maxWidth),
                   onTapCancel: () => onSeekEnd(allowSeek: false),
+                  onHorizontalDragStart: (details) => onSeekDragUpdate(details.localPosition.dx, constraints.maxWidth),
                   onHorizontalDragUpdate: (details) => onSeekDragUpdate(details.localPosition.dx, constraints.maxWidth),
                   onHorizontalDragEnd: (details) => onSeekEnd(),
+                  onHorizontalDragCancel: () => onSeekEnd(allowSeek: false),
                   child: Stack(
                     alignment: Alignment.centerLeft,
                     children: [
@@ -2362,10 +2361,11 @@ class WaveformMiniplayer extends StatelessWidget {
                           if (seekMS == null) return const SizedBox();
                           final durMS = _currentDurationInMS;
                           if (durMS <= 0) return const SizedBox();
-                          final p = SeekMagnet.uiIntensity(seekMS / durMS);
+                          final percentage = seekMS / durMS;
+                          final p = _magnet.uiIntensity(percentage);
                           if (p == 0) return const SizedBox();
                           return SeekMagnetGlow(
-                            width: _magnetThreshold * constraints.maxWidth,
+                            width: _magnet.threshold * constraints.maxWidth,
                             height: p * 4.0,
                             intensity: p,
                             color: CurrentColor.inst.miniplayerColor.withOpacityExt(0.8),
