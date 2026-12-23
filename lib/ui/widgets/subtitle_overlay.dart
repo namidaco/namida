@@ -38,6 +38,7 @@ class SubtitleOverlay extends StatelessWidget {
         ),
         SubtitleRenderMode.lyrics => SimpleLyricsLineWidget(
           respectEndTimestamps: true,
+          followsUserStyle: false,
           maxLines: maxLines,
           softWrap: true,
           style: style,

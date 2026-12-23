@@ -3603,6 +3603,69 @@ extension LyricsIntegrationL10n on LyricsIntegration {
   };
 }
 
+extension LyricsViewL10n on LyricsView {
+  String toText() => switch (this) {
+    LyricsView.simpleLine => lang.simpleLine,
+    LyricsView.normal => lang.normalView,
+    LyricsView.expanded => lang.expandedView,
+    LyricsView.mini => lang.miniLyricsWindow,
+  };
+
+  IconData toIcon() => switch (this) {
+    LyricsView.simpleLine => Broken.text_block,
+    LyricsView.normal || LyricsView.mini => Broken.message_text,
+    LyricsView.expanded => Broken.maximize_4,
+  };
+}
+
+extension LyricsEffectL10n on LyricsEffect {
+  String toText() => switch (this) {
+    LyricsEffect.focalScale => lang.shrinkFarLines,
+    LyricsEffect.depthBlur => lang.blurFarLines,
+    LyricsEffect.springPop => lang.lineBounce,
+    LyricsEffect.interludeDots => lang.waitingDots,
+    LyricsEffect.seekGlide => lang.smoothSeeking,
+    LyricsEffect.lineReveal => lang.quickLineFill,
+    LyricsEffect.accentTint => lang.artworkColor,
+    LyricsEffect.glow => lang.glow,
+    LyricsEffect.wordBump => lang.wordZoom,
+    LyricsEffect.shimmer => lang.shine,
+    LyricsEffect.feather => lang.softEdge,
+    LyricsEffect.untimedLineSweep => lang.slowLineFill,
+  };
+
+  IconData toIcon() => switch (this) {
+    LyricsEffect.focalScale => Broken.size,
+    LyricsEffect.depthBlur => Broken.blur,
+    LyricsEffect.springPop => Broken.flash_1,
+    LyricsEffect.interludeDots => Broken.more,
+    LyricsEffect.seekGlide => Broken.scroll,
+    LyricsEffect.lineReveal => Broken.eye,
+    LyricsEffect.accentTint => Broken.colorfilter,
+    LyricsEffect.glow => Broken.lamp_on,
+    LyricsEffect.wordBump => Broken.text,
+    LyricsEffect.shimmer => Broken.magic_star,
+    LyricsEffect.feather => Broken.blend,
+    LyricsEffect.untimedLineSweep => Broken.textalign_justifyleft,
+  };
+}
+
+extension MiniLyricsLayoutL10n on MiniLyricsLayout {
+  String toText() => switch (this) {
+    MiniLyricsLayout.current => lang.currentLine,
+    MiniLyricsLayout.currentAndNext => lang.currentAndNext,
+    MiniLyricsLayout.alternating => lang.alternating,
+    MiniLyricsLayout.scrolling => lang.scrolling,
+  };
+
+  IconData toIcon() => switch (this) {
+    MiniLyricsLayout.current => Broken.text,
+    MiniLyricsLayout.currentAndNext => Broken.row_vertical,
+    MiniLyricsLayout.alternating => Broken.arrange_square,
+    MiniLyricsLayout.scrolling => Broken.scroll,
+  };
+}
+
 extension LyricsIntegrationUtils on LyricsIntegration {
   IconData toIcon() => switch (this) {
     LyricsIntegration.lyricInfo => Broken.mobile,

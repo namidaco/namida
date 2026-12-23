@@ -94,6 +94,7 @@ class _PipLyrics extends StatelessWidget {
               fitToWidth: true,
               maxSecondaryLines: 2,
               wrapSecondaryLines: true,
+              followsUserStyle: false,
               style: style,
             ),
           ),

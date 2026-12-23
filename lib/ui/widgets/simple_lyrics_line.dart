@@ -8,9 +8,13 @@ import 'package:namida/controller/player_controller.dart';
 import 'package:namida/controller/romanizer/romanizer.dart';
 import 'package:namida/controller/romanizer/romanizer_engine.dart';
 import 'package:namida/controller/settings_controller.dart';
+import 'package:namida/core/enums.dart';
 import 'package:namida/core/extensions.dart';
 import 'package:namida/core/utils.dart';
 import 'package:namida/ui/widgets/lyrics_karaoke_text.dart';
+import 'package:namida/ui/widgets/lyrics_style_builder.dart';
+
+part 'simple_lyrics_line.rows.dart';
 
 /// built by claude (based on lyrics_lrc_parsed_view.dart)
 class SimpleLyricsLineWidget extends StatefulWidget {
@@ -34,6 +38,13 @@ class SimpleLyricsLineWidget extends StatefulWidget {
   /// word synced lines sweep word by word, others get a short reveal or a whole-line sweep. false keeps plain text.
   final bool karaoke;
 
+  /// follows [LyricsView.simpleLine], false for lyrics over a video or artwork that need their own [style].
+  final bool followsUserStyle;
+  final MiniLyricsLayout? miniLayout;
+  final bool preview;
+  final LyricsEffects? effects;
+  final Color? inactiveColor;
+
   const SimpleLyricsLineWidget({
     super.key,
     this.style,
@@ -47,10 +58,37 @@ class SimpleLyricsLineWidget extends StatefulWidget {
     this.maxSecondaryLines = _defaultMaxSecondaryLines,
     this.wrapSecondaryLines = false,
     this.karaoke = true,
-  }) : assert(!wrapSecondaryLines || fitToWidth);
+    this.followsUserStyle = true,
+    this.preview = false,
+  }) : miniLayout = null,
+       effects = null,
+       inactiveColor = null,
+       assert(!wrapSecondaryLines || fitToWidth);
+
+  const SimpleLyricsLineWidget.mini({
+    super.key,
+    required MiniLyricsLayout layout,
+    required this.preview,
+    required TextStyle textStyle,
+    required LyricsEffects karaokeEffects,
+    required this.textAlign,
+    required this.inactiveColor,
+  }) : miniLayout = layout,
+       style = textStyle,
+       effects = karaokeEffects,
+       maxLines = 3,
+       maxSecondaryLines = 2,
+       softWrap = true,
+       customSourceRx = null,
+       respectEndTimestamps = false,
+       stretchToItemDuration = true,
+       fitToWidth = false,
+       wrapSecondaryLines = false,
+       karaoke = true,
+       followsUserStyle = false;
 
   static const shrinkFactor = 0.875;
-  static const _lineHeightFactor = 1.3;
+  static const lineHeightFactor = 1.3;
   static const _secondaryFontFactor = 0.8;
   static const _secondaryAlpha = 0.7;
   static const _defaultMaxSecondaryLines = 1;
@@ -63,9 +101,12 @@ class SimpleLyricsLineWidget extends StatefulWidget {
     int maxSecondaryLines = _defaultMaxSecondaryLines,
     required TextScaler textScaler,
   }) {
-    final primaryHeight = textScaler.scale(fontSize * shrinkFactor) * _lineHeightFactor * (maxLines + 1);
+    final style = settings.lyricsStyleR(LyricsView.simpleLine);
+    final height = style.spacing ?? lineHeightFactor;
+    fontSize *= style.scale ?? 1.0;
+    final primaryHeight = textScaler.scale(fontSize * shrinkFactor) * height * (maxLines + 1);
     if (maxSecondaryLines == 0 || !_hasSecondaryLines(lrc)) return primaryHeight;
-    final secondaryLineHeight = textScaler.scale(fontSize * _secondaryFontFactor) * _lineHeightFactor;
+    final secondaryLineHeight = textScaler.scale(fontSize * _secondaryFontFactor) * height;
     return primaryHeight + secondaryLineHeight * maxSecondaryLines;
   }
 
@@ -119,9 +160,23 @@ class _SimpleLyricsLineWidgetState extends State<SimpleLyricsLineWidget> {
   var _highlightTimestampsMap = <Duration, List<int>>{}; // timestamp: [index]
   var _lineResolver = LrcLineResolver.empty;
 
+  late final _preview = widget.preview ? LyricsPreview() : null;
   late final Rxn<Lrc> _source = widget.customSourceRx ?? Lyrics.inst.currentLyricsLRC;
+  late final _position = _preview?.positionMS ?? Player.inst.nowPlayingPosition;
 
+  _LyricsRows? _rows;
   late LyricsEffects? _karaokeEffects = _getKaraokeEffects();
+
+  @override
+  void didUpdateWidget(SimpleLyricsLineWidget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.miniLayout != oldWidget.miniLayout && (_rows == null || widget.miniLayout == MiniLyricsLayout.current)) _prepareRows();
+  }
+
+  void _prepareRows() {
+    final layout = widget.miniLayout;
+    _rows = layout == null || layout == MiniLyricsLayout.current ? null : _LyricsRows(_lines, _lineResolver, widget.maxSecondaryLines);
+  }
 
   LyricsEffects? _getKaraokeEffects() => widget.karaoke ? LyricsEffects.of(settings.lyricsEffectsLine.value) : null;
 
@@ -136,8 +191,7 @@ class _SimpleLyricsLineWidgetState extends State<SimpleLyricsLineWidget> {
   int _fitResultMaxLines = 1;
   double _fitResultHeight = double.infinity;
 
-  void _resolveFit(LrcLine line, String text, double maxWidth, TextDirection direction, TextScaler scaler, Locale? locale) {
-    final style = widget.style;
+  void _resolveFit(TextStyle? style, double lineHeight, LrcLine line, String text, double maxWidth, TextDirection direction, TextScaler scaler, Locale? locale) {
     if (identical(line, _fitLine) && maxWidth == _fitMaxWidth && scaler == _fitScaler && locale == _fitLocale && style == _fitStyle) return;
     _fitLine = line;
     _fitMaxWidth = maxWidth;
@@ -146,7 +200,7 @@ class _SimpleLyricsLineWidgetState extends State<SimpleLyricsLineWidget> {
     _fitStyle = style;
 
     // -- fixed line height, otherwise the painted band doesn't match [fittedMaxHeight].
-    final fittedStyle = (style ?? const TextStyle()).copyWith(height: SimpleLyricsLineWidget._lineHeightFactor);
+    final fittedStyle = (style ?? const TextStyle()).copyWith(height: lineHeight);
 
     final maxLines = widget.maxLines;
     if (!maxWidth.isFinite) {
@@ -185,16 +239,16 @@ class _SimpleLyricsLineWidgetState extends State<SimpleLyricsLineWidget> {
         _fitResultHeight = painter.height;
       } else {
         _fitResultMaxLines = maxLines + 1;
-        final lineHeightPx = scaler.scale(fontSize) * SimpleLyricsLineWidget._lineHeightFactor;
+        final lineHeightPx = scaler.scale(fontSize) * lineHeight;
         _fitResultHeight = painter.height + lineHeightPx;
       }
     }
     painter.dispose();
   }
 
-  int _getSecondaryLinesBudget(double maxHeight, TextScaler scaler) {
-    final fontSize = widget.style?.fontSize ?? 14.0;
-    final secondaryLineHeight = scaler.scale(fontSize * SimpleLyricsLineWidget._secondaryFontFactor) * SimpleLyricsLineWidget._lineHeightFactor;
+  int _getSecondaryLinesBudget(double maxHeight, TextScaler scaler, TextStyle? style, double lineHeight) {
+    final fontSize = style?.fontSize ?? 14.0;
+    final secondaryLineHeight = scaler.scale(fontSize * SimpleLyricsLineWidget._secondaryFontFactor) * lineHeight;
     final heightLeft = maxHeight - _fitResultHeight;
     if (!heightLeft.isFinite) return 0;
     return (heightLeft / secondaryLineHeight).floor();
@@ -204,40 +258,44 @@ class _SimpleLyricsLineWidgetState extends State<SimpleLyricsLineWidget> {
   void initState() {
     super.initState();
     _fillLines();
-    _source.addListener(_fillLines);
-    Player.inst.nowPlayingPosition.addListener(_updateLine);
-    if (widget.karaoke) settings.lyricsEffectsLine.addListener(_onEffectsSettingChanged);
+    if (!widget.preview) _source.addListener(_fillLines);
+    _position.addListener(_updateLine);
+    if (widget.karaoke && widget.effects == null) settings.lyricsEffectsLine.addListener(_onEffectsSettingChanged);
   }
 
   @override
   void dispose() {
-    _source.removeListener(_fillLines);
-    Player.inst.nowPlayingPosition.removeListener(_updateLine);
-    if (widget.karaoke) settings.lyricsEffectsLine.removeListener(_onEffectsSettingChanged);
+    if (!widget.preview) _source.removeListener(_fillLines);
+    _position.removeListener(_updateLine);
+    _preview?.dispose();
+    if (widget.karaoke && widget.effects == null) settings.lyricsEffectsLine.removeListener(_onEffectsSettingChanged);
     _currentLine.close();
     super.dispose();
   }
 
   void _fillLines() {
-    final lrc = _source.value;
+    final lrc = _preview?.lyrics ?? _source.value;
     if (lrc == null) {
       _lines = [];
       _highlightTimestampsMap = {};
       _lineResolver = LrcLineResolver.empty;
+      _rows = null;
       _currentLine.value = null;
       return;
     }
-    final romanizer = widget.maxSecondaryLines > 0 ? Romanizer.inst.lyricsRomanizer(lrc) : null;
-    final stretchMultiplier = widget.stretchToItemDuration ? Lyrics.inst.getStretchMultiplier(lrc) : 0.0;
+    final romanizer = !widget.preview && widget.maxSecondaryLines > 0 ? Romanizer.inst.lyricsRomanizer(lrc) : null;
+    final stretchMultiplier = !widget.preview && widget.stretchToItemDuration ? Lyrics.inst.getStretchMultiplier(lrc) : 0.0;
     final uiInfo = lrc.forUiDisplay(
       stretchMultiplier,
       durationDifferenceToInsertEmptyLine: const Duration(seconds: 1),
-      extraOffsetDuration: Duration(milliseconds: settings.visualDelayMS.value),
+      extraOffsetDuration: widget.preview ? Duration.zero : Duration(milliseconds: settings.visualDelayMS.value),
       romanizer: romanizer,
     );
     _lines = uiInfo.uiLyricsLines;
     _highlightTimestampsMap = uiInfo.highlightTimestampsMap;
     _lineResolver = uiInfo.lineResolver;
+    if (_lines.isEmpty) _currentLine.value = null;
+    if (widget.miniLayout != null) _prepareRows();
     _updateLine();
   }
 
@@ -251,7 +309,7 @@ class _SimpleLyricsLineWidgetState extends State<SimpleLyricsLineWidget> {
     final lines = _lines;
     if (lines.isEmpty) return;
 
-    final positionMS = Player.inst.nowPlayingPosition.value;
+    final positionMS = _position.value;
     final lineIndex = _lineResolver.indexAt(positionMS);
     var newLine = lineIndex < 0 ? null : lines[lineIndex];
     if (newLine != null && widget.respectEndTimestamps) {
@@ -285,9 +343,26 @@ class _SimpleLyricsLineWidgetState extends State<SimpleLyricsLineWidget> {
 
   @override
   Widget build(BuildContext context) {
+    if (!widget.followsUserStyle || !widget.karaoke) return _buildLine(context, null);
+    return LyricsStyleBuilder(view: LyricsView.simpleLine, builder: _buildLine);
+  }
+
+  Widget _buildLine(BuildContext context, ResolvedLyricsStyle? resolved) {
+    final style = resolved == null || !resolved.style.hasText && resolved.active == null ? widget.style : resolved.apply(widget.style ?? DefaultTextStyle.of(context).style);
+    final align = resolved?.style.align ?? widget.textAlign;
+    final karaoke = resolved == null ? _karaokeEffects : _karaokeEffects?.forStyle(resolved.style);
+    final height = resolved?.style.spacing ?? SimpleLyricsLineWidget.lineHeightFactor;
     return ObxO(
       rx: _currentLine,
       builder: (context, line) {
+        final layout = widget.miniLayout;
+        if (layout != null) {
+          return _MiniLyricsRows(
+            source: this,
+            layout: layout,
+            current: line,
+          );
+        }
         final text = line?.readableText ?? '';
         final Widget child;
         if (text.isEmpty) {
@@ -303,24 +378,31 @@ class _SimpleLyricsLineWidgetState extends State<SimpleLyricsLineWidget> {
                   builder: (context, constraints) {
                     final textScaler = MediaQuery.textScalerOf(context);
                     final locale = Localizations.maybeLocaleOf(context);
-                    _resolveFit(line, text, constraints.maxWidth, direction, textScaler, locale);
+                    _resolveFit(style, height, line, text, constraints.maxWidth, direction, textScaler, locale);
                     final maxLines = _fitResultMaxLines;
-                    final secondaryLinesBudget = widget.wrapSecondaryLines && secondaryLines.isNotEmpty ? _getSecondaryLinesBudget(constraints.maxHeight, textScaler) : 0;
+                    final secondaryLinesBudget = widget.wrapSecondaryLines && secondaryLines.isNotEmpty
+                        ? _getSecondaryLinesBudget(constraints.maxHeight, textScaler, style, height)
+                        : 0;
                     return _LinesBlock(
                       primary: _PrimaryLine(
                         line: line,
                         lineEnd: lineEnd,
                         style: _fitResultStyle,
-                        textAlign: widget.textAlign,
+                        textAlign: align,
                         textDirection: direction,
                         maxLines: maxLines,
                         softWrap: widget.softWrap || maxLines > widget.maxLines,
-                        karaoke: _karaokeEffects,
+                        karaoke: karaoke,
+                        inactiveColor: resolved?.inactive,
+                        previewPosition: _preview?.positionMS,
+                        lineHeight: height,
                       ),
                       secondaryLines: secondaryLines,
+                      secondaryColor: resolved?.inactive,
+                      secondaryLineHeight: height,
                       secondaryLinesBudget: secondaryLinesBudget,
-                      baseStyle: widget.style,
-                      textAlign: widget.textAlign,
+                      baseStyle: style,
+                      textAlign: align,
                     );
                   },
                 )
@@ -329,22 +411,34 @@ class _SimpleLyricsLineWidgetState extends State<SimpleLyricsLineWidget> {
                   primary: _PrimaryLine(
                     line: line,
                     lineEnd: lineEnd,
-                    style: widget.style,
-                    textAlign: widget.textAlign,
+                    style: style,
+                    textAlign: align,
                     textDirection: direction,
                     maxLines: widget.maxLines,
                     softWrap: widget.softWrap,
-                    karaoke: _karaokeEffects,
+                    karaoke: karaoke,
+                    inactiveColor: resolved?.inactive,
+                    previewPosition: _preview?.positionMS,
+                    lineHeight: height,
                   ),
                   secondaryLines: secondaryLines,
+                  secondaryColor: resolved?.inactive,
+                  secondaryLineHeight: height,
                   secondaryLinesBudget: 0,
-                  baseStyle: widget.style,
-                  textAlign: widget.textAlign,
+                  baseStyle: style,
+                  textAlign: align,
                 );
         }
-        return AnimatedSwitcher(
+        final switcher = AnimatedSwitcher(
           duration: const Duration(milliseconds: 250),
           child: child,
+        );
+        final alignment = resolved?.style.align;
+        if (alignment != TextAlign.left && alignment != TextAlign.right) return switcher;
+        return Align(
+          alignment: alignment == TextAlign.left ? Alignment.centerLeft : Alignment.centerRight,
+          heightFactor: 1.0,
+          child: switcher,
         );
       },
     );
@@ -360,6 +454,9 @@ class _PrimaryLine extends StatelessWidget {
   final int maxLines;
   final bool softWrap;
   final LyricsEffects? karaoke;
+  final Color? inactiveColor;
+  final double lineHeight;
+  final RxBaseCore<int>? previewPosition;
 
   const _PrimaryLine({
     required this.line,
@@ -370,6 +467,9 @@ class _PrimaryLine extends StatelessWidget {
     required this.maxLines,
     required this.softWrap,
     required this.karaoke,
+    this.inactiveColor,
+    this.lineHeight = SimpleLyricsLineWidget.lineHeightFactor,
+    this.previewPosition,
   });
 
   @override
@@ -398,8 +498,10 @@ class _PrimaryLine extends StatelessWidget {
         accentColor: CurrentColor.inst.miniplayerColor,
         isDark: isDark,
         effects: karaoke,
+        previewPosition: previewPosition,
         maxLines: maxLines,
-        lineHeight: SimpleLyricsLineWidget._lineHeightFactor,
+        lineHeight: lineHeight,
+        inactiveColor: inactiveColor,
       ),
     );
   }
@@ -409,6 +511,8 @@ class _LinesBlock extends StatelessWidget {
   final Widget primary;
   final List<LrcLine> secondaryLines;
   final int secondaryLinesBudget;
+  final Color? secondaryColor;
+  final double secondaryLineHeight;
   final TextStyle? baseStyle;
   final TextAlign textAlign;
 
@@ -417,6 +521,8 @@ class _LinesBlock extends StatelessWidget {
     required this.primary,
     required this.secondaryLines,
     required this.secondaryLinesBudget,
+    this.secondaryColor,
+    this.secondaryLineHeight = SimpleLyricsLineWidget.lineHeightFactor,
     required this.baseStyle,
     required this.textAlign,
   });
@@ -437,6 +543,8 @@ class _LinesBlock extends StatelessWidget {
             return _SecondaryLine(
               line: secondaryLine,
               baseStyle: baseStyle,
+              color: secondaryColor,
+              height: secondaryLineHeight,
               textAlign: textAlign,
               maxLines: linesCounts[index],
             );
@@ -452,8 +560,12 @@ class _SecondaryLine extends StatelessWidget {
   final TextStyle? baseStyle;
   final TextAlign textAlign;
   final int maxLines;
+  final Color? color;
+  final double height;
 
   const _SecondaryLine({
+    required this.color,
+    required this.height,
     required this.line,
     required this.baseStyle,
     required this.textAlign,
@@ -465,10 +577,10 @@ class _SecondaryLine extends StatelessWidget {
     final style = baseStyle ?? const TextStyle();
     final fontSize = (style.fontSize ?? 14.0) * SimpleLyricsLineWidget._secondaryFontFactor;
     final color = style.color;
-    final secondaryColor = color?.withOpacityExt(color.a * SimpleLyricsLineWidget._secondaryAlpha);
+    final secondaryColor = this.color ?? color?.withOpacityExt(color.a * SimpleLyricsLineWidget._secondaryAlpha);
     final secondaryStyle = style.copyWith(
       fontSize: fontSize,
-      height: SimpleLyricsLineWidget._lineHeightFactor,
+      height: height,
       color: secondaryColor,
     );
     return Text(

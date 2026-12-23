@@ -16,6 +16,7 @@ import 'package:namida/class/count_per_row.dart';
 import 'package:namida/class/eggs_data.dart';
 import 'package:namida/class/equalizer_device_link.dart';
 import 'package:namida/class/lang.dart';
+import 'package:namida/class/lyrics_style.dart';
 import 'package:namida/class/named_presets.dart';
 import 'package:namida/class/player_config_preset.dart';
 import 'package:namida/class/queue_insertion.dart';
@@ -550,6 +551,30 @@ class _SettingsController extends _SettingsKeysWriter {
   late final ignoreCommonPrefixForTypes = _keyList('ignoreCommonPrefixForTypes', const <TrackSearchFilter>[], item: TrackSearchFilter.values.asCodec());
   late final commonPrefixes = _keyList<String>('commonPrefixes', const ['the ', 'a ', 'an ']);
   late final ignoreLeadingSymbols = _key('ignoreLeadingSymbols', true);
+
+  late final miniLyrics = _keyObject('miniLyrics', MiniLyricsSettings.defaults, MiniLyricsSettings.fromJson, (v) => v.toJson(), sync: false);
+  late final lyricsStyles = _keyMap<LyricsView, LyricsStyle>(
+    'lyricsStyles',
+    const {},
+    key: LyricsView.values.asCodec(),
+    value: _ObjectCodec(LyricsStyle.fromJson, (v) => v.toJson()),
+  );
+
+  LyricsStyle lyricsStyleR(LyricsView view) => view == LyricsView.mini ? miniLyrics.valueR.style : lyricsStyles.valueR[view] ?? const LyricsStyle();
+
+  void saveLyricsStyle(LyricsView view, LyricsStyle style) {
+    if (view == LyricsView.mini) {
+      miniLyrics.save(miniLyrics.value.copyWith(style: style));
+      return;
+    }
+    lyricsStyles.update((styles) {
+      if (style.hasText || style.hasColors) {
+        styles[view] = style;
+      } else {
+        styles.remove(view);
+      }
+    });
+  }
 
   late final fontScaleLRC = _key('fontScaleLRC', 1.0);
   late final fontScaleLRCFull = _key<double?>('fontScaleLRCFull', null);

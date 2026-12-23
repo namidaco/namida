@@ -9363,6 +9363,7 @@ class NamidaToggleCard extends StatelessWidget {
   final EdgeInsetsGeometry? padding;
   final double iconSize;
   final bool dense;
+  final MainAxisAlignment mainAxisAlignment;
 
   const NamidaToggleCard({
     super.key,
@@ -9375,6 +9376,7 @@ class NamidaToggleCard extends StatelessWidget {
     this.padding,
     this.iconSize = 20.0,
     this.dense = false,
+    this.mainAxisAlignment = MainAxisAlignment.start,
   });
 
   static const _kPadding = EdgeInsets.symmetric(horizontal: 4.0, vertical: 10.0);
@@ -9423,6 +9425,7 @@ class NamidaToggleCard extends StatelessWidget {
       child: isTitleShown
           ? Column(
               mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: mainAxisAlignment,
               children: [
                 if (icon != null) ...[
                   FittedBox(

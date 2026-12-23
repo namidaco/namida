@@ -37,13 +37,11 @@ import 'package:namida/main.dart';
 import 'package:namida/ui/dialogs/edit_tags_dialog.dart';
 import 'package:namida/ui/widgets/custom_widgets.dart';
 import 'package:namida/ui/widgets/jellyfish.dart';
-import 'package:namida/ui/widgets/lyrics_karaoke_text.dart';
+import 'package:namida/ui/widgets/lyrics_settings.dart';
 import 'package:namida/ui/widgets/reorderable_active_items_list.dart';
 import 'package:namida/ui/widgets/settings/effects_tiles.dart';
 import 'package:namida/ui/widgets/settings_card.dart';
 import 'package:namida/youtube/widgets/yt_thumbnail.dart';
-
-part 'extra_settings.lyrics_effects.dart';
 
 class ExtrasSettings extends SettingSubpageProvider {
   const ExtrasSettings({super.key, super.initialItem});
@@ -203,6 +201,17 @@ class ExtrasSettings extends SettingSubpageProvider {
             title: () => lang.simpleLyricsLine,
             subtitle: () => lang.simpleLyricsLineSubtitle,
             onChanged: (_) => _refreshCurrentLyrics(),
+          ),
+          SettingCustom(
+            title: () => lang.style,
+            aliases: () => [lang.effects, lang.karaoke, lang.fontScale, lang.fontWeight],
+            keys: [
+              settings.lyricsStyles, settings.fontScaleLRC, settings.fontScaleLRCFull, //
+              settings.lyricsEffectsLine, settings.lyricsEffectsNormal, settings.lyricsEffectsExpanded,
+            ],
+            tile: (args) => LyricsEffectsTile(
+              bgColor: args.bgColor,
+            ),
           ),
           SettingCustom(
             title: () => lang.lyricsFolders,
@@ -589,7 +598,6 @@ class _ExtrasFlagsOptions extends StatelessWidget {
                 ),
               const _SubpageInfoStyleTile(),
               const _ArtworkCollageStyleTile(),
-              const _LyricsEffectsTile(),
               // ObxO(
               //   rx: settings.extra.reduceAnimations,
               //   builder: (context, reduceAnimations) => CustomSwitchListTile(

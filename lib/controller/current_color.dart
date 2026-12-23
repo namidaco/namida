@@ -274,12 +274,12 @@ class CurrentColor {
     final colors = <Color>[];
     final wallpaperAccent = await _getDeviceWallpaperColorAccent();
     if (wallpaperAccent != null) colors.add(wallpaperAccent);
-    final itemColors = await _getCurrentItemColors();
+    final itemColors = await getCurrentItemColors();
     if (itemColors != null) colors.addAll(itemColors.palette);
     return colors;
   }
 
-  Future<NamidaColor?> _getCurrentItemColors() async {
+  Future<NamidaColor?> getCurrentItemColors() async {
     final currentItem = Player.inst.currentItem.value;
     final itemColors = switch (currentItem) {
       Selectable() => await getTrackColors(currentItem.track, networkArtworkInfo: null, delightnedAndAlpha: false),

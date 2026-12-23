@@ -1,144 +1,155 @@
 // by claude
-part of 'extra_settings.dart';
+part of '../lyrics_settings.dart';
 
-class _LyricsEffectsTile extends StatelessWidget {
-  const _LyricsEffectsTile();
+class LyricsEffectsTile extends StatelessWidget {
+  final Color? bgColor;
 
-  void _openDialog() {
-    NamidaNavigator.inst.navigateDialog(
-      dialog: CustomBlurryDialog(
-        icon: Broken.message_text,
-        title: lang.lyrics,
-        normalTitleStyle: true,
-        horizontalInset: 32.0,
-        actions: const [
-          DoneButton(),
-        ],
-        child: const _LyricsEffectsOptions(),
-      ),
-    );
-  }
+  const LyricsEffectsTile({super.key, required this.bgColor});
 
   @override
   Widget build(BuildContext context) {
     return CustomListTile(
+      bgColor: bgColor,
       icon: Broken.message_text,
-      title: 'lyrics_animations'.toUpperCase(),
-      onTap: _openDialog,
+      title: lang.style,
+      onTap: () => NamidaNavigator.inst.navigateDialog(dialog: const LyricsSettingsDialog()),
     );
   }
 }
 
 class _LyricsEffectsOptions extends StatelessWidget {
-  const _LyricsEffectsOptions();
+  final LyricsView view;
+  final bool allowAccentTint;
 
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: context.width,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: context.height * 0.6),
-        child: NamidaScrollbarWithController(
-          child: (c) => SuperSmoothListView(
-            controller: c,
-            padding: EdgeInsets.zero,
-            shrinkWrap: true,
-            children: _LyricsEffectsView.values
-                .map(
-                  (e) => _LyricsEffectsViewTile(
-                    view: e,
-                  ),
-                )
-                .toFixedList(),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _LyricsEffectsViewTile extends StatelessWidget {
-  final _LyricsEffectsView view;
-
-  const _LyricsEffectsViewTile({
+  const _LyricsEffectsOptions({
     required this.view,
+    required this.allowAccentTint,
   });
 
   @override
   Widget build(BuildContext context) {
     final key = switch (view) {
-      _LyricsEffectsView.simpleLine => settings.lyricsEffectsLine,
-      _LyricsEffectsView.normal => settings.lyricsEffectsNormal,
-      _LyricsEffectsView.expanded => settings.lyricsEffectsExpanded,
+      LyricsView.mini || LyricsView.simpleLine => settings.lyricsEffectsLine,
+      LyricsView.normal => settings.lyricsEffectsNormal,
+      LyricsView.expanded => settings.lyricsEffectsExpanded,
     };
-    final available = view.isListView ? LyricsEffect.values : LyricsEffect.karaokeEffects;
-    final defaults = key.fallback;
-    return ObxO(
-      rx: key,
-      builder: (context, enabled) {
-        final current = LyricsEffects.of(enabled);
-        final currentPreset = _LyricsEffectsPreset.values.firstWhereEff((e) => LyricsEffects.of(e.resolve(available, defaults)) == current);
-
-        void onPresetTap(_LyricsEffectsPreset preset) {
-          if (preset == _LyricsEffectsPreset.defaults) return key.reset();
-          final presetEffects = preset.resolve(available, defaults);
-          key.replace(presetEffects);
+    final mini = view == LyricsView.mini;
+    return Obx(
+      (context) {
+        final inherited = key.valueR;
+        final defaults = mini ? inherited : key.fallback;
+        void reset() {
+          if (!mini) return key.reset();
+          settings.miniLyrics.save(settings.miniLyrics.value.copyWith(inheritEffects: true));
         }
 
-        void onEffectTap(LyricsEffect effect) {
-          final willEnable = !current.contains(effect);
-          final newEffects = available.where((e) => e == effect ? willEnable : current.contains(e)).toFixedList();
-          key.replace(newEffects);
-        }
-
-        return NamidaExpansionTile(
-          icon: view.toIcon(),
-          titleText: view.toText(),
-          subtitleText: currentPreset?.toText() ?? 'Custom',
-          childrenPadding: const EdgeInsetsDirectional.only(end: 12.0, bottom: 8.0),
-          showRail: false,
-          children: [
-            _LyricsEffectsCardsGrid(
-              perRow: _LyricsEffectsPreset.values.length,
-              children: _LyricsEffectsPreset.values
-                  .map(
-                    (e) => _LyricsEffectCard(
-                      icon: e.toIcon(),
-                      title: e.toText(),
-                      active: e == currentPreset,
-                      onTap: () => onPresetTap(e),
-                    ),
-                  )
-                  .toFixedList(),
-            ),
-            const NamidaContainerDivider(
-              margin: EdgeInsets.symmetric(vertical: 8.0),
-            ),
-            _LyricsEffectsCardsGrid(
-              perRow: 3,
-              children: available
-                  .map(
-                    (e) => _LyricsEffectCard(
-                      icon: e.toIcon(),
-                      title: e.toText(),
-                      active: current.contains(e),
-                      onTap: () => onEffectTap(e),
-                    ),
-                  )
-                  .toFixedList(),
-            ),
-          ],
+        return _EffectsSelector(
+          title: view.isListView ? lang.effects : lang.karaoke,
+          icon: Broken.magic_star,
+          allowAccentTint: allowAccentTint,
+          enabled: mini ? settings.miniLyrics.valueR.effects ?? inherited : inherited,
+          available: view.isListView ? LyricsEffect.values : LyricsEffect.karaokeEffects,
+          defaults: defaults,
+          onReset: reset,
+          onChanged: (effects) {
+            if (LyricsEffects.of(effects) == LyricsEffects.of(defaults)) return reset();
+            if (!mini) return key.replace(effects);
+            settings.miniLyrics.save(settings.miniLyrics.value.copyWith(effects: effects));
+          },
         );
       },
     );
   }
 }
 
-class _LyricsEffectsCardsGrid extends StatelessWidget {
+class _EffectsSelector extends StatelessWidget {
+  final String title;
+  final IconData icon;
+  final bool allowAccentTint;
+  final List<LyricsEffect> enabled;
+  final List<LyricsEffect> available;
+  final List<LyricsEffect> defaults;
+  final VoidCallback onReset;
+  final ValueChanged<List<LyricsEffect>> onChanged;
+
+  const _EffectsSelector({
+    required this.title,
+    required this.icon,
+    required this.allowAccentTint,
+    required this.enabled,
+    required this.available,
+    required this.defaults,
+    required this.onReset,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final current = LyricsEffects.of(enabled);
+    final currentPreset = _LyricsEffectsPreset.values.firstWhereEff((e) => LyricsEffects.of(e.resolve(available, defaults)) == current);
+
+    void onPresetTap(_LyricsEffectsPreset preset) {
+      if (preset == _LyricsEffectsPreset.defaults) return onReset();
+      final presetEffects = preset.resolve(available, defaults);
+      onChanged(presetEffects);
+    }
+
+    void onEffectTap(LyricsEffect effect) {
+      final willEnable = !current.contains(effect);
+      final newEffects = available.where((e) => e == effect ? willEnable : current.contains(e)).toFixedList();
+      onChanged(newEffects);
+    }
+
+    return _LyricsGroup(
+      icon: icon,
+      title: title,
+      subtitle: currentPreset?.toText() ?? lang.custom,
+      onReset: current == LyricsEffects.of(defaults) ? null : onReset,
+      children: [
+        const SizedBox(height: 4.0),
+        _LyricsCardsGrid(
+          perRow: _LyricsEffectsPreset.values.length,
+          children: _LyricsEffectsPreset.values
+              .map(
+                (e) => _LyricsEffectCard(
+                  icon: e.toIcon(),
+                  title: e.toText(),
+                  active: e == currentPreset,
+                  onTap: () => onPresetTap(e),
+                ),
+              )
+              .toFixedList(),
+        ),
+        const NamidaContainerDivider(
+          margin: EdgeInsets.symmetric(vertical: 8.0),
+        ),
+        _LyricsCardsGrid(
+          perRow: 3,
+          children: available.map((effect) {
+            final card = _LyricsEffectCard(
+              icon: effect.toIcon(),
+              title: effect.toText(),
+              active: current.contains(effect),
+              onTap: () => onEffectTap(effect),
+            );
+            if (effect != LyricsEffect.accentTint) return card;
+            return AnimatedEnabled(
+              enabled: allowAccentTint,
+              child: card,
+            );
+          }).toFixedList(),
+        ),
+        const SizedBox(height: 4.0),
+      ],
+    );
+  }
+}
+
+class _LyricsCardsGrid extends StatelessWidget {
   final int perRow;
   final List<Widget> children;
 
-  const _LyricsEffectsCardsGrid({
+  const _LyricsCardsGrid({
     required this.perRow,
     required this.children,
   });
@@ -202,6 +213,7 @@ class _LyricsEffectCard extends StatelessWidget {
       onTap: onTap,
       child: Column(
         mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Icon(
             icon,
@@ -223,28 +235,6 @@ class _LyricsEffectCard extends StatelessWidget {
   }
 }
 
-enum _LyricsEffectsView {
-  simpleLine(isListView: false),
-  normal(isListView: true),
-  expanded(isListView: true),
-  ;
-
-  final bool isListView;
-  const _LyricsEffectsView({required this.isListView});
-
-  String toText() => switch (this) {
-    _LyricsEffectsView.simpleLine => 'Simple line',
-    _LyricsEffectsView.normal => 'Normal view',
-    _LyricsEffectsView.expanded => 'Expanded view',
-  };
-
-  IconData toIcon() => switch (this) {
-    _LyricsEffectsView.simpleLine => Broken.text_block,
-    _LyricsEffectsView.normal => Broken.message_text,
-    _LyricsEffectsView.expanded => Broken.maximize_4,
-  };
-}
-
 enum _LyricsEffectsPreset {
   off,
   calm,
@@ -262,10 +252,10 @@ enum _LyricsEffectsPreset {
   };
 
   String toText() => switch (this) {
-    _LyricsEffectsPreset.off => 'Off',
-    _LyricsEffectsPreset.calm => 'Calm',
-    _LyricsEffectsPreset.defaults => 'Default',
-    _LyricsEffectsPreset.full => 'Full',
+    _LyricsEffectsPreset.off => lang.none,
+    _LyricsEffectsPreset.calm => lang.calm,
+    _LyricsEffectsPreset.defaults => lang.defaultLabel,
+    _LyricsEffectsPreset.full => lang.all,
   };
 
   IconData toIcon() => switch (this) {
@@ -273,37 +263,5 @@ enum _LyricsEffectsPreset {
     _LyricsEffectsPreset.calm => Broken.coffee,
     _LyricsEffectsPreset.defaults => Broken.refresh_2,
     _LyricsEffectsPreset.full => Broken.magic_star,
-  };
-}
-
-extension _LyricsEffectUtils on LyricsEffect {
-  String toText() => switch (this) {
-    LyricsEffect.focalScale => 'Focal scale',
-    LyricsEffect.depthBlur => 'Depth blur',
-    LyricsEffect.springPop => 'Spring pop',
-    LyricsEffect.interludeDots => 'Interlude dots',
-    LyricsEffect.seekGlide => 'Seek glide',
-    LyricsEffect.lineReveal => 'Line reveal',
-    LyricsEffect.accentTint => 'Accent tint',
-    LyricsEffect.glow => 'Glow',
-    LyricsEffect.wordBump => 'Word bump',
-    LyricsEffect.shimmer => 'Shimmer',
-    LyricsEffect.feather => 'Soft edge',
-    LyricsEffect.untimedLineSweep => 'Full line sweep',
-  };
-
-  IconData toIcon() => switch (this) {
-    LyricsEffect.focalScale => Broken.size,
-    LyricsEffect.depthBlur => Broken.blur,
-    LyricsEffect.springPop => Broken.flash_1,
-    LyricsEffect.interludeDots => Broken.more,
-    LyricsEffect.seekGlide => Broken.scroll,
-    LyricsEffect.lineReveal => Broken.eye,
-    LyricsEffect.accentTint => Broken.colorfilter,
-    LyricsEffect.glow => Broken.lamp_on,
-    LyricsEffect.wordBump => Broken.text,
-    LyricsEffect.shimmer => Broken.magic_star,
-    LyricsEffect.feather => Broken.blend,
-    LyricsEffect.untimedLineSweep => Broken.textalign_justifyleft,
   };
 }

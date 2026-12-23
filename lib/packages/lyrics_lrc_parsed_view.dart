@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:lrc/lrc.dart';
 import 'package:super_sliver_list/super_sliver_list.dart';
 
+import 'package:namida/class/lyrics_style.dart';
 import 'package:namida/class/track.dart';
 import 'package:namida/controller/current_color.dart';
 import 'package:namida/controller/lyrics_controller.dart';
@@ -32,6 +33,7 @@ import 'package:namida/ui/widgets/artwork.dart';
 import 'package:namida/ui/widgets/custom_widgets.dart';
 import 'package:namida/ui/widgets/effects/effects.dart';
 import 'package:namida/ui/widgets/lyrics_karaoke_text.dart';
+import 'package:namida/ui/widgets/lyrics_style_builder.dart';
 import 'package:namida/ui/widgets/player_transport_controls.dart';
 import 'package:namida/ui/widgets/snapshot_blur.dart';
 import 'package:namida/youtube/class/youtube_id.dart';
@@ -39,10 +41,16 @@ import 'package:namida/youtube/controller/youtube_info_controller.dart';
 import 'package:namida/youtube/widgets/yt_thumbnail.dart';
 
 class LyricsLRCParsedView extends StatefulWidget {
-  static const minFontScale = 0.5;
-  static const maxFontScale = 2.0;
+  static const minFontScale = LyricsStyle.minScale;
+  static const maxFontScale = LyricsStyle.maxScale;
+  static const maxLyricsWidth = 864.0;
+  static const lineHeight = 1.5;
+  static const _plainLineHeight = 1.8;
+
+  static TextAlign defaultAlignment(bool fullscreen, double width) => fullscreen && width < maxLyricsWidth ? TextAlign.start : TextAlign.center;
 
   final Widget videoOrImage;
+  final bool preview;
   final bool isFullScreenView;
   final bool canShowToggleFullscreenButton;
   final bool canSwipeToSkip;
@@ -69,6 +77,7 @@ class LyricsLRCParsedView extends StatefulWidget {
   const LyricsLRCParsedView({
     super.key,
     required this.videoOrImage,
+    this.preview = false,
     this.isFullScreenView = false,
     this.canShowToggleFullscreenButton = false,
     this.canSwipeToSkip = false,
@@ -123,13 +132,15 @@ class LyricsLRCParsedViewState extends State<LyricsLRCParsedView> with SingleTic
   }
 
   _LyricsListState? _list;
+  late final _preview = widget.preview ? LyricsPreview(withInterlude: true) : null;
+  late final _position = _preview?.positionMS ?? Player.inst.nowPlayingPosition;
 
   late final double _paddingVertical = widget.verticalPadding ?? (widget.isFullScreenView ? 32 * 12.0 : 12 * 12.0);
   int? _currentIndex;
   String _currentLine = '';
 
   static const int _lrcOpacityDurationMS = 500;
-  late final bool _updateOpacityForEmptyLines = !widget.isFullScreenView && widget.fadeOnEmptyLine;
+  late final bool _updateOpacityForEmptyLines = !widget.preview && !widget.isFullScreenView && widget.fadeOnEmptyLine;
   bool _isCurrentLineEmpty = true;
 
   /// the only thing blur, mask & text opacity follow, so they can never disagree or pop.
@@ -156,14 +167,16 @@ class LyricsLRCParsedViewState extends State<LyricsLRCParsedView> with SingleTic
   @override
   void initState() {
     super.initState();
-    _mountedViews.add(this);
+    if (!widget.preview) _mountedViews.add(this);
     if (widget.visibilityNotifier != null) _visibility.addListener(_reportVisibility);
     _fontScaleListenable.addListener(_onFontScaleSettingChanged);
     _effectsKey.addListener(_onEffectsSettingChanged);
-    final lrc = Lyrics.inst.currentLyricsLRC.value;
-    final txt = Lyrics.inst.currentLyricsText.value;
-    fillLists(lrc, txt);
-    Player.inst.nowPlayingPosition.addListener(_playerPositionListener);
+    if (widget.preview) {
+      fillLists(_preview!.lyrics, null);
+    } else {
+      fillLists(Lyrics.inst.currentLyricsLRC.value, Lyrics.inst.currentLyricsText.value);
+    }
+    _position.addListener(_playerPositionListener);
   }
 
   Lrc? currentLRC;
@@ -222,12 +235,12 @@ class LyricsLRCParsedViewState extends State<LyricsLRCParsedView> with SingleTic
       _updateIsCurrentLineEmpty(_updateOpacityForEmptyLines ? _checkIfTextEmpty(lrc.lyrics.firstOrNull?.lyrics ?? '') : false);
     }
 
-    final stretchMultiplier = Lyrics.inst.getStretchMultiplier(lrc);
+    final stretchMultiplier = widget.preview ? 0.0 : Lyrics.inst.getStretchMultiplier(lrc);
     final uiInfo = lrc.forUiDisplay(
       stretchMultiplier,
       durationDifferenceToInsertEmptyLine: const Duration(seconds: 1),
-      extraOffsetDuration: Duration(milliseconds: settings.visualDelayMS.value),
-      romanizer: Romanizer.inst.lyricsRomanizer(lrc),
+      extraOffsetDuration: widget.preview ? Duration.zero : Duration(milliseconds: settings.visualDelayMS.value),
+      romanizer: widget.preview ? null : Romanizer.inst.lyricsRomanizer(lrc),
       withUntimedLines: true,
     );
 
@@ -237,7 +250,7 @@ class LyricsLRCParsedViewState extends State<LyricsLRCParsedView> with SingleTic
     _lineEndsMS = _computeLineEndsMS(lyrics);
     _overlapEndMS = _kNoOverlapEndMS;
 
-    _updateHighlightedLine(Player.inst.nowPlayingPosition.value, jump: true);
+    _updateHighlightedLine(_position.value, jump: true);
   }
 
   /// last word end, the original's end for romanized copies, next line start for plain lines, -1 for bg lines and untimed rows.
@@ -275,7 +288,7 @@ class LyricsLRCParsedViewState extends State<LyricsLRCParsedView> with SingleTic
   }
 
   void _playerPositionListener() {
-    final position = Player.inst.nowPlayingPosition.value;
+    final position = _position.value;
     _updateHighlightedLine(position);
   }
 
@@ -300,6 +313,8 @@ class LyricsLRCParsedViewState extends State<LyricsLRCParsedView> with SingleTic
     final positionMS = didOverlapEnd ? _overlapEndMS : newLineDuration.inMilliseconds;
 
     final scheduledLyrics = lyrics;
+    // -- a paused player may have no frames scheduled for the preview's next line.
+    if (widget.preview) WidgetsBinding.instance.ensureVisualUpdate();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       // -- [newIndex] belongs to the lyrics shown when this was scheduled
       if (!mounted || !identical(lyrics, scheduledLyrics)) return;
@@ -431,13 +446,14 @@ class LyricsLRCParsedViewState extends State<LyricsLRCParsedView> with SingleTic
   @override
   void dispose() {
     _scrollTimer?.cancel();
-    _mountedViews.remove(this);
+    if (!widget.preview) _mountedViews.remove(this);
     _fontScaleListenable.removeListener(_onFontScaleSettingChanged);
     _effectsKey.removeListener(_onEffectsSettingChanged);
-    _cardSlide.removeListener(_onCardSlideTick);
+    if (widget.insideMiniplayerCard) _cardSlide.removeListener(_onCardSlideTick);
     widget.visibilityNotifier?.value = 0.0;
     _visibility.dispose();
-    Player.inst.nowPlayingPosition.removeListener(_playerPositionListener);
+    _position.removeListener(_playerPositionListener);
+    _preview?.dispose();
 
     _latestUpdatedLineInfo.close();
     _canAnimateScroll.close();
@@ -485,13 +501,38 @@ class LyricsLRCParsedViewState extends State<LyricsLRCParsedView> with SingleTic
 
   @override
   Widget build(BuildContext context) {
+    return LyricsStyleBuilder(
+      view: widget.isFullScreenView ? LyricsView.expanded : LyricsView.normal,
+      builder: _buildLyrics,
+    );
+  }
+
+  /// [spacing] is the height of the sung line, other lines have their own [defaultHeight] and scale with it.
+  static double? _scaledLineHeight(double? defaultHeight, double? spacing) {
+    if (defaultHeight == null || spacing == null) return defaultHeight;
+    final scaledHeight = defaultHeight * spacing / LyricsLRCParsedView.lineHeight;
+    return scaledHeight.withMinimum(1.0);
+  }
+
+  static AlignmentDirectional _lineAlignment(TextAlign align, TextDirection direction) => switch (align) {
+    TextAlign.left => direction == TextDirection.ltr ? AlignmentDirectional.centerStart : AlignmentDirectional.centerEnd,
+    TextAlign.right => direction == TextDirection.ltr ? AlignmentDirectional.centerEnd : AlignmentDirectional.centerStart,
+    TextAlign.start || TextAlign.justify => AlignmentDirectional.centerStart,
+    TextAlign.end => AlignmentDirectional.centerEnd,
+    TextAlign.center => AlignmentDirectional.center,
+  };
+
+  Widget _buildLyrics(BuildContext context, ResolvedLyricsStyle resolved) {
     final isDark = context.isDarkMode;
     final fullscreen = widget.isFullScreenView;
-    const maxLyricsWidth = 864.0;
-    final alignAtStart = fullscreen && context.width < maxLyricsWidth; // -- align at center if screen got too wide
+    const maxLyricsWidth = LyricsLRCParsedView.maxLyricsWidth;
+    final defaultAlign = LyricsLRCParsedView.defaultAlignment(fullscreen, context.width);
+    final lineAlign = resolved.style.align ?? defaultAlign;
     final initialFontSize = widget.baseFontSize ?? (fullscreen ? 26.0 : 15.0);
-    final normalTextStyle = NText.medium.of(context).copyWith(fontSize: _fontMultiplier * initialFontSize);
-    final plainLyricsTextStyle = normalTextStyle.copyWith(height: 1.8);
+    final spacing = resolved.style.spacing;
+    final baseTextStyle = NText.medium.of(context).copyWith(fontSize: _fontMultiplier * initialFontSize);
+    final normalTextStyle = resolved.apply(baseTextStyle).copyWith(height: _scaledLineHeight(baseTextStyle.height, spacing));
+    final plainLyricsTextStyle = normalTextStyle.copyWith(height: _scaledLineHeight(LyricsLRCParsedView._plainLineHeight, spacing));
     final secondaryLineFontMultiplier = fullscreen ? 0.75 : 0.85;
     late final untimedBaseTextStyle = normalTextStyle.copyWith(fontSize: normalTextStyle.fontSize! * 0.8);
     late final untimedGapHeight = normalTextStyle.fontSize! * 0.8;
@@ -516,7 +557,7 @@ class LyricsLRCParsedViewState extends State<LyricsLRCParsedView> with SingleTic
           )
         : null;
 
-    final topInfoWidget = fullscreen
+    late final topInfoWidget = fullscreen
         ? ObxO(
             rx: Player.inst.currentItem,
             builder: (context, item) {
@@ -632,7 +673,7 @@ class LyricsLRCParsedViewState extends State<LyricsLRCParsedView> with SingleTic
     final pagePaddingHorizontal = fullscreen ? 0.0 : 24.0;
     late final mpAnimation = widget.fadesWithMiniplayer ? NamidaMiniPlayerBase.clampedAnimationBCP : kAlwaysCompleteAnimation;
 
-    final videoOrImageChild = fullscreen
+    late final videoOrImageChild = fullscreen
         ? Positioned.fill(
             child: Stack(
               fit: StackFit.expand,
@@ -689,7 +730,7 @@ class LyricsLRCParsedViewState extends State<LyricsLRCParsedView> with SingleTic
               builder: (context) {
                 return Obx(
                   (context) {
-                    final lrc = Lyrics.inst.currentLyricsLRC.valueR;
+                    final lrc = widget.preview ? currentLRC : Lyrics.inst.currentLyricsLRC.valueR;
                     Widget? textChild;
                     if (lrc == null) {
                       final textWrapper = Lyrics.inst.currentLyricsText.valueR;
@@ -711,12 +752,13 @@ class LyricsLRCParsedViewState extends State<LyricsLRCParsedView> with SingleTic
                             child: Directionality(
                               textDirection: textDirection,
                               child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
                                   SizedBox(height: _paddingVertical),
                                   Text.rich(
                                     lyricsTextSpan,
                                     style: plainLyricsTextStyle,
-                                    textAlign: alignAtStart ? TextAlign.start : TextAlign.center,
+                                    textAlign: lineAlign,
                                   ),
                                   SizedBox(height: _paddingVertical),
                                 ],
@@ -734,7 +776,7 @@ class LyricsLRCParsedViewState extends State<LyricsLRCParsedView> with SingleTic
                     final lyrics = this.lyrics;
                     final highlightTimestampsMap = this.highlightTimestampsMap;
                     final lineEndsMS = _lineEndsMS;
-                    final effects = _effects;
+                    final effects = _effects.forStyle(resolved.style);
                     final hasFocalEffect = effects.contains(LyricsEffect.focalScale) || effects.contains(LyricsEffect.depthBlur) || effects.contains(LyricsEffect.springPop);
 
                     final lrcListChild = ObxO(
@@ -778,15 +820,15 @@ class LyricsLRCParsedViewState extends State<LyricsLRCParsedView> with SingleTic
                                       }
                                       final untimedOpacity = distanceDiffFromSelectedAbs == null || distanceDiffFromSelectedAbs > 2 ? 0.25 : 0.4;
                                       final untimedTextStyle = untimedBaseTextStyle.copyWith(
-                                        color: untimedBaseTextStyle.color?.withOpacityExt(untimedOpacity),
+                                        color: resolved.inactive ?? untimedBaseTextStyle.color?.withOpacityExt(untimedOpacity),
                                       );
                                       final untimedTextDirection = lrc.isRTL ? TextDirection.rtl : TextDirection.ltr;
-                                      final untimedAlignment = alignAtStart ? AlignmentDirectional.centerStart : AlignmentDirectional.center;
+                                      final untimedAlignment = _lineAlignment(lineAlign, untimedTextDirection);
                                       final untimedRowWidget = _LyricsUntimedRow(
                                         text: text,
                                         textDirection: untimedTextDirection,
                                         textStyle: untimedTextStyle,
-                                        textAlign: alignAtStart ? TextAlign.start : TextAlign.center,
+                                        textAlign: lineAlign,
                                         alignment: untimedAlignment,
                                         horizontalPadding: fullscreen ? 18.0 : 16.0,
                                         maxWidth: widget.maxWidth,
@@ -825,25 +867,20 @@ class LyricsLRCParsedViewState extends State<LyricsLRCParsedView> with SingleTic
                                       horizontal: fullscreen ? 10.0 : 8.0,
                                     );
 
+                                    final linePadding = spacing == null ? 8.0 : 8.0 + (spacing - LyricsLRCParsedView.lineHeight) * initialFontSize / 2;
                                     EdgeInsetsGeometry padding = selectedAndEmpty
                                         ? const EdgeInsets.symmetric(
                                             vertical: 3.0,
                                             horizontal: 24.0,
                                           )
-                                        : fullscreen
-                                        ? const EdgeInsets.symmetric(
-                                            vertical: 8.0,
-                                            horizontal: 8.0,
-                                          )
-                                        : const EdgeInsets.symmetric(
-                                            vertical: 8.0,
+                                        : EdgeInsets.symmetric(
+                                            vertical: linePadding.withMinimum(0.0),
                                             horizontal: 8.0,
                                           );
 
                                     BorderRadius borderRadius = selectedAndEmpty ? BorderRadius.circular(5.0.multipliedRadius) : BorderRadius.circular(8.0.multipliedRadius);
 
-                                    TextAlign textAlign = alignAtStart ? TextAlign.start : TextAlign.center;
-                                    AlignmentDirectional alignment = alignAtStart ? AlignmentDirectional.centerStart : AlignmentDirectional.center;
+                                    TextAlign textAlign = defaultAlign;
                                     double normalLineColorOpacity = 0.5;
                                     (double, FontWeight)? fontModifier;
                                     TextStyle textStyle;
@@ -854,22 +891,18 @@ class LyricsLRCParsedViewState extends State<LyricsLRCParsedView> with SingleTic
                                       } else if (person == 0) {
                                         // -- bg
                                         textAlign = TextAlign.center;
-                                        alignment = AlignmentDirectional.center;
                                         fontModifier = (0.75, FontWeight.w400);
                                       } else if (person == 1) {
                                         // -- v1
                                         textAlign = TextAlign.start;
-                                        alignment = AlignmentDirectional.centerStart;
                                         padding = padding.add(const EdgeInsetsDirectional.only(start: 12.0, end: 64.0));
                                       } else if (person == 2) {
                                         // -- v2
                                         textAlign = TextAlign.end;
-                                        alignment = AlignmentDirectional.centerEnd;
                                         padding = padding.add(const EdgeInsetsDirectional.only(start: 64.0, end: 12.0));
                                       } else if (person >= 3) {
                                         // -- v3
                                         textAlign = TextAlign.center;
-                                        alignment = AlignmentDirectional.center;
                                       }
                                       if (selected) {
                                         textStyle = normalTextStyle.copyWith(
@@ -961,9 +994,15 @@ class LyricsLRCParsedViewState extends State<LyricsLRCParsedView> with SingleTic
                                       }
                                     }
 
+                                    textAlign = resolved.style.align ?? textAlign;
+                                    final alignment = _lineAlignment(textAlign, textDirection);
+                                    final color = selected ? resolved.active : resolved.inactive;
+                                    if (color != null) textStyle = textStyle.copyWith(color: color);
+
                                     final Widget textWidget;
                                     if (selectedAndEmpty && effects.contains(LyricsEffect.interludeDots)) {
                                       textWidget = _LyricsInterludeDots(
+                                        previewPosition: _preview?.positionMS,
                                         start: lrc.timestamp,
                                         end: index + 1 < lyrics.length ? lyrics[index + 1].timestamp : null,
                                         color: normalTextStyle.color ?? Colors.white,
@@ -982,6 +1021,9 @@ class LyricsLRCParsedViewState extends State<LyricsLRCParsedView> with SingleTic
                                         accentColor: miniplayerColor,
                                         isDark: isDark,
                                         effects: effects,
+                                        previewPosition: _preview?.positionMS,
+                                        inactiveColor: resolved.inactive,
+                                        lineHeight: spacing ?? LyricsLRCParsedView.lineHeight,
                                       );
                                     } else {
                                       textWidget = Text(
@@ -1079,6 +1121,8 @@ class LyricsLRCParsedViewState extends State<LyricsLRCParsedView> with SingleTic
         ),
       ],
     );
+
+    if (widget.preview) return IgnorePointer(child: middleLyricsStackWidget);
 
     Widget lyricsAreaWidget = Listener(
       onPointerDown: _onPointerDown,
@@ -1806,12 +1850,14 @@ class _RenderLyricsFocalEffect extends RenderProxyBox {
 
 /// three dots filling across an instrumental gap, pulsing right before the next line lands.
 class _LyricsInterludeDots extends StatefulWidget {
+  final RxBaseCore<int>? previewPosition;
   final Duration start;
   final Duration? end;
   final Color color;
   final double dotRadius;
 
   const _LyricsInterludeDots({
+    required this.previewPosition,
     required this.start,
     required this.end,
     required this.color,
@@ -1823,6 +1869,7 @@ class _LyricsInterludeDots extends StatefulWidget {
 }
 
 class _LyricsInterludeDotsState extends State<_LyricsInterludeDots> with SingleTickerProviderStateMixin {
+  late final _position = widget.previewPosition ?? Player.inst.nowPlayingPosition;
   static const _resyncToleranceMicros = 250 * 1000;
 
   late final _progress = AnimationController.unbounded(vsync: this);
@@ -1831,8 +1878,8 @@ class _LyricsInterludeDotsState extends State<_LyricsInterludeDots> with SingleT
   void initState() {
     super.initState();
     _sync();
-    Player.inst.nowPlayingPosition.addListener(_sync);
-    Player.inst.playWhenReady.addListener(_sync);
+    _position.addListener(_sync);
+    if (widget.previewPosition == null) Player.inst.playWhenReady.addListener(_sync);
   }
 
   @override
@@ -1843,8 +1890,8 @@ class _LyricsInterludeDotsState extends State<_LyricsInterludeDots> with SingleT
 
   @override
   void dispose() {
-    Player.inst.nowPlayingPosition.removeListener(_sync);
-    Player.inst.playWhenReady.removeListener(_sync);
+    _position.removeListener(_sync);
+    if (widget.previewPosition == null) Player.inst.playWhenReady.removeListener(_sync);
     _progress.dispose();
     super.dispose();
   }
@@ -1856,12 +1903,12 @@ class _LyricsInterludeDotsState extends State<_LyricsInterludeDots> with SingleT
     final totalMicros = end.inMicroseconds - startMicros;
     if (totalMicros <= 0) return;
 
-    final posMicros = Player.inst.nowPlayingPosition.value * 1000;
+    final posMicros = _position.value * 1000;
     final exact = ((posMicros - startMicros) / totalMicros).clampDouble(0.0, 1.0);
     if ((exact - _progress.value).abs() * totalMicros > _resyncToleranceMicros) _progress.value = exact;
 
     final remainingMicros = end.inMicroseconds - posMicros;
-    if (Player.inst.playWhenReady.value && remainingMicros > 0 && exact < 1.0) {
+    if ((widget.previewPosition != null || Player.inst.playWhenReady.value) && remainingMicros > 0 && exact < 1.0) {
       _progress.animateTo(
         1.0,
         duration: Duration(microseconds: remainingMicros),

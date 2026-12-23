@@ -30,6 +30,7 @@ class NamidaColorPickerDialog extends StatefulWidget {
   final void Function(Color color) onDonePressed;
   final bool cancelButton;
   final VoidCallback? onRefreshButtonPressed;
+  final Widget? extraAction;
 
   final ValueChanged<Color>? onColorChangeEnd;
   final bool themeFollowsColor;
@@ -44,6 +45,7 @@ class NamidaColorPickerDialog extends StatefulWidget {
     required this.onDonePressed,
     required this.cancelButton,
     this.onRefreshButtonPressed,
+    this.extraAction,
     this.onColorChangeEnd,
     this.themeFollowsColor = false,
     this.isAlphaAllowed = true,
@@ -152,6 +154,7 @@ class _NamidaColorPickerDialogState extends State<NamidaColorPickerDialog> {
       ),
       leftAction: refreshButton,
       actions: [
+        ?widget.extraAction,
         if (widget.cancelButton) const CancelButton(),
         NamidaButton(
           text: widget.doneText,

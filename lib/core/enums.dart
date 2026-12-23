@@ -978,6 +978,26 @@ enum LyricsProvider {
   kugou,
 }
 
+enum LyricsView {
+  simpleLine(isListView: false),
+  normal(isListView: true),
+  expanded(isListView: true),
+  mini(isListView: false),
+  ;
+
+  final bool isListView;
+
+  const LyricsView({required this.isListView});
+}
+
+enum MiniLyricsLayout {
+  current,
+  currentAndNext,
+  alternating,
+  scrolling,
+  ;
+}
+
 enum LyricsEffect {
   /// lines scale down continuously the further they are from the current line, following the scroll.
   focalScale(isListOnly: true),

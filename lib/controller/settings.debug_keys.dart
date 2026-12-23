@@ -440,6 +440,8 @@ extension SettingsControllerDebugKeys on _SettingsController {
     ignoreCommonPrefixForTypes,
     commonPrefixes,
     ignoreLeadingSymbols,
+    miniLyrics,
+    lyricsStyles,
     fontScaleLRC,
     fontScaleLRCFull,
     fontScaleLRCWidescreen,
