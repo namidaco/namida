@@ -12,6 +12,14 @@ class LibraryItemMap extends LibraryItemMapRaw<String> {
       );
 }
 
+class LibraryArtistsMap extends LibraryItemMapRaw<ArtistIdentifier> {
+  LibraryArtistsMap()
+    : super(
+        equals: (item1, item2) => item1.libraryKey == item2.libraryKey,
+        hashCode: (p0) => p0.libraryKey.hashCode,
+      );
+}
+
 class LibraryItemMapRaw<K> {
   LibraryItemMapRaw({
     required bool Function(K, K) equals,

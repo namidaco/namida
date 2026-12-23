@@ -42,9 +42,12 @@ class ArtistTracksPage extends StatefulWidget with NamidaRouteWidget {
   }
 
   @override
-  final String name;
+  String get name => artist.name;
 
-  final List<Track> tracks;
+  @override
+  ArtistIdentifier get routeData => artist;
+
+  final ArtistIdentifier artist;
   final List<MapEntry<AlbumIdentifierWrapper, List<Track>>> albums;
   final List<MapEntry<AlbumIdentifierWrapper, List<Track>>> singlesAndEps;
   final List<MapEntry<AlbumIdentifierWrapper, List<Track>>> extras;
@@ -52,8 +55,7 @@ class ArtistTracksPage extends StatefulWidget with NamidaRouteWidget {
 
   const ArtistTracksPage({
     super.key,
-    required this.name,
-    required this.tracks,
+    required this.artist,
     required this.albums,
     required this.singlesAndEps,
     required this.extras,
@@ -66,22 +68,21 @@ class ArtistTracksPage extends StatefulWidget with NamidaRouteWidget {
 
 class _ArtistTracksPageState extends State<ArtistTracksPage> with PortsProvider<TracksSearchParams>, TracksSearchWidgetMixin<ArtistTracksPage> {
   @override
-  List<Selectable> getSearchableTracks() {
-    return widget.tracks;
-  }
+  List<Track> getSearchableTracks() => widget.artist.getArtistTracksFor(widget.type);
 
   @override
   RxBaseCore listChangesListenerRx() => Indexer.inst.getArtistMapFor(widget.type).rx;
 
   @override
   Widget build(BuildContext context) {
+    final artist = widget.artist;
     final name = widget.name;
     final type = widget.type;
-    final queueSource = QueueSource.artistFor(type)(name);
-    final tracks = widget.tracks;
+    final queueSource = QueueSource.artistFor(type)(artist);
     final searchResults = this.searchResults;
     final rangeOrder = searchResults == null ? null : FilteredRangeOrder(searchResults);
-    final heroTag = 'artist_$name';
+    final heroTag = 'artist_$artist';
+    final aliasesText = artist.aliases.join(', ');
     return AnimationLimiter(
       child: BackgroundWrapper(
         child: TrackTilePropertiesProvider(
@@ -92,6 +93,8 @@ class _ArtistTracksPageState extends State<ArtistTracksPage> with PortsProvider<
             (context) {
               // to update after sorting
               Indexer.inst.getArtistMapFor(widget.type).valueR;
+              final tracks = getSearchableTracks();
+              final yearsText = tracks._yearsRangeFormatted;
 
               return NamidaListView(
                 header: _ArtistAlbumsHeader(
@@ -111,16 +114,17 @@ class _ArtistTracksPageState extends State<ArtistTracksPage> with PortsProvider<
                 infoBox: (maxWidth) => SubpageInfoContainer(
                   maxWidth: maxWidth,
                   type: type,
-                  onOpenMenu: () => NamidaDialogs.inst.showArtistDialog(name, type),
-                  customArtworkManager: NetworkArtworkInfo.artist(name).toManager(),
+                  onOpenMenu: () => NamidaDialogs.inst.showArtistDialog(artist, type),
+                  customArtworkManager: NetworkArtworkInfo.artist(artist).toManager(),
                   topPadding: 8.0,
                   bottomPadding: 8.0,
                   title: name,
                   source: queueSource,
-                  subtitle: tracks._yearsRangeFormatted,
+                  subtitle: aliasesText.isEmpty ? yearsText : aliasesText,
+                  thirdLineText: aliasesText.isEmpty ? '' : yearsText,
                   heroTag: heroTag,
                   imageBuilder: (size) {
-                    final info = NetworkArtworkInfo.artist(name);
+                    final info = NetworkArtworkInfo.artist(artist);
                     final tracksPathToImage = tracks.pathToImage;
                     final artworkPre = NetworkArtwork.orLocal(
                       key: Key(tracksPathToImage),
@@ -154,7 +158,7 @@ class _ArtistTracksPageState extends State<ArtistTracksPage> with PortsProvider<
                   },
                   tracksFn: () => tracks,
                   bannerBuilder: (width, height) {
-                    final info = NetworkArtworkInfo.artist(name);
+                    final info = NetworkArtworkInfo.artist(artist);
                     final tracksPathToImage = tracks.pathToImage;
                     final banner = NetworkArtwork.orLocal(
                       key: Key(tracksPathToImage),

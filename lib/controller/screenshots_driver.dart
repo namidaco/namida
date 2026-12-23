@@ -512,10 +512,10 @@ class ScreenshotsDriver {
         await _playFromPage(step, albumTracks, QueueSource.album(albumIdentifier, albumName));
         NamidaOnTaps.inst.onAlbumTap(albumIdentifier);
       case 'artist':
-        final artistName = name ?? '';
-        final artistTracks = Indexer.inst.mainMapArtists.value[artistName];
-        await _playFromPage(step, artistTracks, QueueSource.artist(artistName));
-        NamidaOnTaps.inst.onArtistTap(artistName, MediaType.artist);
+        final artist = ArtistIdentifier(name ?? '');
+        final artistTracks = Indexer.inst.mainMapArtists.value[artist];
+        await _playFromPage(step, artistTracks, QueueSource.artist(artist));
+        NamidaOnTaps.inst.onArtistTap(artist, MediaType.artist);
       case 'genre':
         final genreName = _resolveGenre(name);
         final genreTracks = Indexer.inst.mainMapGenres.value[genreName];
@@ -663,7 +663,7 @@ class ScreenshotsDriver {
         const DiscoverPage().navigate();
       case 'artistsMap':
         final focusArtist = step['artist'] as String?;
-        ArtistsMapPage(type: MediaType.artist, focusArtist: focusArtist).navigate();
+        ArtistsMapPage(type: MediaType.artist, focusArtist: focusArtist == null ? null : ArtistIdentifier(focusArtist)).navigate();
       case 'syncManager':
         const NamidaSyncManagerPage().navigate();
       case 'about':
@@ -740,7 +740,7 @@ class ScreenshotsDriver {
         NamidaDialogs.inst.showQueueDialog(newestQueueDate);
       case 'artistDialog':
         final artistName = step['artist'] as String? ?? '';
-        NamidaDialogs.inst.showArtistDialog(artistName, MediaType.artist);
+        NamidaDialogs.inst.showArtistDialog(ArtistIdentifier(artistName), MediaType.artist);
       case 'trackInfo':
         final track = _resolveTrack(step);
         showTrackInfoDialog(track, true, heroTag: null);
@@ -808,7 +808,7 @@ class ScreenshotsDriver {
         showSetTrackStatsDialogSimple(track: track, stats: track.statsRaw);
       case 'goToArtist':
         final track = _findTrack(step['track'] as String?) ?? allTracksInLibrary.firstWhereEff((e) => e.artistsList.length > 1);
-        if (track != null) NamidaOnTaps.inst.onArtistsTap(track.artistsList);
+        if (track != null) NamidaOnTaps.inst.onArtistsTap(track.toTrackExt().getArtists());
       case 'duplicates':
         NamidaOnTaps.inst.showDuplicatedDialogAction(PlaylistAddDuplicateAction.valuesForAdd);
       case 'tracksStats':

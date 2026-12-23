@@ -1005,7 +1005,7 @@ class _StatsChartsSliversState extends State<StatsChartsSlivers> {
           copyText: () => [
             '${lang.tracks}: ${s.newItems}',
             '${lang.artists}: ${s.newArtists}',
-            ...s.newArtistsTop.map((e) => '${e.key} • ${e.count}'),
+            ...s.newArtistsTop.map((e) => '${e.key.name} • ${e.count}'),
           ].join('\n'),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1055,7 +1055,7 @@ class _StatsChartsSliversState extends State<StatsChartsSlivers> {
                         (e) => StatsMiniTile(
                           icon: isYoutube ? Broken.profile_2user : Broken.microphone,
                           label: e.count.formatDecimal(),
-                          value: e.key,
+                          value: e.key.name,
                           onTap: isYoutube ? null : () => NamidaOnTaps.inst.onArtistTap(e.key, MediaType.artist),
                         ),
                       )
@@ -1133,8 +1133,10 @@ class _StatsChartsSliversState extends State<StatsChartsSlivers> {
 
     // -- most played: artist / album / genre (or channel)
     {
+      final topArtist = s.topArtists.firstOrNull;
+      final topArtistName = topArtist == null ? null : StatsRankEntry(topArtist.key.name, topArtist.count);
       final rows = <(IconData, String, StatsRankEntry<String>?)>[
-        (isYoutube ? Broken.profile_2user : Broken.microphone, isYoutube ? lang.channel : lang.artist, s.topArtists.firstOrNull),
+        (isYoutube ? Broken.profile_2user : Broken.microphone, isYoutube ? lang.channel : lang.artist, topArtistName),
         if (!isYoutube) (MediaType.album.toIcon(), lang.album, s.topAlbums.firstOrNull),
         if (!isYoutube) (MediaType.genre.toIcon(), lang.genre, s.topGenres.firstOrNull),
       ].where((e) => e.$3 != null).toList();
@@ -1155,7 +1157,7 @@ class _StatsChartsSliversState extends State<StatsChartsSlivers> {
                         onTap: isYoutube
                             ? null
                             : () {
-                                if (r.$2 == lang.artist) NamidaOnTaps.inst.onArtistTap(r.$3!.key, MediaType.artist);
+                                if (r.$2 == lang.artist) NamidaOnTaps.inst.onArtistTap(topArtist!.key, MediaType.artist);
                                 if (r.$2 == lang.genre) NamidaOnTaps.inst.onGenreTap(r.$3!.key);
                               },
                         child: Row(
@@ -1204,11 +1206,11 @@ class _StatsChartsSliversState extends State<StatsChartsSlivers> {
         (context) {
           final all = s.topArtists;
           final shown = _shownItemsOf(_ExpandableStatsList.topArtists, all);
-          final data = shown.map((e) => ChartData(e.key, e.count)).toFixedList();
+          final data = shown.map((e) => ChartData(e.key.name, e.count)).toFixedList();
           return StatsChartCard(
             title: '${lang.top} $artistsLabel',
             icon: isYoutube ? Broken.profile_2user : Broken.microphone,
-            copyText: () => all.map((e) => '${e.key} • ${e.count}').join('\n'),
+            copyText: () => all.map((e) => '${e.key.name} • ${e.count}').join('\n'),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [

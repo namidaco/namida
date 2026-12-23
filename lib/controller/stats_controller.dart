@@ -155,7 +155,7 @@ class _TrackStatsResolver extends HistoryStatsResolver<Track> {
   int durationSeconds(Track item) => (item.toTrackExtOrNull()?.durationMS ?? 0) ~/ 1000;
 
   @override
-  List<String> artists(Track item) => item.toTrackExtOrNull()?.getKnownArtists() ?? const [];
+  List<ArtistIdentifier> artists(Track item) => item.toTrackExtOrNull()?.getKnownArtists() ?? const [];
 
   @override
   List<String> genres(Track item) {
@@ -170,12 +170,12 @@ class _TrackStatsResolver extends HistoryStatsResolver<Track> {
   }
 
   @override
-  List<String> categoryKeys(Track item, MediaType type) {
+  List<Object> categoryKeys(Track item, MediaType type) {
     final ext = item.toTrackExtOrNull();
     if (ext == null) return const [];
     return switch (type) {
       MediaType.artist => ext.getKnownArtists(),
-      MediaType.albumArtist => [ext.albumArtist],
+      MediaType.albumArtist => ext.getAlbumArtists(),
       MediaType.composer => ext.hasUnknownComposer ? const [] : ext.composersList,
       MediaType.album => ext.hasUnknownAlbum ? const [] : [ext.originalAlbum],
       MediaType.genre => ext.hasUnknownGenre ? const [] : ext.genresList,
@@ -186,6 +186,9 @@ class _TrackStatsResolver extends HistoryStatsResolver<Track> {
       _ => const [],
     };
   }
+
+  @override
+  String categoryName(Object categoryKey) => categoryKey is ArtistIdentifier ? categoryKey.name : categoryKey as String;
 
   @override
   int releaseYear(Track item) {
@@ -227,9 +230,9 @@ class _YoutubeStatsResolver extends HistoryStatsResolver<String> {
   int durationSeconds(String item) => YoutubeInfoController.utils.getVideoDurationSecondsSyncTemp(item) ?? 0;
 
   @override
-  List<String> artists(String item) {
+  List<ArtistIdentifier> artists(String item) {
     final name = YoutubeInfoController.utils.getVideoChannelNameSync(item, checkFromStorage: false);
-    return name == null ? const [] : [name];
+    return name == null ? const [] : [ArtistIdentifier(name)];
   }
 
   @override

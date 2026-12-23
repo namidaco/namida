@@ -275,6 +275,9 @@ class _SmartPlaylistResolveContext {
   final _yearRanges = <int, _YearTagRange?>{};
   final _dateSpansPerRule = Map<SmartPlaylistRuleDateTime, _DateSpans>.identity();
   final siblingDateFilters = Map<SmartPlaylistRuleNumber, bool Function(int? msse)>.identity();
+  final _singleAlbums = <AlbumIdentifierWrapper, bool>{};
+
+  bool isSingleAlbum(AlbumIdentifierWrapper albumIdentifier) => _singleAlbums[albumIdentifier] ??= albumIdentifier.isSingle();
 
   int relativeBoundaryMicrosOf(SmartPlaylistRelativeDuration duration) {
     final cached = _relativeBoundariesMicros[duration];

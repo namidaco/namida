@@ -237,6 +237,7 @@ extension SettingsControllerDebugKeys on _SettingsController {
     subpageInfoStyles,
     artworkCollageStyle,
     activeAlbumTypes,
+    additionalReleaseTypesFilter,
     activeTrSearch,
     enableBlurEffect,
     enableGlowEffect,

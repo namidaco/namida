@@ -60,14 +60,14 @@ class NamidaDialogs {
   Future<void> showAlbumDialog(AlbumIdentifierWrapper? albumIdentifier) async {
     if (albumIdentifier == null) return;
     final tracks = albumIdentifier.getAlbumTracks();
-    final artists = tracks.mappedUniquedList((e) => e.artistsList);
+    final artists = tracks.mappedUniquedList((e) => e.toTrackExt().getArtists());
     final name = albumIdentifier.displayAlbumName;
     await showGeneralPopupDialog(
       tracks,
       name,
       "${tracks.displayTrackKeyword} & ${artists.length.displayArtistKeyword}",
       QueueSource.album(albumIdentifier, name),
-      thirdLineText: artists.join(', '),
+      thirdLineText: artists.map((e) => e.name).join(', '),
       forceSquared: Dimensions.inst.shouldAlbumBeSquared(rootContext),
       forceSingleArtwork: true,
       heroTag: 'album_$albumIdentifier',
@@ -76,8 +76,12 @@ class NamidaDialogs {
     );
   }
 
-  Future<void> showArtistDialog(String name, MediaType type) async {
-    final tracks = name.getArtistTracksFor(type);
+  Future<void> showArtistDialog(ArtistIdentifier? artist, MediaType type) async {
+    if (artist == null) return;
+    final name = artist.name;
+    final aliases = artist.aliases;
+    final allNamesText = aliases.isEmpty ? name : '$name - ${aliases.join(' - ')}';
+    final tracks = artist.getArtistTracksFor(type);
     final albumsSet = <String>{};
     for (final t in tracks) {
       for (final a in t.albumsList) {
@@ -85,19 +89,20 @@ class NamidaDialogs {
       }
       albumsSet.add(t.originalAlbum); // -- if albums list was empty
     }
-    final queueSource = QueueSource.artistFor(type)(name);
+    final queueSource = QueueSource.artistFor(type)(artist);
     await showGeneralPopupDialog(
       tracks,
-      name,
+      allNamesText,
       "${tracks.displayTrackKeyword} & ${albumsSet.length.displayAlbumKeyword}",
       queueSource,
+      titleMaxLines: aliases.isEmpty ? 1 : 2,
       thirdLineText: albumsSet.take(5).join(', '),
       forceSquared: true,
       forceSingleArtwork: true,
-      heroTag: 'artist_$name',
+      heroTag: 'artist_$artist',
       isCircle: true,
-      artistToAddFrom: name,
-      networkArtworkInfo: NetworkArtworkInfo.artist(name),
+      artistToAddFrom: artist,
+      networkArtworkInfo: NetworkArtworkInfo.artist(artist),
     );
   }
 

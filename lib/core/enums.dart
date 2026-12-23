@@ -565,14 +565,15 @@ class QueueSource extends QueueSourceBase<QueueSourceEnum> {
   String toText() => s.toText();
 
   final AlbumIdentifierWrapper? albumIdentifier;
+  final ArtistIdentifier? artistIdentifier;
 
-  const QueueSource._(super.s, {super.title, this.albumIdentifier}) : super._();
+  const QueueSource._(super.s, {super.title, this.albumIdentifier, this.artistIdentifier}) : super._();
 
   static const allTracksAll = QueueSource._(QueueSourceEnum.allTracksAll);
   static const allTracks = QueueSource._(QueueSourceEnum.allTracks);
   static QueueSource album(AlbumIdentifierWrapper? identifier, String? name) =>
       QueueSource._(QueueSourceEnum.album, title: identifier?.displayAlbumName ?? name, albumIdentifier: identifier);
-  static QueueSource Function(String name) artistFor(MediaType type) => switch (type) {
+  static QueueSource Function(ArtistIdentifier artist) artistFor(MediaType type) => switch (type) {
     MediaType.albumArtist => albumArtist,
     MediaType.composer => composer,
     _ => artist,
@@ -582,9 +583,9 @@ class QueueSource extends QueueSourceBase<QueueSourceEnum> {
     MediaType.language => language,
     _ => genre,
   };
-  static QueueSource artist(String? name) => QueueSource._(QueueSourceEnum.artist, title: name);
-  static QueueSource albumArtist(String? name) => QueueSource._(QueueSourceEnum.albumArtist, title: name);
-  static QueueSource composer(String? name) => QueueSource._(QueueSourceEnum.composer, title: name);
+  static QueueSource artist(ArtistIdentifier? artist) => QueueSource._(QueueSourceEnum.artist, title: artist?.name, artistIdentifier: artist);
+  static QueueSource albumArtist(ArtistIdentifier? artist) => QueueSource._(QueueSourceEnum.albumArtist, title: artist?.name, artistIdentifier: artist);
+  static QueueSource composer(ArtistIdentifier? artist) => QueueSource._(QueueSourceEnum.composer, title: artist?.name, artistIdentifier: artist);
   static QueueSource genre(String? name) => QueueSource._(QueueSourceEnum.genre, title: name);
   static QueueSource style(String? name) => QueueSource._(QueueSourceEnum.style, title: name);
   static QueueSource language(String? name) => QueueSource._(QueueSourceEnum.language, title: name);
@@ -615,9 +616,11 @@ class QueueSource extends QueueSourceBase<QueueSourceEnum> {
     String? sourceString;
     String? title;
     AlbumIdentifierWrapper? albumIdentifier;
+    String? artistMbId;
     if (value is Map) {
       sourceString = value['s'];
       title = value['t'];
+      artistMbId = value['mbId'];
       final albumIdentifierMap = value['a'];
       if (albumIdentifierMap is Map) albumIdentifier = AlbumIdentifierWrapper.fromMap(albumIdentifierMap.cast());
     } else if (value is String) {
@@ -627,7 +630,9 @@ class QueueSource extends QueueSourceBase<QueueSourceEnum> {
     if (sourceString != null) {
       final v = QueueSourceEnum.values.getEnum(sourceString);
       if (v != null) {
-        return QueueSource._(v, title: title, albumIdentifier: albumIdentifier);
+        final isArtist = v == QueueSourceEnum.artist || v == QueueSourceEnum.albumArtist || v == QueueSourceEnum.composer;
+        final artistIdentifier = isArtist && title != null ? ArtistIdentifier(title, mbId: artistMbId) : null;
+        return QueueSource._(v, title: title, albumIdentifier: albumIdentifier, artistIdentifier: artistIdentifier);
       }
     }
 
@@ -644,17 +649,20 @@ class QueueSource extends QueueSourceBase<QueueSourceEnum> {
       't': title,
       's': s.name,
       if (albumIdentifier != null) 'a': albumIdentifier.toMap(),
+      'mbId': ?artistIdentifier?.mbId,
     };
   }
 
   @override
   bool operator ==(Object other) {
     if (identical(this, other)) return true;
-    return other is QueueSource && other.s == s && other.title == title && other.albumIdentifier == albumIdentifier;
+    if (other is! QueueSource || other.s != s || other.albumIdentifier != albumIdentifier) return false;
+    // -- the name of an artist with an id can change
+    return artistIdentifier == null ? other.title == title : other.artistIdentifier == artistIdentifier;
   }
 
   @override
-  int get hashCode => s.hashCode ^ title.hashCode ^ albumIdentifier.hashCode;
+  int get hashCode => s.hashCode ^ (artistIdentifier ?? title).hashCode ^ albumIdentifier.hashCode;
 
   @override
   String toString() => 'QueueSource(s: $s, title: $title, albumIdentifier: $albumIdentifier)';
@@ -765,6 +773,8 @@ enum TagField {
   lyricist(TagFieldMultiEdit.whenHasValues),
   recordLabel(TagFieldMultiEdit.whenHasValues),
   releaseType(TagFieldMultiEdit.whenHasValues),
+  mbArtistId(TagFieldMultiEdit.whenHasValues),
+  mbAlbumArtistId(TagFieldMultiEdit.whenHasValues),
   country(TagFieldMultiEdit.whenHasValues),
   bpm(TagFieldMultiEdit.whenHasValues, isNumeric: true),
   musicalKey(TagFieldMultiEdit.whenHasValues),

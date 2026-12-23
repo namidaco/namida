@@ -9,6 +9,7 @@ import 'package:intl/intl.dart';
 import 'package:namico_db_wrapper/namico_db_wrapper.dart';
 import 'package:on_audio_query/on_audio_query.dart';
 
+import 'package:namida/class/artist_identities.dart';
 import 'package:namida/class/faudiomodel.dart';
 import 'package:namida/class/folder.dart';
 import 'package:namida/class/library_group.dart';
@@ -111,9 +112,9 @@ class Indexer<T extends Track> {
 
   final mainMapsGroup = LibraryGroup<T>();
   LibraryItemMapRaw<AlbumIdentifierWrapper> get mainMapAlbums => mainMapsGroup.mainMapAlbums;
-  LibraryItemMap get mainMapArtists => mainMapsGroup.mainMapArtists;
-  LibraryItemMap get mainMapAlbumArtists => mainMapsGroup.mainMapAlbumArtists;
-  LibraryItemMap get mainMapComposer => mainMapsGroup.mainMapComposer;
+  LibraryArtistsMap get mainMapArtists => mainMapsGroup.mainMapArtists;
+  LibraryArtistsMap get mainMapAlbumArtists => mainMapsGroup.mainMapAlbumArtists;
+  LibraryArtistsMap get mainMapComposer => mainMapsGroup.mainMapComposer;
   LibraryItemMap get mainMapGenres => mainMapsGroup.mainMapGenres;
   LibraryItemMap get mainMapStyles => mainMapsGroup.mainMapStyles;
   LibraryItemMap get mainMapLanguages => mainMapsGroup.mainMapLanguages;
@@ -121,7 +122,7 @@ class Indexer<T extends Track> {
   RxMap<Folder, List<T>> get mainMapFoldersTracks => mainMapsGroup.mainMapFoldersTracks;
   RxMap<VideoFolder, List<Video>> get mainMapFoldersVideos => mainMapsGroup.mainMapFoldersVideos;
 
-  LibraryItemMap getArtistMapFor(MediaType type) {
+  LibraryArtistsMap getArtistMapFor(MediaType type) {
     return switch (type) {
       MediaType.artist => Indexer.inst.mainMapArtists,
       MediaType.albumArtist => Indexer.inst.mainMapAlbumArtists,
@@ -432,7 +433,7 @@ class Indexer<T extends Track> {
   Future<void> _afterIndexing() async {
     final mediaSorters = {for (final e in MediaType.values) e: SearchSortController.inst.getMediaTracksSortingComparables(e)};
     this.mainMapsGroup.fillAll(tracksInfoList.value, (tr) => tr.toTrackExt(), settings.albumIdentifiers.value);
-    QueueController.latestPlayedForSourceManager.migrateLegacyAlbumSources();
+    QueueController.latestPlayedForSourceManager.migrateSources();
     this.mainMapsGroup.sortAllSync(mediaSorters, tracksInfoList.value);
     this.mainMapsGroup.refreshAll();
     FoldersController.tracksAndVideos.onMapChanged(mainMapFoldersTracksAndVideos.value);
@@ -538,14 +539,15 @@ class Indexer<T extends Track> {
     for (var identifier in trExt.albumsIdentifiersModified) {
       removeAndDeleteEmpty(mainMapAlbums.value, identifier);
     }
-    for (var artist in trExt.artistsList) {
-      removeAndDeleteEmpty(mainMapArtists.value, artist);
+    final artistIdentities = mainMapsGroup.artistIdentities;
+    for (var name in trExt.artistsList) {
+      removeAndDeleteEmpty(mainMapArtists.value, artistIdentities.artistOf(trExt, name));
     }
-    for (var albumArtist in trExt.albumArtistsList) {
-      removeAndDeleteEmpty(mainMapAlbumArtists.value, albumArtist);
+    for (var name in trExt.albumArtistsList) {
+      removeAndDeleteEmpty(mainMapAlbumArtists.value, artistIdentities.albumArtistOf(trExt, name));
     }
-    for (var composer in trExt.composersList) {
-      removeAndDeleteEmpty(mainMapComposer.value, composer);
+    for (var name in trExt.composersList) {
+      removeAndDeleteEmpty(mainMapComposer.value, ArtistIdentifier(name));
     }
     for (var genre in trExt.genresList) {
       removeAndDeleteEmpty(mainMapGenres.value, genre);
@@ -563,6 +565,21 @@ class Indexer<T extends Track> {
 
   void _addTheseTracksToAlbumGenreArtistEtc(Map<TrackExtended, TrackExtended?> tracksMap) {
     final changes = mainMapsGroup.updateTracksSync(tracksMap, settings.albumIdentifiers.value);
+    final didArtistCreditsChange = tracksMap.entries.any((e) {
+      final oldTrack = e.value;
+      return oldTrack == null ? ArtistIdentities.hasArtistIds(e.key) : ArtistIdentities.didCreditsChange(oldTrack, e.key);
+    });
+    if (didArtistCreditsChange) _updateArtistIdentities(changes);
+    _onGroupsChanged(changes);
+  }
+
+  LibraryGroupChanges _updateArtistIdentities([LibraryGroupChanges? previousChanges]) {
+    final changes = mainMapsGroup.updateArtistIdentities(tracksInfoList.value, (tr) => tr.toTrackExt(), previousChanges);
+    QueueController.latestPlayedForSourceManager.migrateArtistSources();
+    return changes;
+  }
+
+  void _onGroupsChanged(LibraryGroupChanges changes) {
     final changedMedias = changes.changedMedias;
     final mediaSorters = {for (final e in changedMedias) e: SearchSortController.inst.getMediaTracksSortingComparables(e)};
     mainMapsGroup.sortChangedSync(changes, mediaSorters);
@@ -858,8 +875,10 @@ class Indexer<T extends Track> {
     final tracksToRemoveCopy = tracksToRemove.toFixedList();
     int networkTracksRemoved = 0;
     final physicalPathsToScan = <String>[];
+    bool hadArtistIds = false;
     for (final trS in tracksToRemoveCopy) {
       final tr = trS.track;
+      hadArtistIds = hadArtistIds || ArtistIdentities.hasArtistIds(tr.toTrackExt());
       recentlyDeletedFileWrite?.writeln(tr.path);
       _removeThisTrackFromAlbumGenreArtistEtc(tr);
       _removeFromYTIDMap(tr.youtubeID, tr);
@@ -874,6 +893,7 @@ class Indexer<T extends Track> {
       if (tr.isPhysical) physicalPathsToScan.add(tr.path);
     }
     libraryRevision++;
+    if (hadArtistIds) _onGroupsChanged(_updateArtistIdentities());
     NamidaChannel.inst.scanMediaFilesTry(physicalPathsToScan);
     if (isFromDelete) _onFilesDeleted(physicalPathsToScan);
 
@@ -2043,8 +2063,9 @@ class Indexer<T extends Track> {
                       generatePathHash: TagsExtractor.defaultUniqueArtworkHash,
                     ),
                 settings.albumIdentifiers.value,
+                artistIdentities: value.artistIdentities,
               );
-              QueueController.latestPlayedForSourceManager.migrateLegacyAlbumSources();
+              QueueController.latestPlayedForSourceManager.migrateSources();
 
               mainMapsGroup.sortAllSync(
                 mediaSorters,
@@ -2698,6 +2719,7 @@ class _IndexerIsolateExecuter {
 
     return _TracksLoadResult(
       tracksInfoList: tracksInfoList,
+      artistIdentities: ArtistIdentities.of(allTracksMappedByPath.values),
       allTracksMappedByPath: allTracksMappedByPath,
       externalTracksMappedByPath: externalTracksMappedByPath,
       allTracksMappedByYTID: allTracksMappedByYTID,
@@ -2772,6 +2794,7 @@ class _IndexerIsolateExecuter {
 
 class _TracksLoadResult {
   final List<Track> tracksInfoList;
+  final ArtistIdentities artistIdentities;
   final Map<String, TrackExtended> allTracksMappedByPath;
   final Map<String, TrackExtended> externalTracksMappedByPath;
   final Map<String, List<Track>> allTracksMappedByYTID;
@@ -2779,6 +2802,7 @@ class _TracksLoadResult {
 
   const _TracksLoadResult({
     required this.tracksInfoList,
+    required this.artistIdentities,
     required this.allTracksMappedByPath,
     required this.externalTracksMappedByPath,
     required this.allTracksMappedByYTID,

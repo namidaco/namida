@@ -49,7 +49,7 @@ void main() {
 
   test('artist without a saved artwork reads back the edited color', () async {
     final track = Track.explicit('/music/no_saved_artwork.m4a');
-    final info = NetworkArtworkInfo.artist('artist without saved artwork');
+    final info = NetworkArtworkInfo.artist(ArtistIdentifier('artist without saved artwork'));
     await seedTrackPalette(track, originalPalette);
     expect((await readRaw(track, info)).used, red);
 
@@ -62,7 +62,7 @@ void main() {
 
   test('artist with a saved artwork edits only that artwork palette', () async {
     final track = Track.explicit('/music/with_saved_artwork.m4a');
-    final info = NetworkArtworkInfo.artist('artist with saved artwork');
+    final info = NetworkArtworkInfo.artist(ArtistIdentifier('artist with saved artwork'));
     await seedTrackPalette(track, originalPalette);
     info.toArtworkLocation().writeAsBytesSync([1, 2, 3]);
 
@@ -87,7 +87,7 @@ void main() {
 
   test('restore defaults without extractable colors drops the edited color', () async {
     final track = Track.explicit('/music/restore_defaults.m4a');
-    final info = NetworkArtworkInfo.artist('artist restore defaults');
+    final info = NetworkArtworkInfo.artist(ArtistIdentifier('artist restore defaults'));
     info.toArtworkLocation().writeAsBytesSync([1, 2, 3]);
 
     final newNC = NamidaColor.create(used: white, palette: const [white, blue]);

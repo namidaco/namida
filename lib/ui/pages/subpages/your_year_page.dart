@@ -319,7 +319,7 @@ class _YourYearPageState extends State<YourYearPage> with SingleTickerProviderSt
       // -- top artists / channels
       if (s.topArtists.isNotEmpty) {
         final shown = s.topArtists.length > 8 ? s.topArtists.sublist(0, 8) : s.topArtists;
-        final data = shown.map((e) => ChartData(e.key, e.count)).toFixedList();
+        final data = shown.map((e) => ChartData(e.key.name, e.count)).toFixedList();
         pages.add(
           _StoryPage(
             kind: _StoryKind.topArtists,
@@ -530,7 +530,7 @@ class _YourYearPageState extends State<YourYearPage> with SingleTickerProviderSt
                           (e) => StatsMiniTile(
                             icon: a.isYoutube ? Broken.profile_2user : Broken.microphone,
                             label: e.count.formatDecimal(),
-                            value: e.key,
+                            value: e.key.name,
                             onTap: a.isYoutube ? null : () => NamidaOnTaps.inst.onArtistTap(e.key, MediaType.artist),
                           ),
                         )
@@ -824,7 +824,7 @@ class _YourYearPageState extends State<YourYearPage> with SingleTickerProviderSt
               Row(
                 children: [
                   Expanded(
-                    child: _BigStat(value: s.topArtists.firstOrNull?.key ?? '', label: '${lang.top} ${a.isYoutube ? lang.channel : lang.artist}', style: style),
+                    child: _BigStat(value: s.topArtists.firstOrNull?.key.name ?? '', label: '${lang.top} ${a.isYoutube ? lang.channel : lang.artist}', style: style),
                   ),
                   Expanded(
                     child: s.topGenres.isNotEmpty
@@ -880,7 +880,7 @@ class _YourYearPageState extends State<YourYearPage> with SingleTickerProviderSt
                       ),
                     ),
                     Expanded(
-                      child: _BigStat(value: prev.topArtists.firstOrNull?.key ?? '', label: '${lang.top} ${a.isYoutube ? lang.channel : lang.artist}', style: style),
+                      child: _BigStat(value: prev.topArtists.firstOrNull?.key.name ?? '', label: '${lang.top} ${a.isYoutube ? lang.channel : lang.artist}', style: style),
                     ),
                   ],
                 ),

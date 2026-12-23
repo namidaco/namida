@@ -33,6 +33,39 @@ void main() {
     expect(r.results.toSet(), wrapper.filter('Pink Floyd').toSet());
   });
 
+  group('other names', () {
+    final artists = [
+      (name: 'Akari', aliases: const ['ASU', 'Asuka M']),
+      (name: 'Asunder', aliases: null),
+      (name: 'Yara', aliases: const <String>[]),
+    ];
+    final artistsWrapper = KeysSearchWrapper.init(
+      artists,
+      title: (artist) => artist.name,
+      titleAliases: (artist) => artist.aliases,
+      cleanup: true,
+    );
+
+    test('count as much as the main name', () {
+      for (final (alias, name) in [('asu', 'akari'), ('asuka m', 'akari'), ('asuk', 'akar')]) {
+        final byAlias = artistsWrapper.filterRelevantFirst(alias);
+        final byName = artistsWrapper.filterRelevantFirst(name);
+        expect(byAlias.results.first, artists[0], reason: alias);
+        expect(byAlias.bestScore, byName.bestScore, reason: alias);
+      }
+    });
+
+    test('only the best matching name counts', () {
+      final sameNames = KeysSearchWrapper.init(
+        const ['Asu'],
+        title: (name) => name,
+        titleAliases: (name) => const ['ASU', 'Asu M'],
+        cleanup: true,
+      );
+      expect(sameNames.filterRelevantFirst('asu').bestScore, artistsWrapper.filterRelevantFirst('asu').bestScore);
+    });
+  });
+
   test('no matches', () {
     final r = wrapper.filterRelevantFirst('zzzz');
     expect(r.results, isEmpty);

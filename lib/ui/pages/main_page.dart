@@ -929,9 +929,9 @@ class ArtistSearchResultsPage extends StatelessWidget with NamidaRouteWidget {
   RouteType get route => RouteType.SEARCH_artistResults;
 
   @override
-  RxList<String> get routeData => artists;
+  RxList<ArtistIdentifier> get routeData => artists;
 
-  final RxList<String> artists;
+  final RxList<ArtistIdentifier> artists;
   final MediaType type;
   const ArtistSearchResultsPage({super.key, required this.artists, required this.type});
 

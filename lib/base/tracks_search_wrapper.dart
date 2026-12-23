@@ -935,6 +935,16 @@ class _ScoreCalculator {
 
     final didScoreTitle = scoreProperty(key.title, multiplier: 6, allowFuzzy: true, preferPrefix: true);
     if (!didScoreTitle) scoreProperty(key.titleSort, multiplier: 6, allowFuzzy: true, preferPrefix: true);
+    final titleAliases = key.titleAliases;
+    if (titleAliases != null) {
+      int bestNameScore = score;
+      for (final titleAlias in titleAliases) {
+        score = 0;
+        scoreProperty(titleAlias, multiplier: 6, allowFuzzy: true, preferPrefix: true);
+        if (score > bestNameScore) bestNameScore = score;
+      }
+      score = bestNameScore;
+    }
     final didScoreSubtitle = scoreProperty(
       key.subtitle,
       multiplier: 2,

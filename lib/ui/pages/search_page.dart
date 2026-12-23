@@ -718,13 +718,12 @@ class _SearchResultsView extends StatelessWidget {
     required this.isTracksFromSmartSearch,
   });
 
-  _HorizontalSection<String> _artistSection({
+  _HorizontalSection<ArtistIdentifier> _artistSection({
     required String title,
-    required RxList<String> rx,
+    required RxList<ArtistIdentifier> rx,
     required MediaType type,
-    required List<Track> Function(String item) getTracks,
   }) {
-    return _HorizontalSection<String>(
+    return _HorizontalSection<ArtistIdentifier>(
       type: type,
       titleKey: sectionKeys[type],
       rx: rx,
@@ -735,11 +734,11 @@ class _SearchResultsView extends StatelessWidget {
       ),
       height: 100.0,
       itemExtent: 92.0,
-      itemBuilder: (itemName) => Padding(
+      itemBuilder: (artist) => Padding(
         padding: const EdgeInsets.only(left: 2.0),
         child: ArtistCard(
-          name: itemName,
-          artist: getTracks(itemName),
+          artist: artist,
+          tracks: artist.getArtistTracksFor(type),
           type: type,
           width: 90.0,
           height: 100.0,
@@ -810,7 +809,6 @@ class _SearchResultsView extends StatelessWidget {
                 title: lang.artists,
                 rx: searchController.artistSearchTemp,
                 type: MediaType.artist,
-                getTracks: (item) => item.getArtistTracks(),
               ),
 
               // == Album Artists ==
@@ -818,7 +816,6 @@ class _SearchResultsView extends StatelessWidget {
                 title: lang.albumArtists,
                 rx: searchController.albumArtistSearchTemp,
                 type: MediaType.albumArtist,
-                getTracks: (item) => item.getAlbumArtistTracks(),
               ),
 
               // == Composers ==
@@ -826,7 +823,6 @@ class _SearchResultsView extends StatelessWidget {
                 title: lang.composer,
                 rx: searchController.composerSearchTemp,
                 type: MediaType.composer,
-                getTracks: (item) => item.getComposerTracks(),
               ),
 
               // == Genres ==

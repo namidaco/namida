@@ -504,6 +504,7 @@ class TagLibField {
   static const albumArtist = 'ALBUMARTIST';
   static const artist = 'ARTIST';
   static const artists = 'ARTISTS';
+  static const albumArtists = 'ALBUMARTISTS';
   static const composer = 'COMPOSER';
   static const genre = 'GENRE';
   static const style = 'STYLE';

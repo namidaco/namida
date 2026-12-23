@@ -570,9 +570,9 @@ extension QueueSourceTracks on QueueSource {
     final List<Selectable>? tracks = switch ((s, title)) {
       (QueueSourceEnum.folder, final path?) => FoldersController.tracksAndVideos.folderToTracks(Folder.explicit(path)),
       (QueueSourceEnum.album, _) => albumIdentifier?.getAlbumTracks(),
-      (QueueSourceEnum.artist, final name?) => name.getArtistTracks(),
-      (QueueSourceEnum.albumArtist, final name?) => name.getAlbumArtistTracks(),
-      (QueueSourceEnum.composer, final name?) => name.getComposerTracks(),
+      (QueueSourceEnum.artist, _) => artistIdentifier?.getArtistTracks(),
+      (QueueSourceEnum.albumArtist, _) => artistIdentifier?.getAlbumArtistTracks(),
+      (QueueSourceEnum.composer, _) => artistIdentifier?.getComposerTracks(),
       (QueueSourceEnum.genre, final name?) => name.getGenresTracks(),
       (QueueSourceEnum.style, final name?) => name.getStylesTracks(),
       (QueueSourceEnum.playlist, final name?) => PlaylistController.inst.getPlaylist(name)?.tracks,
@@ -967,7 +967,7 @@ extension TrackExecuteActionsUtils on TrackExecuteActions {
       case TrackExecuteActions.goToArtist:
         item.execute(
           selectable: (finalItem) {
-            NamidaOnTaps.inst.onArtistsTap(finalItem.track.artistsList);
+            NamidaOnTaps.inst.onArtistsTap(finalItem.track.toTrackExt().getArtists());
           },
           youtubeID: (finalItem) async {
             final channelId = await YoutubeInfoController.utils.getVideoChannelID(finalItem.id);
@@ -1343,6 +1343,7 @@ extension FeedbackMenuActionTypeUtils on FeedbackMenuActionType {
 
 extension RouteUtils on NamidaRoute {
   AlbumIdentifierWrapper? get routeDataAlbumIdentifier => routeData is AlbumIdentifierWrapper ? (routeData as AlbumIdentifierWrapper) : null;
+  ArtistIdentifier? get routeDataArtistIdentifier => routeData is ArtistIdentifier ? (routeData as ArtistIdentifier) : null;
 
   AppDocsLinks? getDocsLink() {
     final routeData = this.routeData;
@@ -1376,9 +1377,9 @@ extension RouteUtils on NamidaRoute {
       RouteType.PAGE_folders_music => QueueSource.folderMusic(name),
       RouteType.PAGE_folders_videos => QueueSource.folderVideos(name),
       RouteType.SUBPAGE_albumTracks => QueueSource.album(routeDataAlbumIdentifier, name),
-      RouteType.SUBPAGE_artistTracks => QueueSource.artist(name),
-      RouteType.SUBPAGE_albumArtistTracks => QueueSource.albumArtist(name),
-      RouteType.SUBPAGE_composerTracks => QueueSource.composer(name),
+      RouteType.SUBPAGE_artistTracks => QueueSource.artist(routeDataArtistIdentifier),
+      RouteType.SUBPAGE_albumArtistTracks => QueueSource.albumArtist(routeDataArtistIdentifier),
+      RouteType.SUBPAGE_composerTracks => QueueSource.composer(routeDataArtistIdentifier),
       RouteType.SUBPAGE_genreTracks => QueueSource.genre(name),
       RouteType.SUBPAGE_styleTracks => QueueSource.style(name),
       RouteType.SUBPAGE_languageTracks => QueueSource.language(name),
@@ -1415,9 +1416,9 @@ extension RouteUtils on NamidaRoute {
           RouteType.PAGE_folders_music => FoldersController.tracks.currentFolderTracksList,
           RouteType.PAGE_folders_videos => FoldersController.videos.currentFolderTracksList,
           RouteType.SUBPAGE_albumTracks => routeDataAlbumIdentifier?.getAlbumTracks(),
-          RouteType.SUBPAGE_artistTracks => name?.getArtistTracks(),
-          RouteType.SUBPAGE_albumArtistTracks => name?.getAlbumArtistTracks(),
-          RouteType.SUBPAGE_composerTracks => name?.getComposerTracks(),
+          RouteType.SUBPAGE_artistTracks => routeDataArtistIdentifier?.getArtistTracks(),
+          RouteType.SUBPAGE_albumArtistTracks => routeDataArtistIdentifier?.getAlbumArtistTracks(),
+          RouteType.SUBPAGE_composerTracks => routeDataArtistIdentifier?.getComposerTracks(),
           RouteType.SUBPAGE_genreTracks => name?.getGenresTracks(),
           RouteType.SUBPAGE_styleTracks => name?.getStylesTracks(),
           RouteType.SUBPAGE_languageTracks => name?.getLanguagesTracks(),
@@ -1460,9 +1461,9 @@ extension RouteUtils on NamidaRoute {
           RouteType.SUBPAGE_mostPlayedTracks =>
             HistoryController.inst.currentTopTracksMapListensReactive(HistoryController.inst.currentMostPlayedTimeRange.valueR).valueR.keysSortedByValue,
           RouteType.SUBPAGE_albumTracks => _registerAndReturn(routeDataAlbumIdentifier?.getAlbumTracks(), () => Indexer.inst.mainMapAlbums.valueR),
-          RouteType.SUBPAGE_artistTracks => _registerAndReturn(name?.getArtistTracks(), () => Indexer.inst.mainMapArtists.valueR),
-          RouteType.SUBPAGE_albumArtistTracks => _registerAndReturn(name?.getAlbumArtistTracks(), () => Indexer.inst.mainMapAlbumArtists.valueR),
-          RouteType.SUBPAGE_composerTracks => _registerAndReturn(name?.getComposerTracks(), () => Indexer.inst.mainMapComposer.valueR),
+          RouteType.SUBPAGE_artistTracks => _registerAndReturn(routeDataArtistIdentifier?.getArtistTracks(), () => Indexer.inst.mainMapArtists.valueR),
+          RouteType.SUBPAGE_albumArtistTracks => _registerAndReturn(routeDataArtistIdentifier?.getAlbumArtistTracks(), () => Indexer.inst.mainMapAlbumArtists.valueR),
+          RouteType.SUBPAGE_composerTracks => _registerAndReturn(routeDataArtistIdentifier?.getComposerTracks(), () => Indexer.inst.mainMapComposer.valueR),
           RouteType.SUBPAGE_genreTracks => _registerAndReturn(name?.getGenresTracks(), () => Indexer.inst.mainMapGenres.valueR),
           RouteType.SUBPAGE_styleTracks => _registerAndReturn(name?.getStylesTracks(), () => Indexer.inst.mainMapStyles.valueR),
           RouteType.SUBPAGE_languageTracks => _registerAndReturn(name?.getLanguagesTracks(), () => Indexer.inst.mainMapLanguages.valueR),
@@ -1504,26 +1505,21 @@ extension RouteUtils on NamidaRoute {
   /// Currently Supports only [RouteType.SUBPAGE_albumTracks], [RouteType.SUBPAGE_artistTracks],
   /// [RouteType.SUBPAGE_albumArtistTracks] & [RouteType.SUBPAGE_composerTracks].
   Track? get trackOfColor {
-    final name = this.name;
-    if (name == null) return null;
     if (route == RouteType.SUBPAGE_albumTracks) return routeDataAlbumIdentifier?.getAlbumTracks().trackOfImage;
-    if (route == RouteType.SUBPAGE_artistTracks) return name.getArtistTracks().trackOfImage;
-    if (route == RouteType.SUBPAGE_albumArtistTracks) return name.getAlbumArtistTracks().trackOfImage;
-    if (route == RouteType.SUBPAGE_composerTracks) return name.getComposerTracks().trackOfImage;
+    if (route == RouteType.SUBPAGE_artistTracks) return routeDataArtistIdentifier?.getArtistTracks().trackOfImage;
+    if (route == RouteType.SUBPAGE_albumArtistTracks) return routeDataArtistIdentifier?.getAlbumArtistTracks().trackOfImage;
+    if (route == RouteType.SUBPAGE_composerTracks) return routeDataArtistIdentifier?.getComposerTracks().trackOfImage;
     return null;
   }
 
   NetworkArtworkInfo? get getNetworkArtworkInfo {
-    final name = this.name;
-    if (name == null) return null;
     if (route == RouteType.SUBPAGE_albumTracks) {
       final identifier = routeDataAlbumIdentifier;
       if (identifier == null) return null;
       return NetworkArtworkInfo.albumAutoArtist(identifier);
     }
-    if (route == RouteType.SUBPAGE_artistTracks) return NetworkArtworkInfo.artist(name);
-    if (route == RouteType.SUBPAGE_albumArtistTracks) return NetworkArtworkInfo.artist(name);
-    if (route == RouteType.SUBPAGE_composerTracks) return NetworkArtworkInfo.artist(name);
+    final artist = routeDataArtistIdentifier;
+    if (artist != null) return NetworkArtworkInfo.artist(artist);
     return null;
   }
 
@@ -1843,7 +1839,7 @@ extension RouteUtils on NamidaRoute {
               RouteType.SUBPAGE_composerTracks => MediaType.composer,
               _ => MediaType.artist,
             };
-            ArtistsMapPage(type: type, focusArtist: name).navigate();
+            ArtistsMapPage(type: type, focusArtist: routeDataArtistIdentifier).navigate();
           },
         ),
         shouldShow: route == RouteType.SUBPAGE_artistTracks || route == RouteType.SUBPAGE_albumArtistTracks || route == RouteType.SUBPAGE_composerTracks,
@@ -1857,13 +1853,13 @@ extension RouteUtils on NamidaRoute {
               NamidaDialogs.inst.showAlbumDialog(routeDataAlbumIdentifier);
               break;
             case RouteType.SUBPAGE_artistTracks:
-              NamidaDialogs.inst.showArtistDialog(name, MediaType.artist);
+              NamidaDialogs.inst.showArtistDialog(routeDataArtistIdentifier, MediaType.artist);
               break;
             case RouteType.SUBPAGE_albumArtistTracks:
-              NamidaDialogs.inst.showArtistDialog(name, MediaType.albumArtist);
+              NamidaDialogs.inst.showArtistDialog(routeDataArtistIdentifier, MediaType.albumArtist);
               break;
             case RouteType.SUBPAGE_composerTracks:
-              NamidaDialogs.inst.showArtistDialog(name, MediaType.composer);
+              NamidaDialogs.inst.showArtistDialog(routeDataArtistIdentifier, MediaType.composer);
               break;
             case RouteType.SUBPAGE_genreTracks:
               NamidaDialogs.inst.showGenreDialog(name, MediaType.genre);
@@ -1947,28 +1943,54 @@ extension AlbumsFromMaps on AlbumIdentifierWrapper {
 
   AlbumType getAlbumType() => albumTypeOfTracks(getAlbumTracks());
 
-  static AlbumType albumTypeOfTracks(List<Track> tracks) {
-    final leadingTrack = tracks.firstOrNull;
-    if (leadingTrack == null) return AlbumType.normal;
-    final releaseType = leadingTrack.releaseType;
-    if (releaseType.isNotEmpty) return _albumTypeOfReleaseType(releaseType);
+  static AlbumType albumTypeOfTracks(List<Track> tracks) => albumTypeOf(tracks, releaseTypesOfTracks(tracks));
+
+  /// when the tracks disagree the biggest type wins, whatever they are sorted by.
+  static AlbumType albumTypeOf(List<Track> tracks, Set<String> releaseTypes) {
+    if (releaseTypes.isNotEmpty) {
+      AlbumType? biggestType;
+      for (final releaseType in releaseTypes) {
+        final albumType = albumTypeOfReleaseType(releaseType);
+        if (albumType == AlbumType.normal) return AlbumType.normal;
+        if (biggestType != AlbumType.ep) biggestType = albumType ?? biggestType;
+      }
+      return biggestType ?? AlbumType.normal;
+    }
     if (tracks.length == 1) {
-      final isAlbum = leadingTrack.trackTo > 1 || leadingTrack.trackNo > 1;
+      final track = tracks.first;
+      final isAlbum = track.trackTo > 1 || track.trackNo > 1;
       if (!isAlbum) return AlbumType.single;
     }
     return AlbumType.normal;
   }
 
-  /// primary type comes first, ex: `single; live`.
-  static AlbumType _albumTypeOfReleaseType(String releaseType) {
-    final releaseTypeLower = releaseType.toLowerCase();
+  /// null for an additional type, ex: `live`.
+  static AlbumType? albumTypeOfReleaseType(String releaseTypeLower) {
+    if (releaseTypeLower == 'album') return AlbumType.normal;
     if (releaseTypeLower.startsWith('single')) return AlbumType.single;
     if (releaseTypeLower.startsWith('ep')) return AlbumType.ep;
-    return AlbumType.normal;
+    return null;
+  }
+
+  static Set<String> releaseTypesOfTracks(List<Track> tracks) {
+    final releaseTypes = <String>{};
+    String lastReleaseType = '';
+    for (final track in tracks) {
+      final releaseType = track.releaseType;
+      if (releaseType.isEmpty || releaseType == lastReleaseType) continue;
+      lastReleaseType = releaseType;
+      releaseTypes.addAll(splitReleaseType(releaseType));
+    }
+    return releaseTypes;
+  }
+
+  static List<String> splitReleaseType(String releaseType) {
+    final releaseTypeLower = releaseType.toLowerCase();
+    return FTagsMultiValues.splitJoined(releaseTypeLower) ?? [releaseTypeLower];
   }
 }
 
-extension TracksFromMaps on String {
+extension ArtistTracksFromMaps on ArtistIdentifier {
   List<Track> getArtistTracks() => Indexer.inst.mainMapArtists.value[this] ?? [];
 
   List<Track> getArtistTracksFor(MediaType type) {
@@ -1977,6 +1999,42 @@ extension TracksFromMaps on String {
 
   List<Track> getAlbumArtistTracks() => Indexer.inst.mainMapAlbumArtists.value[this] ?? [];
   List<Track> getComposerTracks() => Indexer.inst.mainMapComposer.value[this] ?? [];
+
+  /// an album without album artist belongs to whoever is credited on all of its tracks.
+  bool isAlbumArtistOf(List<Track> albumTracks) {
+    bool hasAlbumArtist = false;
+    bool isOnAllTracks = true;
+    for (final track in albumTracks) {
+      final trExt = track.toTrackExt();
+      if (trExt.hasUnknownAlbumArtist) {
+        isOnAllTracks = isOnAllTracks && _isOneOf(trExt.getArtists());
+        continue;
+      }
+      hasAlbumArtist = true;
+      final albumArtists = trExt.getAlbumArtists();
+      if (_isOneOf(albumArtists) || albumArtists.any(_isNamedInside)) return true;
+    }
+    return !hasAlbumArtist && isOnAllTracks;
+  }
+
+  bool _isOneOf(List<ArtistIdentifier> artists) {
+    final key = libraryKey;
+    return artists.any((artist) => artist.libraryKey == key);
+  }
+
+  /// a joined name the separators didn't split, ex: `Name & Other`.
+  bool _isNamedInside(ArtistIdentifier joinedArtist) {
+    final joinedName = joinedArtist.name.toLowerCase();
+    bool isInside(String ownName) {
+      final nameLower = ownName.toLowerCase();
+      return joinedName != nameLower && joinedName.contains(nameLower);
+    }
+
+    return isInside(name) || aliases.any(isInside);
+  }
+}
+
+extension TracksFromMaps on String {
   List<Track> getGenresTracks() => Indexer.inst.mainMapGenres.value[this] ?? [];
   List<Track> getStylesTracks() => Indexer.inst.mainMapStyles.value[this] ?? [];
   List<Track> getLanguagesTracks() => Indexer.inst.mainMapLanguages.value[this] ?? [];
@@ -2648,6 +2706,8 @@ extension TagFieldL10n on TagField {
     TagField.language => lang.language,
     TagField.recordLabel => lang.recordLabel,
     TagField.releaseType => lang.releaseType,
+    TagField.mbArtistId => 'MusicBrainz Artist ID',
+    TagField.mbAlbumArtistId => AlbumIdentifier.mbAlbumArtistId.toText(),
     TagField.country => lang.country,
     TagField.bpm => 'BPM',
     TagField.musicalKey => lang.musicalKey,
@@ -2685,6 +2745,8 @@ extension TagFieldL10n on TagField {
     TagField.language => MediaType.language.toIcon(),
     TagField.recordLabel => Broken.ticket,
     TagField.releaseType => Broken.cd,
+    TagField.mbArtistId => MediaType.artist.toIcon(),
+    TagField.mbAlbumArtistId => MediaType.albumArtist.toIcon(),
     TagField.country => Broken.house,
     TagField.bpm => Broken.alarm,
     TagField.musicalKey => Broken.musicnote,

@@ -149,8 +149,8 @@ void main() {
         trackOf(artist: 'Ben Folds', sortInfo: FTagsSortInfo.orNull(artist: 'Folds, Ben')),
       ];
       final resolver = SearchSortController.inst.getArtistsExtraTextResolver(MediaType.artist, GroupSortType.artistSort);
-      expect(resolver?.call('Ben Folds', benFoldsTracks), 'Folds, Ben');
-      expect(resolver?.call('Ben Folds', benFoldsTracks.sublist(0, 1)), isNull);
+      expect(resolver?.call(ArtistIdentifier('Ben Folds'), benFoldsTracks), 'Folds, Ben');
+      expect(resolver?.call(ArtistIdentifier('Ben Folds'), benFoldsTracks.sublist(0, 1)), isNull);
     });
 
     test('album artist and composer pages read their own single credits', () {
@@ -159,8 +159,8 @@ void main() {
       ];
       final albumArtistResolver = SearchSortController.inst.getArtistsExtraTextResolver(MediaType.albumArtist, GroupSortType.albumArtistSort);
       final composerResolver = SearchSortController.inst.getArtistsExtraTextResolver(MediaType.composer, GroupSortType.composerSort);
-      expect(albumArtistResolver?.call('Ben Folds', tracks), 'Folds, Ben');
-      expect(composerResolver?.call('Bach', tracks), 'Bach, Johann Sebastian');
+      expect(albumArtistResolver?.call(ArtistIdentifier('Ben Folds'), tracks), 'Folds, Ben');
+      expect(composerResolver?.call(ArtistIdentifier('Bach'), tracks), 'Bach, Johann Sebastian');
     });
 
     test('another sort tag on an artists page reads the group first track', () {
@@ -168,7 +168,7 @@ void main() {
         trackOf(artist: 'Ben Folds', album: 'Rockin', sortInfo: FTagsSortInfo.orNull(album: 'Rockin (sort)')),
       ];
       final resolver = SearchSortController.inst.getArtistsExtraTextResolver(MediaType.artist, GroupSortType.albumSort);
-      expect(resolver?.call('Ben Folds', tracks), 'Rockin (sort)');
+      expect(resolver?.call(ArtistIdentifier('Ben Folds'), tracks), 'Rockin (sort)');
     });
   });
 

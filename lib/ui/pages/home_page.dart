@@ -768,9 +768,9 @@ class _TracksHomePageState extends _HomePageStateBase<TrackWithDate, Track, Home
   }
 
   final _recentAlbums = <AlbumIdentifierWrapper>[];
-  final _recentArtists = <String>[];
+  final _recentArtists = <ArtistIdentifier>[];
   final _topRecentAlbums = <AlbumIdentifierWrapper, int>{};
-  final _topRecentArtists = <String, int>{};
+  final _topRecentArtists = <ArtistIdentifier, int>{};
 
   Map<AlbumIdentifierWrapper, int>? _recentlyAddedAlbumsDateAdded;
   Map<AlbumIdentifierWrapper, int>? _forgottenAlbumsLastListen;
@@ -813,11 +813,11 @@ class _TracksHomePageState extends _HomePageStateBase<TrackWithDate, Track, Home
     // -- Recent Artists --
     if (_recentArtists.isEmpty) {
       const maxCount = 25;
-      final addedLowercase = <String>{};
+      final addedKeys = <String>{};
       artistsLoop:
       for (final e in _recentListened) {
-        for (final artist in e.track.artistsList) {
-          if (addedLowercase.add(artist.toLowerCase())) {
+        for (final artist in e.track.toTrackExt().getArtists()) {
+          if (addedKeys.add(artist.libraryKey)) {
             _recentArtists.add(artist);
             if (_recentArtists.length >= maxCount) break artistsLoop;
           }
@@ -906,7 +906,7 @@ class _TracksHomePageState extends _HomePageStateBase<TrackWithDate, Track, Home
       }
 
       // -- Top Recent Artists --
-      for (var e in e.key.artistsList) {
+      for (var e in e.key.toTrackExt().getArtists()) {
         _topRecentArtists.update(e, (value) => value + listensCount, ifAbsent: () => listensCount);
       }
     }
@@ -1577,8 +1577,8 @@ class _ArtistsList extends StatelessWidget {
   final bool isLoading;
   final String title;
   final IconData mainIcon;
-  final List<String?> artists;
-  final int Function(String? artist)? listens;
+  final List<ArtistIdentifier?> artists;
+  final int Function(ArtistIdentifier? artist)? listens;
   final HomePageItems homepageItem;
 
   const _ArtistsList({
@@ -1613,8 +1613,8 @@ class _ArtistsList extends StatelessWidget {
             return ArtistCard(
               homepageItem: homepageItem,
               displayIcon: !isLoading,
-              name: a ?? '',
-              artist: a?.getArtistTracks() ?? [],
+              artist: a ?? ArtistIdentifier(''),
+              tracks: a?.getArtistTracks() ?? [],
               bottomCenterText: isLoading || listens == null ? null : "${listens!(a)}",
               additionalHeroTag: "$title$index",
               type: MediaType.artist,

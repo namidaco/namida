@@ -71,11 +71,13 @@ class NamidaOnTaps {
 
   static final historyListensNavigation = Rxn<HistoryListensNavigation>();
 
-  Future<void> onArtistTap(String name, MediaType type, [List<Track>? tracksPre]) async {
-    final tracks = tracksPre ?? name.getArtistTracksFor(type);
+  Future<void> onArtistTap(ArtistIdentifier artist, MediaType type, [List<Track>? tracksPre]) async {
+    final tracks = tracksPre ?? artist.getArtistTracksFor(type);
+    // -- the tracks of an own album can all be credited to other names
+    final albumArtistTracks = type == MediaType.artist ? artist.getAlbumArtistTracks() : const <Track>[];
 
     final albumIdsMap = <AlbumIdentifierWrapper, List<Track>>{};
-    for (final tr in tracks) {
+    for (final tr in tracks.followedBy(albumArtistTracks)) {
       for (var album in tr.albumsIdentifiersModified) {
         albumIdsMap[album] ??= album.getAlbumTracks();
       }
@@ -85,7 +87,7 @@ class NamidaOnTaps {
     final singlesAndEps = <MapEntry<AlbumIdentifierWrapper, List<Track>>>[];
     final extras = <MapEntry<AlbumIdentifierWrapper, List<Track>>>[];
     for (final a in albumIdsMap.entries) {
-      if (a.value.albumArtist.contains(name)) {
+      if (artist.isAlbumArtistOf(a.value)) {
         final listOfType = switch (a.key.getAlbumType()) {
           AlbumType.single || AlbumType.ep => singlesAndEps,
           AlbumType.normal => albums,
@@ -97,8 +99,7 @@ class NamidaOnTaps {
     }
 
     ArtistTracksPage(
-      name: name,
-      tracks: tracks,
+      artist: artist,
       albums: albums,
       singlesAndEps: singlesAndEps,
       extras: extras,
@@ -106,7 +107,7 @@ class NamidaOnTaps {
     ).navigate();
   }
 
-  void onArtistsTap(List<String> artists) {
+  void onArtistsTap(List<ArtistIdentifier> artists) {
     if (artists.length <= 1) {
       final artist = artists.firstOrNull;
       if (artist != null) onArtistTap(artist, MediaType.artist);
@@ -123,7 +124,7 @@ class NamidaOnTaps {
               .map(
                 (e) => CustomListTile(
                   icon: Broken.microphone,
-                  title: e,
+                  title: e.name,
                   onTap: () {
                     NamidaNavigator.inst.closeDialog();
                     onArtistTap(e, MediaType.artist);

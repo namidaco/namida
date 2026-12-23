@@ -9,13 +9,16 @@ import 'package:namida/class/route.dart';
 import 'package:namida/class/track.dart';
 import 'package:namida/controller/history_controller.dart';
 import 'package:namida/controller/indexer_controller.dart';
+import 'package:namida/controller/navigator_controller.dart';
 import 'package:namida/controller/scroll_search_controller.dart';
 import 'package:namida/controller/search_sort_controller.dart';
 import 'package:namida/controller/settings_controller.dart';
 import 'package:namida/core/dimensions.dart';
 import 'package:namida/core/enums.dart';
 import 'package:namida/core/extensions.dart';
+import 'package:namida/core/icon_fonts/broken_icons.dart';
 import 'package:namida/core/namida_converter_ext.dart';
+import 'package:namida/core/ntheme.dart';
 import 'package:namida/core/translations/language.dart';
 import 'package:namida/core/utils.dart';
 import 'package:namida/ui/widgets/custom_widgets.dart';
@@ -204,7 +207,9 @@ class AlbumsPage extends StatelessWidget with NamidaRouteWidget {
                     leftText = '${onlyShownAlbumType.toText()}: $countText';
                   }
 
-                  final chipIcon = onlyShownAlbumType?.toIcon() ?? MediaType.album.toIcon();
+                  final hasAdditionalFilter = settings.additionalReleaseTypesFilter.valueR.isNotEmpty;
+                  final albumTypeIcon = onlyShownAlbumType?.toIcon() ?? MediaType.album.toIcon();
+                  final chipIcon = hasAdditionalFilter ? Broken.filter : albumTypeIcon;
 
                   return ExpandableBox(
                     enableHero: enableHero,
@@ -217,7 +222,7 @@ class AlbumsPage extends StatelessWidget with NamidaRouteWidget {
                     leftTextIcon: MediaType.album.toIcon(),
                     leftWidgets: [
                       NamidaPopupWrapper(
-                        childrenDefault: _getSinglesAndAlbumsToggles,
+                        childrenDefault: _getReleaseTypesToggles,
                         childBuilder: (openMenu) => ExpandableBoxChip(
                           icon: chipIcon,
                           label: leftText,
@@ -243,13 +248,15 @@ class AlbumsPage extends StatelessWidget with NamidaRouteWidget {
     );
   }
 
-  List<NamidaPopupItem> _getSinglesAndAlbumsToggles() {
+  List<NamidaPopupItem> _getReleaseTypesToggles() {
+    void refreshAlbums() => SearchSortController.inst.searchMedia(LibraryTab.albums.textSearchController?.text ?? '', MediaType.album);
+
     final activeAlbumTypes = settings.activeAlbumTypes.value;
     NamidaPopupItem buildItem(AlbumType type) {
       final isActive = activeAlbumTypes[type] ?? true;
       void onTap() {
         settings.activeAlbumTypes.update((types) => types[type] = !isActive);
-        SearchSortController.inst.searchMedia(LibraryTab.albums.textSearchController?.text ?? '', MediaType.album);
+        refreshAlbums();
       }
 
       return NamidaPopupItem(
@@ -264,6 +271,52 @@ class AlbumsPage extends StatelessWidget with NamidaRouteWidget {
       );
     }
 
-    return AlbumType.values.map(buildItem).toFixedList();
+    final additionalReleaseTypesFilter = settings.additionalReleaseTypesFilter.value;
+    final additionalTypes = SearchSortController.getAdditionalReleaseTypes();
+    NamidaPopupItem buildAdditionalItem(String type) {
+      final isShown = additionalReleaseTypesFilter[type]; // -- null when not filtered
+      void toggle(bool newIsShown) {
+        settings.additionalReleaseTypesFilter.update((types) {
+          if (isShown == newIsShown) {
+            types.remove(type);
+          } else {
+            types[type] = newIsShown;
+          }
+        });
+        refreshAlbums();
+      }
+
+      return NamidaPopupItem(
+        icon: Broken.cd,
+        title: type.capitalizeFirst(),
+        hasDividerAbove: type == additionalTypes.first,
+        selected: isShown == true,
+        onTap: () => toggle(true),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            NamidaIconButton(
+              icon: Broken.minus_cirlce,
+              iconSize: 14.0,
+              iconColor: isShown == false ? NColors.secondary : const NColors(.icon, opacity: 0.4),
+              tooltip: () => lang.exclude,
+              onPressed: () {
+                NamidaNavigator.inst.popMenu();
+                toggle(false);
+              },
+            ),
+            NamidaCheckMark(
+              active: isShown == true,
+              size: 14.0,
+            ),
+          ],
+        ),
+      );
+    }
+
+    return [
+      ...AlbumType.values.map(buildItem),
+      ...additionalTypes.map(buildAdditionalItem),
+    ];
   }
 }

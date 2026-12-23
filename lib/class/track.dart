@@ -25,6 +25,7 @@ import 'package:namida/core/translations/language.dart';
 import 'package:namida/youtube/class/download_task_base.dart';
 
 part 'album_identifier_wrapper.dart';
+part 'artist_identifier.dart';
 
 class TrackWithDate extends Selectable<Map<String, dynamic>> with ItemWithDate, PlaylistItemWithDate {
   @override
@@ -927,8 +928,12 @@ extension TrackExtUtils on TrackExtended {
   bool get hasUnknownStyle => stylesList.isEmpty || stylesList.first == UnknownTags.STYLE;
   static bool hasUnknownMoods(List<String> moods) => moods.isEmpty || moods.first == UnknownTags.MOOD || moods.first == UnknownTags.GENRE; // cuz moods get parsed like genres
 
-  List<String> getKnownArtists() {
-    final artists = artistsList;
+  List<ArtistIdentifier> getArtists() => Indexer.inst.mainMapsGroup.artistIdentities.artistsOf(this);
+  List<ArtistIdentifier> getAlbumArtists() => Indexer.inst.mainMapsGroup.artistIdentities.albumArtistsOf(this);
+  List<ArtistIdentifier> getComposers() => composersList.map(ArtistIdentifier.new).toFixedList();
+
+  List<ArtistIdentifier> getKnownArtists() {
+    final artists = getArtists();
     if (!hasUnknownArtist) return artists;
     // -- the unknown one is always first, title feats come after it
     return artists.length > 1 ? artists.sublist(1) : const [];
@@ -1188,7 +1193,7 @@ extension TrackExtUtils on TrackExtended {
       gainData: tag.gainData ?? gainData,
       sortInfo: tag.sortInfo ?? sortInfo,
       multiValues: multiValues,
-      extraTags: tag.extraTags ?? extraTags,
+      extraTags: _mergeExtraTags(tag.extraTags),
       chapters: tag.chapters ?? chapters,
       hasNoEmbeddedArtwork: hasNoEmbeddedArtwork && !tag.artwork.hasArtwork,
 
@@ -1208,6 +1213,19 @@ extension TrackExtUtils on TrackExtended {
       serverFolder: serverFolder,
       serverVideos: serverVideos,
     );
+  }
+
+  Map<String, String>? _mergeExtraTags(Map<String, String>? editedTags) {
+    if (editedTags == null) return extraTags;
+    final merged = {...?extraTags};
+    for (final e in editedTags.entries) {
+      if (e.value.isEmpty) {
+        merged.remove(e.key);
+      } else {
+        merged[e.key] = e.value;
+      }
+    }
+    return merged.isEmpty ? null : merged;
   }
 
   TrackExtended rederive(SplitArtistGenreConfigsWrapper splitConfig) {

@@ -67,6 +67,7 @@ void main() {
         composer: s.composers.join(', '),
         composersList: s.composers,
         albumArtist: s.albumArtist,
+        albumArtistsList: [s.albumArtist],
         albumsList: [s.album],
         originalAlbum: s.album,
         albumsIdentifiersWrappers: AlbumIdentifierWrapper.fromAlbums(

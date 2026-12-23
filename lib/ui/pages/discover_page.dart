@@ -35,10 +35,10 @@ class DiscoverPage extends StatefulWidget with NamidaRouteWidget {
 }
 
 class _DiscoverNode {
-  final String name;
+  final ArtistIdentifier artist;
   final List<Track> tracks;
 
-  const _DiscoverNode({required this.name, required this.tracks});
+  const _DiscoverNode({required this.artist, required this.tracks});
 }
 
 class _DiscoverPageState extends State<DiscoverPage> {
@@ -85,15 +85,15 @@ class _DiscoverPageState extends State<DiscoverPage> {
     if (_shuffleSeed > 0 && pool.length > _nodesCount) pool.shuffle(math.Random(_shuffleSeed));
 
     final picked = pool.length > _nodesCount ? pool.sublist(0, _nodesCount) : pool;
-    final nodes = picked.map((e) => _DiscoverNode(name: e.key, tracks: e.value)).toList();
+    final nodes = picked.map((e) => _DiscoverNode(artist: e.key, tracks: e.value)).toList();
 
     _nodes = nodes;
     _edges = const [];
     if (nodes.length < 2) return;
 
-    final indexByName = <String, int>{};
+    final indexByKey = <String, int>{};
     for (int i = 0; i < nodes.length; i++) {
-      indexByName[nodes[i].name.toLowerCase()] = i;
+      indexByKey[nodes[i].artist.libraryKey] = i;
     }
 
     final albumBuckets = <AlbumIdentifierWrapper, List<int>>{};
@@ -120,8 +120,8 @@ class _DiscoverPageState extends State<DiscoverPage> {
           genres.add(genre.toLowerCase());
         }
         // -- a feature on the same track is the strongest signal there is.
-        for (final other in track.artistsList) {
-          final otherIndex = indexByName[other.toLowerCase()];
+        for (final other in track.getArtists()) {
+          final otherIndex = indexByKey[other.libraryKey];
           if (otherIndex != null) addScore(i, otherIndex, 4.0);
         }
       }
@@ -319,8 +319,8 @@ class _ArtistNode extends StatelessWidget {
   Widget build(BuildContext context) {
     final imageSize = extent * 0.7;
     return NamidaInkWell(
-      onTap: () => NamidaOnTaps.inst.onArtistTap(node.name, type, node.tracks),
-      onLongPress: () => NamidaDialogs.inst.showArtistDialog(node.name, type),
+      onTap: () => NamidaOnTaps.inst.onArtistTap(node.artist, type, node.tracks),
+      onLongPress: () => NamidaDialogs.inst.showArtistDialog(node.artist, type),
       enableSecondaryTap: true,
       borderRadius: 0.0,
       child: Column(
@@ -328,7 +328,7 @@ class _ArtistNode extends StatelessWidget {
           ContainerWithBorder(
             child: NetworkArtwork.orLocal(
               key: Key(node.tracks.pathToImage),
-              info: NetworkArtworkInfo.artist(node.name),
+              info: NetworkArtworkInfo.artist(node.artist),
               path: node.tracks.pathToImage,
               track: node.tracks.trackOfImage,
               thumbnailSize: imageSize,
@@ -343,7 +343,7 @@ class _ArtistNode extends StatelessWidget {
           const SizedBox(height: 3.0),
           Expanded(
             child: NamidaText(
-              node.name,
+              node.artist.name,
               textAlign: TextAlign.center,
               maxLines: 1,
               softWrap: false,

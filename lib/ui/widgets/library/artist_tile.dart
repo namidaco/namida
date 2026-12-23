@@ -11,7 +11,7 @@ import 'package:namida/ui/widgets/custom_widgets.dart';
 import 'package:namida/ui/widgets/network_artwork.dart';
 
 class ArtistTile extends StatelessWidget {
-  final String name;
+  final ArtistIdentifier artist;
   final List<Track> tracks;
   final Set<AlbumIdentifierWrapper> albums;
   final MediaType type;
@@ -19,7 +19,7 @@ class ArtistTile extends StatelessWidget {
 
   const ArtistTile({
     super.key,
-    required this.name,
+    required this.artist,
     required this.tracks,
     required this.albums,
     required this.type,
@@ -28,13 +28,14 @@ class ArtistTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final hero = 'artist_$name';
+    final name = artist.name;
+    final hero = 'artist_$artist';
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 4.0).add(const EdgeInsets.only(bottom: Dimensions.tileBottomMargin)),
       child: NamidaInkWell(
-        onTap: () => NamidaOnTaps.inst.onArtistTap(name, type, tracks),
-        onLongPress: () => NamidaDialogs.inst.showArtistDialog(name, type),
+        onTap: () => NamidaOnTaps.inst.onArtistTap(artist, type, tracks),
+        onLongPress: () => NamidaDialogs.inst.showArtistDialog(artist, type),
         enableSecondaryTap: true,
         child: SizedBox(
           height: Dimensions.artistTileItemExtent,
@@ -50,7 +51,7 @@ class ArtistTile extends StatelessWidget {
                       key: Key(tracks.pathToImage),
                       path: tracks.pathToImage,
                       track: tracks.trackOfImage,
-                      info: NetworkArtworkInfo.artist(name),
+                      info: NetworkArtworkInfo.artist(artist),
                       thumbnailSize: Dimensions.artistThumbnailSize,
                       borderRadius: 0,
                       forceSquared: true,
@@ -102,7 +103,7 @@ class ArtistTile extends StatelessWidget {
                 const SizedBox(width: 4.0),
                 MoreIcon(
                   padding: 6.0,
-                  onPressed: () => NamidaDialogs.inst.showArtistDialog(name, type),
+                  onPressed: () => NamidaDialogs.inst.showArtistDialog(artist, type),
                 ),
               ],
             ),

@@ -122,7 +122,7 @@ void main() {
 
     final stats = await StatsController.inst.local(DateRange(oldest: day, newest: day));
     expect(stats.totalListens, libraryTracks.length);
-    expect(stats.topArtists.map((e) => (e.key, e.count)), [('Artist', 7)]);
+    expect(stats.topArtists.map((e) => (e.key.name, e.count)), [('Artist', 7)]);
     expect(stats.topAlbums.map((e) => e.key), ['Album']);
     expect(stats.topGenres.map((e) => e.key), unorderedEquals(['Genre', 'Shared']));
     expect(stats.uniqueArtists, 1);

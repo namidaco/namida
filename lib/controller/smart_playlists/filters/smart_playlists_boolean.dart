@@ -59,7 +59,7 @@ final class SmartPlaylistRuleBoolean extends SmartPlaylistRuleBase<Null, Null, S
     return switch (source) {
       SmartPlaylistRuleFilterBooleanSource.isLossless => _booleanFn(track.isLossless),
       SmartPlaylistRuleFilterBooleanSource.isFavourite => _booleanFn(track.isFavourite),
-      SmartPlaylistRuleFilterBooleanSource.isSingle => _booleanFn(track.albumsIdentifiersModified.any((albumIdentifier) => albumIdentifier.isSingle())),
+      SmartPlaylistRuleFilterBooleanSource.isSingle => _booleanFn(track.albumsIdentifiersModified.any(context.isSingleAlbum)),
       SmartPlaylistRuleFilterBooleanSource.isExplicit => _booleanFn(track.explicitStatus?.isExplicit()),
     };
   }

@@ -189,9 +189,9 @@ void main() {
     );
     fillLibrary([track]);
     for (final (type, title, source) in [
-      (MediaType.artist, 'Artist', QueueSource.artist('Artist')),
-      (MediaType.albumArtist, 'Band', QueueSource.albumArtist('Band')),
-      (MediaType.composer, 'Writer', QueueSource.composer('Writer')),
+      (MediaType.artist, 'Artist', QueueSource.artist(ArtistIdentifier('Artist'))),
+      (MediaType.albumArtist, 'Band', QueueSource.albumArtist(ArtistIdentifier('Band'))),
+      (MediaType.composer, 'Writer', QueueSource.composer(ArtistIdentifier('Writer'))),
       (MediaType.genre, 'Rock', QueueSource.genre('Rock')),
       (MediaType.style, 'Style', QueueSource.style('Style')),
     ]) {

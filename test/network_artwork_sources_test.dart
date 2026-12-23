@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:namida/class/track.dart';
 import 'package:namida/controller/settings_controller.dart';
 import 'package:namida/core/constants.dart';
 import 'package:namida/core/enums.dart';
@@ -23,7 +24,7 @@ void main() {
 
   test('local only: picking an image enables the cache source and shows the saved image', () async {
     settings.imageSourceArtist.replace([LibraryImageSource.local]);
-    final info = NetworkArtworkInfo.artist('local only artist');
+    final info = NetworkArtworkInfo.artist(ArtistIdentifier('local only artist'));
     expect(info.isSavedImageAllowed(), isFalse);
 
     await info.toManager().setArtworkFile(null, pickedBytes);
@@ -36,7 +37,7 @@ void main() {
 
   test('removing a picked image leaves the sources as they are', () async {
     settings.imageSourceArtist.replace([LibraryImageSource.local]);
-    final info = NetworkArtworkInfo.artist('removed artist');
+    final info = NetworkArtworkInfo.artist(ArtistIdentifier('removed artist'));
 
     await info.toManager().setArtworkFile(null, null);
 
@@ -45,7 +46,7 @@ void main() {
 
   test('last.fm on: picking adds the cache source once', () async {
     settings.imageSourceArtist.replace([LibraryImageSource.lastfm, LibraryImageSource.local]);
-    final info = NetworkArtworkInfo.artist('lastfm artist');
+    final info = NetworkArtworkInfo.artist(ArtistIdentifier('lastfm artist'));
 
     await info.toManager().setArtworkFile(null, pickedBytes);
     await info.toManager().setArtworkFile(null, pickedBytes);
@@ -55,7 +56,7 @@ void main() {
 
   test('cache only: the saved image shows without allowing network fetches', () {
     settings.imageSourceArtist.replace([LibraryImageSource.cache]);
-    final info = NetworkArtworkInfo.artist('cache only artist');
+    final info = NetworkArtworkInfo.artist(ArtistIdentifier('cache only artist'));
     expect(info.isSavedImageAllowed(), isTrue);
     expect(info.isNetworkAllowed(), isFalse);
   });

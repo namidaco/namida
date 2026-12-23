@@ -209,12 +209,12 @@ void main() {
     final group = filled([t1, t2]);
     final t1Edited = trackOf(t1.path, artist: 'queen');
     group.updateTracksSync({t1Edited: t1}, albumIdentifiers);
-    expect(group.mainMapArtists.value['QUEEN'], unorderedEquals([t1.asTrack(), t2.asTrack()]));
+    expect(group.mainMapArtists.value[ArtistIdentifier('QUEEN')], unorderedEquals([t1.asTrack(), t2.asTrack()]));
 
     final single = trackOf(pathOf('m1${sep}single.mp3'), artist: 'muse');
     final singleGroup = filled([single]);
     singleGroup.updateTracksSync({trackOf(single.path, artist: 'Muse'): single}, albumIdentifiers);
-    expect(singleGroup.mainMapArtists.value.keys, ['Muse']);
+    expect(singleGroup.mainMapArtists.value.keys, [ArtistIdentifier('Muse')]);
   });
 
   test('a new track joins each of its medias once and reports its new folder', () {
@@ -227,8 +227,8 @@ void main() {
     expect(changes.hasNewKeys(MediaType.folderVideo), false);
     final albumsWithTrack = group.mainMapAlbums.value.entries.where((e) => e.value.contains(added.asTrack())).map((e) => e.key.album);
     expect(albumsWithTrack, unorderedEquals(['A', 'B']));
-    expect(group.mainMapArtists.value['X'], [added.asTrack()]);
-    expect(group.mainMapArtists.value['Y'], [added.asTrack()]);
+    expect(group.mainMapArtists.value[ArtistIdentifier('X')], [added.asTrack()]);
+    expect(group.mainMapArtists.value[ArtistIdentifier('Y')], [added.asTrack()]);
   });
 
   test('a new track joins a parent folder that had only subfolders', () {
@@ -360,7 +360,7 @@ void main() {
       group.updateTracksSync({added: null}, albumIdentifiers);
 
       expect(_CountingTrack.equalityChecks, 0);
-      final composerTracks = group.mainMapComposer.value[UnknownTags.COMPOSER]!;
+      final composerTracks = group.mainMapComposer.value[ArtistIdentifier(UnknownTags.COMPOSER)]!;
       expect(composerTracks.length, listed.length + 1);
       expect(composerTracks.last, added.asTrack());
     });
@@ -381,7 +381,7 @@ void main() {
       group.sortChangedSync(changes, sorters);
 
       expect(keyReads, lessThan(64));
-      final composerTracks = group.mainMapComposer.value[UnknownTags.COMPOSER]!;
+      final composerTracks = group.mainMapComposer.value[ArtistIdentifier(UnknownTags.COMPOSER)]!;
       final expected = composerTracks.toList()..sort((a, b) => a.path.compareTo(b.path));
       expect(composerTracks, expected);
       expect(composerTracks.length, listed.length + 1);
@@ -397,10 +397,10 @@ void main() {
       group.updateTracksSync(composerCleared, albumIdentifiers);
 
       expect(_CountingTrack.equalityChecks, lessThan(listed.length));
-      final composerTracks = group.mainMapComposer.value[UnknownTags.COMPOSER]!;
+      final composerTracks = group.mainMapComposer.value[ArtistIdentifier(UnknownTags.COMPOSER)]!;
       expect(composerTracks.length, allTracks.length);
       expect(composerTracks.toSet().length, allTracks.length);
-      expect(group.mainMapComposer.value['Comp'], isNull);
+      expect(group.mainMapComposer.value[ArtistIdentifier('Comp')], isNull);
     });
 
     test('a list that shrank under the limit in the same batch still lists a track once', () {
@@ -427,9 +427,9 @@ void main() {
       final second = trackOf(first.path);
       group.updateTracksSync({second: first}, albumIdentifiers);
 
-      final composerTracks = group.mainMapComposer.value[UnknownTags.COMPOSER]!;
+      final composerTracks = group.mainMapComposer.value[ArtistIdentifier(UnknownTags.COMPOSER)]!;
       expect(composerTracks.where((e) => e.path == first.path).length, 1);
-      expect(group.mainMapComposer.value['Comp'], isNull);
+      expect(group.mainMapComposer.value[ArtistIdentifier('Comp')], isNull);
       expect(group.mainMapFoldersTracks.value.values.single.length, listed.length + 1);
     });
   });

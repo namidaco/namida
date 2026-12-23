@@ -232,14 +232,14 @@ class _Adjacency {
 
 /// runs on the main isolate since tracks info lives there, yields every few ms so frames keep flowing.
 Future<_ArtistsMapInput?> _extractArtistsMapInput({
-  required List<String> names,
+  required List<ArtistIdentifier> artists,
   required List<List<Track>> tracksPerArtist,
   required bool Function() isCancelled,
 }) async {
-  final count = names.length;
-  final indexByName = HashMap<String, int>();
+  final count = artists.length;
+  final indexByKey = HashMap<String, int>();
   for (int i = 0; i < count; i++) {
-    indexByName[names[i].toLowerCase()] = i;
+    indexByKey[artists[i].libraryKey] = i;
   }
 
   final albumIdOf = HashMap<AlbumIdentifierWrapper, int>();
@@ -313,8 +313,8 @@ Future<_ArtistsMapInput?> _extractArtistsMapInput({
         }
       }
 
-      for (final artist in track.artistsList) {
-        final other = indexByName[artist.toLowerCase()];
+      for (final artist in track.getArtists()) {
+        final other = indexByKey[artist.libraryKey];
         if (other != null && other != i) {
           featurePairs
             ..add(i)

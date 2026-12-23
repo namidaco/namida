@@ -48,13 +48,44 @@ void main() {
 
   group('files', () {
     const extensions = ['mp3', 'wav', 'aiff', 'tta', 'flac', 'ogg', 'opus', 'm4a', 'wv', 'ape', 'mpc', 'wma', 'mka'];
-    const taglibReadsReversedExtensions = {'wma'};
 
     late Directory dir;
     setUp(() => dir = Directory.systemTemp.createTempSync('namida_extra_tags'));
     tearDown(() => dir.deleteSync(recursive: true));
 
     for (final ext in extensions) {
+      test('$ext: edited artist ids are written as separate values, paired with the artists tag and cleared', () async {
+        final path = '${dir.path}/rating.$ext';
+        File('test/fixtures/audio/rating.$ext').copySync(path);
+        final file = TagLibFile.open(path)!;
+        final properties = file.properties;
+        properties[TagLibField.artist] = ['A & B'];
+        properties[TagLibField.artists] = ['A', 'B'];
+        properties[TagLibField.MUSICBRAINZ_TRACKID] = [recordingId];
+        file.setProperties(properties);
+        expect(file.save(), isTrue);
+        file.close();
+
+        Future<Map<String, String>?> edit(Map<String, String> extraTags) async {
+          final tags = FTags.edit(path: path, artwork: FArtwork(), extraTags: extraTags);
+          expect(TagLibRes.writeSync(path, newPropertiesMap: tags.toTagLibMap(), ratingPercentage: null, artwork: null, chapters: null), isNull);
+          final res = await TagLibRes.read(path, extractArtwork: false);
+          return res!.toFAudioModel(artwork: null).tags.extraTags;
+        }
+
+        for (int i = 0; i < 2; i++) {
+          final extraTags = (await edit({TagLibField.MUSICBRAINZ_ARTISTID: '$artistId1;$artistId2'}))!;
+          expect(extraTags, {
+            TagLibField.artists: 'A; B',
+            TagLibField.MUSICBRAINZ_ARTISTID: '$artistId1; $artistId2',
+            TagLibField.MUSICBRAINZ_TRACKID: recordingId,
+          });
+        }
+
+        final cleared = await edit({TagLibField.MUSICBRAINZ_ARTISTID: ''});
+        expect(cleared!.keys, unorderedEquals([TagLibField.artists, TagLibField.MUSICBRAINZ_TRACKID]));
+      });
+
       test('$ext: every stored artist id is read', () async {
         final path = '${dir.path}/rating.$ext';
         File('test/fixtures/audio/rating.$ext').copySync(path);
@@ -70,10 +101,9 @@ void main() {
         final res = await TagLibRes.read(path, extractArtwork: false);
         final readArtistIds = res!.properties.propertiesMap[TagLibField.MUSICBRAINZ_ARTISTID];
         final extraTags = res.toFAudioModel(artwork: null).tags.extraTags;
-        final expectedArtistIds = taglibReadsReversedExtensions.contains(ext) ? [artistId2, artistId1] : [artistId1, artistId2];
-        expect(readArtistIds, expectedArtistIds);
+        expect(readArtistIds, [artistId1, artistId2]);
         expect(extraTags, {
-          TagLibField.MUSICBRAINZ_ARTISTID: expectedArtistIds.join('; '),
+          TagLibField.MUSICBRAINZ_ARTISTID: '$artistId1; $artistId2',
           TagLibField.MUSICBRAINZ_ALBUMARTISTID: albumArtistId,
           TagLibField.MUSICBRAINZ_TRACKID: recordingId,
         });

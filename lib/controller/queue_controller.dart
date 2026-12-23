@@ -744,16 +744,20 @@ class _LatestPlayedForSourceManager {
       final valueMap = map['p'];
       final item = _QueueSerializer.buildFromJson(type, valueMap);
       if (item != null) {
-        _mapRx.value[source] ??= item;
         final mt = map['_mt'] as int? ?? 0;
-        if (mt > 0) _modifiedTimesMap[source] ??= mt;
+        // -- an artist whose name changed has a row for each name
+        final isNewestRow = !_mapRx.value.containsKey(source) || mt > (_modifiedTimesMap[source] ?? 0);
+        if (isNewestRow) {
+          _mapRx.value[source] = item;
+          if (mt > 0) _modifiedTimesMap[source] = mt;
+        }
         if (source is QueueSource && source.s == QueueSourceEnum.album && _canBeLegacyAlbumSource(source)) {
           _legacyAlbumSources.add((source: source, dbKey: entry.key));
         }
       }
     }
     _mapRx.refresh();
-    if (Indexer.inst.mainMapsGroup.didFill) migrateLegacyAlbumSources();
+    if (Indexer.inst.mainMapsGroup.didFill) migrateSources();
     _markAllSortsDirty();
     _sortDirty();
   }
@@ -772,13 +776,17 @@ class _LatestPlayedForSourceManager {
   /// matches when `trimAll()` would change the text, `trim()` also strips U+0085.
   static final _untrimmedWhitespaceRegex = RegExp(r'^[\s\u0085]|[\s\u0085]$|\s\s|[^\S ]');
 
-  void migrateLegacyAlbumSources() async {
+  void migrateSources() {
+    _migrateLegacyAlbumSources();
+    migrateArtistSources();
+  }
+
+  void _migrateLegacyAlbumSources() async {
     if (_legacyAlbumSources.isEmpty) return;
 
     final albumsMap = Indexer.inst.mainMapAlbums.value;
     final unresolved = <_LegacyAlbumSource>[];
-    final legacyKeys = <String>[];
-    final migratedEntries = <MapEntry<String, Map<String, dynamic>>>[];
+    final moves = <_SourceMove>[];
     for (final legacy in _legacyAlbumSources) {
       final source = legacy.source;
       final item = _mapRx.value[source];
@@ -790,11 +798,41 @@ class _LatestPlayedForSourceManager {
         unresolved.add(legacy);
         continue;
       }
-      legacyKeys.add(legacy.dbKey);
-      _mapRx.value.remove(source);
+      moves.add((source: source, dbKey: legacy.dbKey, newSource: newSource));
+    }
+    _legacyAlbumSources
+      ..clear()
+      ..addAll(unresolved);
+    await _moveSources(moves);
+  }
+
+  /// an artist that got or lost its id is looked up by another source, the saved track tells which one.
+  void migrateArtistSources() async {
+    final libraryHasIds = Indexer.inst.mainMapsGroup.artistIdentities.hasIds;
+    final moves = <_SourceMove>[];
+    for (final e in _mapRx.value.entries) {
+      final source = e.key;
+      if (source is! QueueSource) continue;
+      final artist = source.artistIdentifier;
+      if (artist == null || (artist.mbId == null && !libraryHasIds)) continue;
+      final newSource = _resolveArtistSource(source, artist, e.value);
+      if (newSource != null) moves.add((source: source, dbKey: source.toDbKey(), newSource: newSource));
+    }
+    await _moveSources(moves);
+  }
+
+  Future<void> _moveSources(List<_SourceMove> moves) async {
+    if (moves.isEmpty) return;
+    final oldDbKeys = <String>[];
+    final migratedEntries = <MapEntry<String, Map<String, dynamic>>>[];
+    for (final move in moves) {
+      final source = move.source;
+      final newSource = move.newSource;
+      oldDbKeys.add(move.dbKey);
+      final item = _mapRx.value.remove(source);
       final mt = _modifiedTimesMap.remove(source) ?? 0;
       final existingMt = _modifiedTimesMap[newSource];
-      if (existingMt != null && existingMt >= mt) continue;
+      if (item == null || (existingMt != null && existingMt >= mt)) continue;
       _mapRx.value[newSource] = item;
       _modifiedTimesMap[newSource] = mt;
       final newDbKey = newSource.toDbKey();
@@ -805,14 +843,23 @@ class _LatestPlayedForSourceManager {
       });
       migratedEntries.add(newEntry);
     }
-    _legacyAlbumSources
-      ..clear()
-      ..addAll(unresolved);
-    if (legacyKeys.isEmpty) return;
 
     _mapRx.refresh();
     await _dBManager.putAll(migratedEntries, (e) => e);
-    await _dBManager.deleteBulk(legacyKeys);
+    await _dBManager.deleteBulk(oldDbKeys);
+  }
+
+  /// null when [source] is still an artist of [item], or can't be found in it.
+  static QueueSource? _resolveArtistSource(QueueSource source, ArtistIdentifier artist, Playable item) {
+    if (source.s == QueueSourceEnum.composer || item is! Selectable) return null;
+    final trackExt = item.track.toTrackExtOrNull();
+    if (trackExt == null) return null;
+    final isAlbumArtist = source.s == QueueSourceEnum.albumArtist;
+    final trackArtists = isAlbumArtist ? trackExt.getAlbumArtists() : trackExt.getArtists();
+    if (trackArtists.contains(artist)) return null;
+    final currentArtist = trackArtists.firstWhereEff((e) => e.name == artist.name || e.aliases.contains(artist.name));
+    if (currentArtist == null) return null;
+    return isAlbumArtist ? QueueSource.albumArtist(currentArtist) : QueueSource.artist(currentArtist);
   }
 
   static QueueSource? _resolveLegacyAlbumSource(QueueSource source, Playable item) {
@@ -1190,3 +1237,4 @@ class _QueueSerializer {
 }
 
 typedef _LegacyAlbumSource = ({QueueSource source, String dbKey});
+typedef _SourceMove = ({QueueSource source, String dbKey, QueueSource newSource});

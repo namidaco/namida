@@ -255,7 +255,7 @@ class _TestResolver extends HistoryStatsResolver<Track> {
   int durationSeconds(Track item) => unknownDurationTracks.contains(item) ? 0 : 180;
 
   @override
-  List<String> artists(Track item) => const ['Artist'];
+  List<ArtistIdentifier> artists(Track item) => [ArtistIdentifier('Artist')];
 
   @override
   List<String> genres(Track item) => const ['Genre'];

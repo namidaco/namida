@@ -20,6 +20,7 @@ class KeysSearchWrapper<T> {
     String? Function(T item)? subtitle,
     String? Function(T item)? titleSort,
     String? Function(T item)? subtitleSort,
+    List<String>? Function(T item)? titleAliases,
     List<String>? Function(T item)? extras,
     KeysSearchWeights? weights,
     required bool cleanup,
@@ -37,6 +38,11 @@ class KeysSearchWrapper<T> {
       );
     }
 
+    List<_Property>? propertiesOf(List<String>? texts) {
+      if (texts == null || texts.isEmpty) return null;
+      return texts.map(propertyOf).nonNulls.toFixedList();
+    }
+
     _Property? sortPropertyOf(_Property? mainProperty, String? sortText, {bool tryCutBeforeBrackets = false}) {
       if (mainProperty == null) return null;
       final sortProperty = propertyOf(sortText, tryCutBeforeBrackets: tryCutBeforeBrackets);
@@ -49,8 +55,8 @@ class KeysSearchWrapper<T> {
       final subtitleText = subtitle?.call(item);
       final titleSortText = titleSort?.call(item);
       final subtitleSortText = subtitleSort?.call(item);
+      final titleAliasesTexts = titleAliases?.call(item);
       final extrasTexts = extras?.call(item);
-      final extrasProperties = extrasTexts?.map(propertyOf).nonNulls.toFixedList();
       final titleProperty = propertyOf(titleText, tryCutBeforeBrackets: true);
       final subtitleProperty = propertyOf(subtitleText);
       return _SearchKey(
@@ -58,7 +64,8 @@ class KeysSearchWrapper<T> {
         subtitle: subtitleProperty,
         titleSort: sortPropertyOf(titleProperty, titleSortText, tryCutBeforeBrackets: true),
         subtitleSort: sortPropertyOf(subtitleProperty, subtitleSortText),
-        extras: extrasProperties,
+        titleAliases: propertiesOf(titleAliasesTexts),
+        extras: propertiesOf(extrasTexts),
         listensMultiplier: listensMultiplier,
       );
     }
@@ -172,6 +179,9 @@ class _SearchKey {
   final _Property? subtitle;
   final _Property? titleSort;
   final _Property? subtitleSort;
+
+  /// other names of the same item, count as much as [title].
+  final List<_Property>? titleAliases;
   final List<_Property>? extras;
   final int listensMultiplier;
 
@@ -180,6 +190,7 @@ class _SearchKey {
     required this.subtitle,
     required this.titleSort,
     required this.subtitleSort,
+    required this.titleAliases,
     required this.extras,
     required this.listensMultiplier,
   });

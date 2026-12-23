@@ -975,7 +975,7 @@ extension TRACKPLAYMODE on TrackPlayMode {
             searchQueue ??
                 (SearchSortController.inst.trackSearchTemp.value.isNotEmpty ? SearchSortController.inst.trackSearchTemp.value : SearchSortController.inst.trackSearchList.value),
           TrackPlayMode.trackAlbum => track.albumsIdentifiersModified.firstOrNull?.getAlbumTracks(),
-          TrackPlayMode.trackArtist => track.artistsList.firstOrNull?.getArtistTracks(),
+          TrackPlayMode.trackArtist => track.getArtists().firstOrNull?.getArtistTracks(),
           TrackPlayMode.trackGenre => track.genresList.firstOrNull?.getGenresTracks(),
           TrackPlayMode.trackStyle => track.stylesList.firstOrNull?.getStylesTracks(),
         } ??

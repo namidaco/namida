@@ -60,21 +60,17 @@ class SearchSortController extends SearchPortsProvider {
   final trackSearchList = <Track>[].obs;
   final albumSearchList = <AlbumIdentifierWrapper>[].obs;
   final playlistSearchList = <String>[].obs;
-  RxList<String> get artistSearchList => _searchMap[MediaType.artist]!;
+  final artistSearchList = <ArtistIdentifier>[].obs;
   RxList<String> get genreSearchList => _searchMap[MediaType.genre]!;
   RxList<String> get languageSearchList => _searchMap[MediaType.language]!;
 
   final _searchMap = <MediaType, RxList<String>>{
-    MediaType.artist: <String>[].obs,
     MediaType.genre: <String>[].obs,
     MediaType.language: <String>[].obs,
   };
 
   // -- Temporary lists, used for global search --
   final _searchMapTemp = <MediaType, RxList<String>>{
-    MediaType.artist: <String>[].obs,
-    MediaType.albumArtist: <String>[].obs,
-    MediaType.composer: <String>[].obs,
     MediaType.genre: <String>[].obs,
     MediaType.style: <String>[].obs,
     MediaType.language: <String>[].obs,
@@ -88,9 +84,9 @@ class SearchSortController extends SearchPortsProvider {
   final trackSearchTempLessRelevant = <Track>[].obs;
   final albumSearchTemp = <AlbumIdentifierWrapper>[].obs;
   final playlistSearchTemp = <String>[].obs;
-  RxList<String> get artistSearchTemp => _searchMapTemp[MediaType.artist]!;
-  RxList<String> get albumArtistSearchTemp => _searchMapTemp[MediaType.albumArtist]!;
-  RxList<String> get composerSearchTemp => _searchMapTemp[MediaType.composer]!;
+  final artistSearchTemp = <ArtistIdentifier>[].obs;
+  final albumArtistSearchTemp = <ArtistIdentifier>[].obs;
+  final composerSearchTemp = <ArtistIdentifier>[].obs;
   RxList<String> get genreSearchTemp => _searchMapTemp[MediaType.genre]!;
   RxList<String> get styleSearchTemp => _searchMapTemp[MediaType.style]!;
   RxList<String> get languageSearchTemp => _searchMapTemp[MediaType.language]!;
@@ -103,7 +99,14 @@ class SearchSortController extends SearchPortsProvider {
     MediaType.track => trackSearchTemp,
     MediaType.album => albumSearchTemp,
     MediaType.playlist => playlistSearchTemp,
+    MediaType.artist || MediaType.albumArtist || MediaType.composer => _artistsTempListOf(type),
     _ => _searchMapTemp[type]!,
+  };
+
+  RxList<ArtistIdentifier> _artistsTempListOf(MediaType type) => switch (type) {
+    MediaType.albumArtist => albumArtistSearchTemp,
+    MediaType.composer => composerSearchTemp,
+    _ => artistSearchTemp,
   };
 
   /// temp results lists start with their relevant matches, the rest show only when the section is expanded.
@@ -226,6 +229,8 @@ class SearchSortController extends SearchPortsProvider {
         _searchAlbums(text, temp: true);
       } else if (es == MediaType.playlist) {
         _searchPlaylists(text, temp: true);
+      } else if (es == MediaType.artist || es == MediaType.albumArtist || es == MediaType.composer) {
+        _searchArtists(type: es, text: text, temp: true);
       } else {
         _searchMediaType(type: es, text: text, temp: true);
       }
@@ -316,6 +321,8 @@ class SearchSortController extends SearchPortsProvider {
         albumSearchTemp.clear();
       case MediaType.playlist:
         playlistSearchTemp.clear();
+      case MediaType.artist || MediaType.albumArtist || MediaType.composer:
+        _artistsTempListOf(type).clear();
       default:
         _searchMapTemp[type]?.clear();
     }
@@ -361,7 +368,7 @@ class SearchSortController extends SearchPortsProvider {
       case MediaType.artist:
       case MediaType.albumArtist:
       case MediaType.composer:
-        _searchMediaType(type: settings.activeArtistType.value, text: text);
+        _searchArtists(type: settings.activeArtistType.value, text: text);
       case MediaType.genre:
       case MediaType.style:
         _searchMediaType(type: settings.activeGenreType.value, text: text);
@@ -443,23 +450,24 @@ class SearchSortController extends SearchPortsProvider {
     };
   }
 
-  Comparable Function(MapEntry<String, List<Track>>) _getArtistsAlbumsCountComparable(MediaType artistType) => switch (artistType) {
-    MediaType.albumArtist => (e) => -e.key.getAlbumArtistTracks().toUniqueAlbums().length,
-    MediaType.composer => (e) => -e.key.getComposerTracks().toUniqueAlbums().length,
-    _ => (e) => -e.key.getArtistTracks().toUniqueAlbums().length,
-  };
-
   static TrackSearchFilter _genreSearchFilterOf(MediaType genreType) => genreType == MediaType.style ? TrackSearchFilter.style : TrackSearchFilter.genre;
 
   static QueueSource Function(String name) _moodsTagsQueueSourceOf(MediaType type) => type == MediaType.tag ? QueueSource.tags : QueueSource.moods;
 
-  static Comparable Function(MapEntry<String, List<Track>>) _createLastPlayedComparable(QueueSource Function(String name) sourceOf) {
+  static Comparable Function(MapEntry<K, List<Track>>) _createLastPlayedComparable<K>(QueueSource Function(K key) sourceOf) {
     final latestPlayedForSource = QueueController.latestPlayedForSourceManager;
     return (e) => -(latestPlayedForSource.latestPlayedTime(sourceOf(e.key)) ?? 0);
   }
 
-  Comparable Function(MapEntry<String, List<Track>>)? _getArtistsSortingComparable(MediaType artistType, GroupSortType sortBy) {
+  Comparable Function(MapEntry<ArtistIdentifier, List<Track>>)? _getArtistsSortingComparable(MediaType artistType, GroupSortType sortBy) {
     if (sortBy == GroupSortType.lastPlayed) return _createLastPlayedComparable(QueueSource.artistFor(artistType));
+    if (sortBy == GroupSortType.albumsCount) return (e) => -e.value.toUniqueAlbums().length;
+    final fn = _getArtistsNamesSortingComparable(artistType, sortBy);
+    if (fn == null) return null;
+    return (e) => fn(MapEntry(e.key.name, e.value));
+  }
+
+  Comparable Function(MapEntry<String, List<Track>>)? _getArtistsNamesSortingComparable(MediaType artistType, GroupSortType sortBy) {
     if (artistType == MediaType.albumArtist && sortBy == GroupSortType.albumArtist) {
       return _getMediaSortingComparable(sortBy, overrideKey: GroupSortType.albumArtist, filter: TrackSearchFilter.albumartist);
     }
@@ -637,10 +645,10 @@ class SearchSortController extends SearchPortsProvider {
     return _wrapTracksExtraTextResolver(sort);
   }
 
-  String? Function(String artist, List<Track> tracks)? getArtistsExtraTextResolver(MediaType artistType, GroupSortType sort) {
+  String? Function(ArtistIdentifier artist, List<Track> tracks)? getArtistsExtraTextResolver(MediaType artistType, GroupSortType sort) {
     if (sort == GroupSortType.lastPlayed) return _createLastPlayedExtraTextResolver(QueueSource.artistFor(artistType));
     final pageNameSortTagOf = _pageNameSortTagResolverOf(sort, pageNameSort: GroupSortType.artistsNameOf(artistType));
-    if (pageNameSortTagOf != null) return pageNameSortTagOf;
+    if (pageNameSortTagOf != null) return (artist, tracks) => pageNameSortTagOf(artist.name, tracks);
     return _wrapTracksExtraTextResolver(sort);
   }
 
@@ -679,9 +687,9 @@ class SearchSortController extends SearchPortsProvider {
     return (key, tracks) => tracksResolver(tracks);
   }
 
-  static String? Function(String name, List<Track> tracks) _createLastPlayedExtraTextResolver(QueueSource Function(String name) sourceOf) {
+  static String? Function(K key, List<Track> tracks) _createLastPlayedExtraTextResolver<K>(QueueSource Function(K key) sourceOf) {
     final latestPlayedForSource = QueueController.latestPlayedForSourceManager;
-    return (name, tracks) => latestPlayedForSource.latestPlayedTime(sourceOf(name))?.dateFormattedOriginal;
+    return (key, tracks) => latestPlayedForSource.latestPlayedTime(sourceOf(key))?.dateFormattedOriginal;
   }
 
   String? Function(LocalPlaylist playlist)? getGroupSortExtraTextResolverPlaylist(GroupSortType sort) => switch (sort) {
@@ -767,14 +775,14 @@ class SearchSortController extends SearchPortsProvider {
     );
   }
 
-  String? Function(String artist)? getArtistsSortLabelResolver(MediaType artistType) {
+  String? Function(ArtistIdentifier artist)? getArtistsSortLabelResolver(MediaType artistType) {
     final sort = settings.groupSortingOf(artistType).entries.first.type;
     return _buildGroupSortLabelResolver(
       sort,
-      sortKey: _getArtistsSortingComparable(artistType, sort),
+      sortKey: _getArtistsNamesSortingComparable(artistType, sort),
       extraTextOf: getArtistsExtraTextResolver(artistType, sort),
       tracksOf: (artist) => artist.getArtistTracksFor(artistType),
-      nameOf: (artist) => artist,
+      nameOf: (artist) => artist.name,
     );
   }
 
@@ -950,9 +958,7 @@ class SearchSortController extends SearchPortsProvider {
   @override
   Future<SendPort?> Function() mediaTypeToPrepareFn(MediaType type) {
     return switch (type) {
-      MediaType.artist ||
-      MediaType.albumArtist ||
-      MediaType.composer ||
+      MediaType.artist || MediaType.albumArtist || MediaType.composer => () => _prepareArtistsPorts(type),
       MediaType.genre ||
       MediaType.style ||
       MediaType.language ||
@@ -1062,10 +1068,10 @@ class SearchSortController extends SearchPortsProvider {
         if (isTemp) {
           _onTempSearchEnded(MediaType.album, fetchedQuery);
           if (fetchedQuery == lastSearchText) {
-            final hiddenAlbumTypes = _hiddenAlbumTypes();
-            final (results, relevantCount) = hiddenAlbumTypes.isEmpty
+            final albumFilterTest = createAlbumFilterTest();
+            final (results, relevantCount) = albumFilterTest == null
                 ? (r.$1, r.$2)
-                : _whereKeepingRelevance(r.$1, r.$2, (album) => !hiddenAlbumTypes.contains(album.getAlbumType()));
+                : _whereKeepingRelevance(r.$1, r.$2, (album) => albumFilterTest(album.getAlbumTracks()));
             _setTempRelevance(MediaType.album, relevantCount, r.$3);
             albumSearchTemp.value = results;
           }
@@ -1114,11 +1120,7 @@ class SearchSortController extends SearchPortsProvider {
             // sortMedia(type);
           }
         } else {
-          final typeNomalize = type == MediaType.albumArtist || type == MediaType.composer
-              ? MediaType.artist
-              : type == MediaType.style
-              ? MediaType.genre
-              : type;
+          final typeNomalize = type == MediaType.style ? MediaType.genre : type;
           if (fetchedQuery == typeNomalize.toLibraryTab().textSearchController?.text) _searchMap[typeNomalize]?.value = r.$1;
         }
       },
@@ -1127,10 +1129,8 @@ class SearchSortController extends SearchPortsProvider {
         final entries = _getMediaEntries(type).toFixedList();
         final entriesTracks = entries.map((e) => e.value).toFixedList();
         final weights = _keysSearchWeightsOf(entriesTracks);
-        final sortTags = _mediaSortTagsOf(type);
         final params = (
           keys: entries.map((e) => e.key).toFixedList(),
-          sortTags: sortTags,
           weights: weights,
           cleanup: _shouldCleanup,
           keyIsPath: type == MediaType.folderMusic || type == MediaType.folderVideo || type == MediaType.folder,
@@ -1142,11 +1142,39 @@ class SearchSortController extends SearchPortsProvider {
     );
   }
 
+  Future<SendPort?> _prepareArtistsPorts(MediaType type) async {
+    return await super.preparePorts(
+      type: type,
+      onResult: (result) {
+        final (artists, relevantCount, bestScore, isTemp, fetchedQuery) = result as (List<ArtistIdentifier>, int, int, bool, String);
+        if (isTemp) {
+          _onTempSearchEnded(type, fetchedQuery);
+          if (fetchedQuery == lastSearchText) {
+            _setTempRelevance(type, relevantCount, bestScore);
+            _artistsTempListOf(type).value = artists;
+          }
+        } else {
+          if (fetchedQuery == LibraryTab.artists.textSearchController?.text) artistSearchList.value = artists;
+        }
+      },
+      isolateFunction: (itemsSendPort) async {
+        await HistoryController.inst.waitForHistoryAndMostPlayedLoad;
+        final artistsMap = Indexer.inst.getArtistMapFor(type).value;
+        final artistsTracks = artistsMap.values.toFixedList();
+        final params = (
+          artists: artistsMap.keys.toFixedList(),
+          sortTags: _artistsSortTagsOf(type),
+          weights: _keysSearchWeightsOf(artistsTracks),
+          cleanup: _shouldCleanup,
+          sendPort: itemsSendPort,
+        );
+        await Isolate.spawn(_searchArtistsIsolate, params);
+      },
+    );
+  }
+
   Iterable<MapEntry<String, List<Track>>> _getMediaEntries(MediaType type) {
     return switch (type) {
-      MediaType.artist => Indexer.inst.mainMapArtists.value.entries,
-      MediaType.albumArtist => Indexer.inst.mainMapAlbumArtists.value.entries,
-      MediaType.composer => Indexer.inst.mainMapComposer.value.entries,
       MediaType.genre => Indexer.inst.mainMapGenres.value.entries,
       MediaType.style => Indexer.inst.mainMapStyles.value.entries,
       MediaType.language => Indexer.inst.mainMapLanguages.value.entries,
@@ -1155,6 +1183,7 @@ class SearchSortController extends SearchPortsProvider {
       MediaType.folderVideo => Indexer.inst.mainMapFoldersVideos.toPathsEntries(),
       MediaType.mood => Indexer.inst.getTracksGroupedByMoods(sort: false).entries,
       MediaType.tag => Indexer.inst.getTracksGroupedByTags(sort: false).entries,
+      MediaType.artist || MediaType.albumArtist || MediaType.composer => const [],
       MediaType.rating || MediaType.track || MediaType.album || MediaType.playlist => const [],
     };
   }
@@ -1163,25 +1192,11 @@ class SearchSortController extends SearchPortsProvider {
     return KeysSearchWrapper.createWeights(groups, listensCount: (tracks) => tracks.getTotalListenCount(), tracksCount: (tracks) => tracks.length);
   }
 
-  static Map<String, String>? _mediaSortTagsOf(MediaType type) {
-    return switch (type) {
-      MediaType.artist => _groupsSortTagsOf(_singleArtistOf, (sortInfo) => sortInfo.artist),
-      MediaType.albumArtist => _groupsSortTagsOf(_singleAlbumArtistOf, (sortInfo) => sortInfo.albumArtist),
-      MediaType.composer => _groupsSortTagsOf(_singleComposerOf, (sortInfo) => sortInfo.composer),
-      MediaType.genre ||
-      MediaType.style ||
-      MediaType.language ||
-      MediaType.folder ||
-      MediaType.folderMusic ||
-      MediaType.folderVideo ||
-      MediaType.mood ||
-      MediaType.tag ||
-      MediaType.rating ||
-      MediaType.track ||
-      MediaType.album ||
-      MediaType.playlist => null,
-    };
-  }
+  static Map<String, String> _artistsSortTagsOf(MediaType artistType) => switch (artistType) {
+    MediaType.albumArtist => _groupsSortTagsOf(_singleAlbumArtistOf, (sortInfo) => sortInfo.albumArtist),
+    MediaType.composer => _groupsSortTagsOf(_singleComposerOf, (sortInfo) => sortInfo.composer),
+    _ => _groupsSortTagsOf(_singleArtistOf, (sortInfo) => sortInfo.artist),
+  };
 
   /// sort tag of each group, taken only from tracks that belong to one group, since a tag like `Choko & Someone` can't be split per name.
   static Map<K, String> _groupsSortTagsOf<K>(K? Function(TrackExtended trExt) singleKeyOf, String? Function(FTagsSortInfo sortInfo) sortTagOf) {
@@ -1258,9 +1273,33 @@ class SearchSortController extends SearchPortsProvider {
     sendPort.send(PortsProviderMessages.prepared);
   }
 
-  static Set<AlbumType> _hiddenAlbumTypes() {
+  /// null when nothing is filtered out.
+  static bool Function(List<Track> albumTracks)? createAlbumFilterTest() {
     final activeAlbumTypes = settings.activeAlbumTypes.value;
-    return AlbumType.values.where((e) => activeAlbumTypes[e] == false).toSet();
+    final additionalReleaseTypesFilter = settings.additionalReleaseTypesFilter.value;
+    if (additionalReleaseTypesFilter.isEmpty && !activeAlbumTypes.containsValue(false)) return null;
+    final hasRequiredTypes = additionalReleaseTypesFilter.containsValue(true);
+    return (albumTracks) {
+      final releaseTypes = AlbumsFromMaps.releaseTypesOfTracks(albumTracks);
+      final albumType = AlbumsFromMaps.albumTypeOf(albumTracks, releaseTypes);
+      if (activeAlbumTypes[albumType] == false) return false;
+      if (releaseTypes.any((type) => additionalReleaseTypesFilter[type] == false)) return false;
+      return !hasRequiredTypes || releaseTypes.any((type) => additionalReleaseTypesFilter[type] == true);
+    };
+  }
+
+  /// types in the library other than [AlbumType], ex: `live`. filtered ones are always listed so they can be turned off.
+  static List<String> getAdditionalReleaseTypes() {
+    final releaseTypes = settings.additionalReleaseTypesFilter.value.keys.toSet();
+    final splitTexts = <String>{''};
+    for (final trExt in Indexer.inst.allTracksMappedByPath.values) {
+      final releaseType = trExt.releaseType;
+      if (!splitTexts.add(releaseType)) continue;
+      for (final type in AlbumsFromMaps.splitReleaseType(releaseType)) {
+        if (AlbumsFromMaps.albumTypeOfReleaseType(type) == null) releaseTypes.add(type);
+      }
+    }
+    return releaseTypes.toFixedList()..sort();
   }
 
   static AlbumType? onlyShownAlbumTypeOf(Map<AlbumType, bool> activeAlbumTypes) {
@@ -1279,16 +1318,15 @@ class SearchSortController extends SearchPortsProvider {
   static int? _computeAlbumsOfOnlyShownTypeTotal() {
     final onlyShownAlbumType = onlyShownAlbumTypeOf(settings.activeAlbumTypes.value);
     if (onlyShownAlbumType == null) return null;
-    return Indexer.inst.mainMapAlbums.value.values.where((tracks) => AlbumsFromMaps.albumTypeOfTracks(tracks) == onlyShownAlbumType).length;
+    final albumFilterTest = createAlbumFilterTest();
+    final albums = Indexer.inst.mainMapAlbums.value.values;
+    return albumFilterTest == null ? albums.length : albums.where(albumFilterTest).length;
   }
 
   List<AlbumIdentifierWrapper> _modifyAlbumKeys(Iterable<AlbumIdentifierWrapper> original) {
-    final hiddenAlbumTypes = _hiddenAlbumTypes();
-
-    if (hiddenAlbumTypes.isEmpty) return original.toList();
-    if (hiddenAlbumTypes.length == AlbumType.values.length) return [];
-
-    return original.where((element) => !hiddenAlbumTypes.contains(element.getAlbumType())).toList();
+    final albumFilterTest = createAlbumFilterTest();
+    if (albumFilterTest == null) return original.toList();
+    return original.where((album) => albumFilterTest(album.getAlbumTracks())).toList();
   }
 
   void _searchAlbums(String text, {bool temp = false}) {
@@ -1315,11 +1353,7 @@ class SearchSortController extends SearchPortsProvider {
         _clearTempResults(type);
         _onTempSearchEnded(type, null);
       } else {
-        final typeNomalize = type == MediaType.albumArtist || type == MediaType.composer
-            ? MediaType.artist
-            : type == MediaType.style
-            ? MediaType.genre
-            : type;
+        final typeNomalize = type == MediaType.style ? MediaType.genre : type;
         typeNomalize.toLibraryTab().textSearchController?.clear();
         _searchMap[typeNomalize]?.value = _getMediaEntries(type).map((e) => e.key).toList();
       }
@@ -1328,6 +1362,23 @@ class SearchSortController extends SearchPortsProvider {
 
     if (temp) _onTempSearchStarted(type, text);
     final sendPortFuture = _prepareMediaPorts(type);
+    sendRequest(type, sendPortFuture, (text: text, temp: temp, isVideo: null));
+  }
+
+  void _searchArtists({required MediaType type, required String text, bool temp = false}) {
+    if (text == '') {
+      if (temp) {
+        _clearTempResults(type);
+        _onTempSearchEnded(type, null);
+      } else {
+        LibraryTab.artists.textSearchController?.clear();
+        artistSearchList.value = Indexer.inst.getArtistMapFor(type).value.keys.toList();
+      }
+      return;
+    }
+
+    if (temp) _onTempSearchStarted(type, text);
+    final sendPortFuture = _prepareArtistsPorts(type);
     sendRequest(type, sendPortFuture, (text: text, temp: temp, isVideo: null));
   }
 
@@ -1689,7 +1740,7 @@ class SearchSortController extends SearchPortsProvider {
 
     settings.updateGroupSorting(artistType, effectiveSorting);
 
-    _searchMediaType(type: artistType, text: LibraryTab.artists.textSearchController?.text ?? '');
+    _searchArtists(type: artistType, text: LibraryTab.artists.textSearchController?.text ?? '');
   }
 
   /// artists, album artists and composers share one sorting, its name and name sort tag entries follow [artistType].
@@ -1712,11 +1763,11 @@ class SearchSortController extends SearchPortsProvider {
     return sorting.copyWith(entries: entries);
   }
 
-  SortChainComparables<MapEntry<String, List<Track>>> _getArtistsComparables(MediaType artistType, SortChain<GroupSortType> sorting) {
+  SortChainComparables<MapEntry<ArtistIdentifier, List<Track>>> _getArtistsComparables(MediaType artistType, SortChain<GroupSortType> sorting) {
     final nameSort = GroupSortType.artistsNameOf(artistType);
     return SortChainComparables.of(
       sorting,
-      (sort) => sort == GroupSortType.albumsCount ? _getArtistsAlbumsCountComparable(artistType) : _getArtistsSortingComparable(artistType, sort),
+      (sort) => _getArtistsSortingComparable(artistType, sort),
       fallbacks: [nameSort, GroupSortType.year, GroupSortType.dateModified],
     );
   }
@@ -2010,29 +2061,10 @@ class SearchSortController extends SearchPortsProvider {
       cleanup: parameters.cleanup,
     );
 
-    StreamSubscription? streamSub;
-    streamSub = receivePort.listen((p) {
-      if (p == PortsProviderMessages.disposed) {
-        receivePort.close();
-        streamSub?.cancel();
-        return;
-      }
-      p as SearchRequest;
-      final text = p.text;
-      if (p.temp) {
-        final r = searchWrapper.filterRelevantFirst(text);
-        sendPort.send((r.results, r.relevantCount, r.bestScore, true, text));
-      } else {
-        final results = searchWrapper.filter(text);
-        sendPort.send((results, results.length, 0, false, text));
-      }
-    });
-
-    sendPort.send(PortsProviderMessages.prepared);
+    _answerKeysSearches(searchWrapper, receivePort, sendPort);
   }
 
-  static void _generalSearchIsolate(({List<String> keys, Map<String, String>? sortTags, KeysSearchWeights weights, bool cleanup, bool keyIsPath, SendPort sendPort}) parameters) {
-    final keyIsPath = parameters.keyIsPath;
+  static void _searchArtistsIsolate(({List<ArtistIdentifier> artists, Map<String, String> sortTags, KeysSearchWeights weights, bool cleanup, SendPort sendPort}) parameters) {
     final sendPort = parameters.sendPort;
     final sortTags = parameters.sortTags;
 
@@ -2040,13 +2072,34 @@ class SearchSortController extends SearchPortsProvider {
     sendPort.send(receivePort.sendPort);
 
     final searchWrapper = KeysSearchWrapper.init(
+      parameters.artists,
+      title: (artist) => artist.name,
+      titleSort: (artist) => sortTags[artist.name],
+      titleAliases: (artist) => artist.aliases,
+      weights: parameters.weights,
+      cleanup: parameters.cleanup,
+    );
+    _answerKeysSearches(searchWrapper, receivePort, sendPort);
+  }
+
+  static void _generalSearchIsolate(({List<String> keys, KeysSearchWeights weights, bool cleanup, bool keyIsPath, SendPort sendPort}) parameters) {
+    final keyIsPath = parameters.keyIsPath;
+    final sendPort = parameters.sendPort;
+
+    final receivePort = ReceivePort();
+    sendPort.send(receivePort.sendPort);
+
+    final searchWrapper = KeysSearchWrapper.init(
       parameters.keys,
       title: (key) => keyIsPath ? Folder.explicit(key).folderNameRaw : key,
-      titleSort: sortTags == null ? null : (key) => sortTags[key],
       weights: parameters.weights,
       cleanup: parameters.cleanup,
     );
 
+    _answerKeysSearches(searchWrapper, receivePort, sendPort);
+  }
+
+  static void _answerKeysSearches<K>(KeysSearchWrapper<K> searchWrapper, ReceivePort receivePort, SendPort sendPort) {
     StreamSubscription? streamSub;
     streamSub = receivePort.listen((p) {
       if (p == PortsProviderMessages.disposed) {

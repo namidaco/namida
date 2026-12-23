@@ -213,7 +213,9 @@ class FTags {
     'MUSICBRAINZ_TRACKID', 'MUSICBRAINZ_RELEASETRACKID', 'MUSICBRAINZ_ALBUMID', //
     'MUSICBRAINZ_RELEASEGROUPID', 'ACOUSTID_ID', 'ISRC', 'BARCODE', 'CATALOGNUMBER', //
   ];
-  static const _kExtraTagMultiValueKeys = ['MUSICBRAINZ_ARTISTID', 'MUSICBRAINZ_ALBUMARTISTID'];
+  static const _kExtraTagMultiValueKeys = [
+    TagLibField.MUSICBRAINZ_ARTISTID, TagLibField.MUSICBRAINZ_ALBUMARTISTID, TagLibField.artists, TagLibField.albumArtists, //
+  ];
 
   static Map<String, String>? pickExtraTags(Map<String, List<String>> properties) {
     Map<String, String>? picked;
@@ -369,6 +371,11 @@ class FTags {
 
   List<String>? _createList(String? value) => value == null ? null : List<String>.filled(1, value, growable: false);
 
+  static List<String> _splitExtraTag(String value) {
+    if (value.isEmpty) return const [];
+    return FTagsMultiValues.splitJoined(value) ?? [value];
+  }
+
   Map<String, List<String>> toTagLibMap() {
     final bpmText = bpm == 0 ? '' : bpm?.toString();
     final itunesAdvisory = this.itunesAdvisory;
@@ -415,6 +422,7 @@ class FTags {
       TagLibField.albumArtistSort: ?_createList(sortInfo?.albumArtist),
       TagLibField.artistSort: ?_createList(sortInfo?.artist),
       TagLibField.composerSort: ?_createList(sortInfo?.composer),
+      ...?extraTags?.map((key, value) => MapEntry(key, _splitExtraTag(value))),
     };
   }
 }

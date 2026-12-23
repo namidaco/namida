@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:namida/class/faudiomodel.dart';
 import 'package:namida/class/file_matcher.dart';
 import 'package:namida/class/split_config.dart';
+import 'package:namida/class/taglib_res.dart';
 import 'package:namida/class/track.dart';
 import 'package:namida/class/video.dart';
 import 'package:namida/controller/current_color.dart';
@@ -368,6 +369,8 @@ Future<void> _editSingleTrackTagsDialog(PhysicalMedia track, Color? colorScheme,
       TagField.language => TextEditingController(text: tags.language ?? ''),
       TagField.recordLabel => TextEditingController(text: tags.recordLabel ?? ''),
       TagField.releaseType => TextEditingController(text: tags.releaseType ?? ''),
+      TagField.mbArtistId => TextEditingController(text: tags.extraTags?[TagLibField.MUSICBRAINZ_ARTISTID]),
+      TagField.mbAlbumArtistId => TextEditingController(text: tags.extraTags?[TagLibField.MUSICBRAINZ_ALBUMARTISTID]),
       TagField.country => TextEditingController(text: tags.country ?? ''),
       TagField.bpm => TextEditingController(text: tags.bpm?.toString().toIf('', '0')),
       TagField.musicalKey => TextEditingController(text: tags.musicalKey ?? ''),
@@ -2839,6 +2842,8 @@ extension _TagFieldMultiEdit on TagField {
     TagField.language => trExt.language,
     TagField.recordLabel => trExt.label,
     TagField.releaseType => trExt.releaseType,
+    TagField.mbArtistId => trExt.extraTags?[TagLibField.MUSICBRAINZ_ARTISTID] ?? '',
+    TagField.mbAlbumArtistId => trExt.extraTags?[TagLibField.MUSICBRAINZ_ALBUMARTISTID] ?? '',
     TagField.bpm => _emptyIfZero(trExt.bpm ?? 0),
     TagField.musicalKey => trExt.musicalKey,
     TagField.explicit => trExt.explicitStatus?.toTagValue() ?? '',

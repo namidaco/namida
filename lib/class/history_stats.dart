@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:history_manager/history_manager.dart';
 
 import 'package:namida/class/past_time_zone_offsets.dart';
+import 'package:namida/class/track.dart';
 import 'package:namida/controller/listen_time_controller.dart';
 import 'package:namida/core/enums.dart';
 
@@ -15,10 +16,11 @@ abstract class HistoryStatsResolver<E> {
 
   /// 0 when unknown.
   int durationSeconds(E item);
-  List<String> artists(E item);
+  List<ArtistIdentifier> artists(E item);
   List<String> genres(E item);
   String? album(E item);
-  List<String> categoryKeys(E item, MediaType type) => const [];
+  List<Object> categoryKeys(E item, MediaType type) => const [];
+  String categoryName(Object categoryKey) => '';
 
   /// 0 when unknown.
   int releaseYear(E item) => 0;
@@ -131,7 +133,7 @@ class HistoryStatsSnapshot<E> {
   /// listens per calendar month, aggregated across years.
   final Int32List months;
   final List<StatsRankEntry<E>> topItems;
-  final List<StatsRankEntry<String>> topArtists;
+  final List<StatsRankEntry<ArtistIdentifier>> topArtists;
   final List<StatsRankEntry<String>> topGenres;
   final List<StatsRankEntry<String>> topAlbums;
   final int otherArtistsListens;
@@ -143,7 +145,7 @@ class HistoryStatsSnapshot<E> {
 
   /// most listened items first heard in this range.
   final List<StatsFirstListen<E>> newItemsTop;
-  final List<StatsRankEntry<String>> newArtistsTop;
+  final List<StatsRankEntry<ArtistIdentifier>> newArtistsTop;
   final StatsFirstListen<E>? oldestFavorite;
 
   /// distinct items, most plays in a single day first.
@@ -245,19 +247,19 @@ class HistoryStatsSnapshot<E> {
 
   StatsCategoryRank rankCategory(MediaType type, {int topCount = 20}) => _categoryRanks[type] ??= switch (type) {
     MediaType.genre => StatsCategoryRank(topGenres, otherGenresListens, uniqueGenres),
-    MediaType.artist => StatsCategoryRank(topArtists, otherArtistsListens, uniqueArtists),
+    MediaType.artist => StatsCategoryRank(topArtists.map((e) => StatsRankEntry(e.key.name, e.count)).toList(), otherArtistsListens, uniqueArtists),
     _ => _computeCategoryRank(type, topCount),
   };
 
   StatsCategoryRank _computeCategoryRank(MediaType type, int topCount) {
-    final map = <String, int>{};
+    final map = <Object, int>{};
     for (final e in itemListens.entries) {
       for (final k in resolver.categoryKeys(e.key, type)) {
-        if (k.isEmpty) continue;
         map[k] = (map[k] ?? 0) + e.value;
       }
     }
-    final list = map.entries.map((e) => StatsRankEntry(e.key, e.value)).toList();
+    map.removeWhere((key, _) => resolver.categoryName(key).isEmpty);
+    final list = map.entries.map((e) => StatsRankEntry(resolver.categoryName(e.key), e.value)).toList();
     list.sort((a, b) => b.count.compareTo(a.count));
     int other = 0;
     if (list.length > topCount) {
@@ -423,7 +425,7 @@ class HistoryStatsSnapshot<E> {
     if (obsessions.length > maxObsessionsCount) obsessions.length = maxObsessionsCount;
 
     // ---- per unique item aggregation ----
-    final artistsCount = <String, int>{};
+    final artistsCount = <ArtistIdentifier, int>{};
     final genresCount = <String, int>{};
     final albumsCount = <String, int>{};
     final rangeStartMS = HistoryManager.daysSince1970ToMilliseconds(firstDay);
@@ -444,7 +446,7 @@ class HistoryStatsSnapshot<E> {
     E? oldestFavItem;
     int oldestFavMS = 0;
     int oldestFavCount = 0;
-    final artistsInRange = <String>{};
+    final artistsInRange = <ArtistIdentifier>{};
 
     int itemIndex = 0;
     for (final e in counts.entries) {
@@ -540,9 +542,9 @@ class HistoryStatsSnapshot<E> {
 
     // ---- new artists need all-time first listen per artist ----
     int newArtists = 0;
-    var newArtistsTop = const <StatsRankEntry<String>>[];
+    var newArtistsTop = const <StatsRankEntry<ArtistIdentifier>>[];
     if (artistsInRange.isNotEmpty) {
-      final artistFirstMS = <String, int>{};
+      final artistFirstMS = <ArtistIdentifier, int>{};
       for (final e in allTimeListens.entriesSortedByValue) {
         final firstMS = e.value.firstOrNull;
         if (firstMS == null || firstMS >= rangeStartMS) continue;
@@ -553,7 +555,7 @@ class HistoryStatsSnapshot<E> {
       }
       newArtists = artistsInRange.length - artistFirstMS.length;
       if (newArtists > 0) {
-        final list = <StatsRankEntry<String>>[];
+        final list = <StatsRankEntry<ArtistIdentifier>>[];
         for (final a in artistsInRange) {
           if (!artistFirstMS.containsKey(a)) list.add(StatsRankEntry(a, artistsCount[a] ?? 0));
         }
@@ -766,7 +768,7 @@ class HistoryStatsSnapshot<E> {
     }
   }
 
-  static int _sumValues(Map<String, int> m) {
+  static int _sumValues(Map<Object, int> m) {
     int s = 0;
     for (final v in m.values) {
       s += v;

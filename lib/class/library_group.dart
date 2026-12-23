@@ -1,3 +1,4 @@
+import 'package:namida/class/artist_identities.dart';
 import 'package:namida/class/folder.dart';
 import 'package:namida/class/library_item_map.dart';
 import 'package:namida/class/sort_chain.dart';
@@ -10,7 +11,10 @@ import 'package:namida/core/utils.dart';
 class LibraryGroup<T extends Track> {
   bool didFill = false;
 
+  ArtistIdentities artistIdentities = ArtistIdentities.of(const []);
+
   void updateFrom(LibraryGroup other) {
+    artistIdentities = other.artistIdentities;
     mainMapAlbums.update(other.mainMapAlbums);
     mainMapArtists.update(other.mainMapArtists);
     mainMapAlbumArtists.update(other.mainMapAlbumArtists);
@@ -26,9 +30,9 @@ class LibraryGroup<T extends Track> {
   }
 
   final mainMapAlbums = LibraryItemMapRaw<AlbumIdentifierWrapper>(equals: (item1, item2) => item1 == item2, hashCode: (p0) => p0.hashCode);
-  final mainMapArtists = LibraryItemMap();
-  final mainMapAlbumArtists = LibraryItemMap();
-  final mainMapComposer = LibraryItemMap();
+  final mainMapArtists = LibraryArtistsMap();
+  final mainMapAlbumArtists = LibraryArtistsMap();
+  final mainMapComposer = LibraryArtistsMap();
   final mainMapGenres = LibraryItemMap();
   final mainMapStyles = LibraryItemMap();
   final mainMapLanguages = LibraryItemMap();
@@ -36,7 +40,14 @@ class LibraryGroup<T extends Track> {
   final mainMapFoldersTracks = <Folder, List<T>>{}.obs;
   final mainMapFoldersVideos = <VideoFolder, List<Video>>{}.obs;
 
-  void fillAll(List<T> allTracks, TrackExtended Function(T tr) trackToExtended, List<AlbumIdentifier> albumIdentifier) {
+  void fillAll(
+    List<T> allTracks,
+    TrackExtended Function(T tr) trackToExtended,
+    List<AlbumIdentifier> albumIdentifier, {
+    ArtistIdentities? artistIdentities,
+  }) {
+    final identities = artistIdentities ?? ArtistIdentities.of(allTracks.map(trackToExtended));
+    this.artistIdentities = identities;
     final mainMapAlbums = this.mainMapAlbums.value..clear();
     final mainMapArtists = this.mainMapArtists.value..clear();
     final mainMapAlbumArtists = this.mainMapAlbumArtists.value..clear();
@@ -58,18 +69,18 @@ class LibraryGroup<T extends Track> {
       }
 
       // -- Assigning Artists
-      for (var artist in trExt.artistsList) {
-        _addOnce(mainMapArtists, artist, tr);
+      for (var name in trExt.artistsList) {
+        _addOnce(mainMapArtists, identities.artistOf(trExt, name), tr);
       }
 
       // -- Assigning Album Artist
-      for (var albumArtist in trExt.albumArtistsList) {
-        _addOnce(mainMapAlbumArtists, albumArtist, tr);
+      for (var name in trExt.albumArtistsList) {
+        _addOnce(mainMapAlbumArtists, identities.albumArtistOf(trExt, name), tr);
       }
 
       // -- Assigning Composers
-      for (var composer in trExt.composersList) {
-        _addOnce(mainMapComposer, composer, tr);
+      for (var name in trExt.composersList) {
+        _addOnce(mainMapComposer, ArtistIdentifier(name), tr);
       }
 
       // -- Assigning Genres
@@ -183,9 +194,13 @@ class LibraryGroup<T extends Track> {
       final newAlbums = newtr.getAlbumsIdentifiersModified(albumIdentifier);
       final oldAlbums = oldtr?.getAlbumsIdentifiersModified(albumIdentifier);
       changes._updateKeys(MediaType.album, mainMapAlbums, newAlbums, oldAlbums, newTrack, oldTrack, isSameTrack);
-      changes._updateKeys(MediaType.artist, mainMapArtists, newtr.artistsList, oldtr?.artistsList, newTrack, oldTrack, isSameTrack);
-      changes._updateKeys(MediaType.albumArtist, mainMapAlbumArtists, newtr.albumArtistsList, oldtr?.albumArtistsList, newTrack, oldTrack, isSameTrack);
-      changes._updateKeys(MediaType.composer, mainMapComposer, newtr.composersList, oldtr?.composersList, newTrack, oldTrack, isSameTrack);
+      final newArtists = artistIdentities.artistsOf(newtr);
+      final oldArtists = oldtr == null ? null : artistIdentities.artistsOf(oldtr);
+      changes._updateKeys(MediaType.artist, mainMapArtists, newArtists, oldArtists, newTrack, oldTrack, isSameTrack);
+      final newAlbumArtists = artistIdentities.albumArtistsOf(newtr);
+      final oldAlbumArtists = oldtr == null ? null : artistIdentities.albumArtistsOf(oldtr);
+      changes._updateKeys(MediaType.albumArtist, mainMapAlbumArtists, newAlbumArtists, oldAlbumArtists, newTrack, oldTrack, isSameTrack);
+      changes._updateKeys(MediaType.composer, mainMapComposer, newtr.getComposers(), oldtr?.getComposers(), newTrack, oldTrack, isSameTrack);
       changes._updateKeys(MediaType.genre, mainMapGenres, newtr.genresList, oldtr?.genresList, newTrack, oldTrack, isSameTrack);
       changes._updateKeys(MediaType.style, mainMapStyles, newtr.stylesList, oldtr?.stylesList, newTrack, oldTrack, isSameTrack);
       changes._updateKeys(MediaType.language, mainMapLanguages, newtr.languagesList, oldtr?.languagesList, newTrack, oldTrack, isSameTrack);
@@ -207,6 +222,33 @@ class LibraryGroup<T extends Track> {
       changes._updateKey(MediaType.folderMusic, mainMapFoldersTracks, newMusicFolder, oldMusicFolder, newMusic, oldMusic, isSameTrack);
     }
 
+    changes._longListsSets.clear();
+    return changes;
+  }
+
+  /// moves the tracks that belong to other artists now, the ids of one track can also split or merge the artists of others.
+  LibraryGroupChanges updateArtistIdentities(List<T> allTracks, TrackExtended Function(T tr) trackToExtended, [LibraryGroupChanges? previousChanges]) {
+    final changes = previousChanges ?? LibraryGroupChanges._();
+    final oldIdentities = artistIdentities;
+    final newIdentities = ArtistIdentities.of(allTracks.map(trackToExtended));
+    if (newIdentities.isSameAs(oldIdentities)) return changes;
+    artistIdentities = newIdentities;
+
+    for (final tr in allTracks) {
+      final trExt = trackToExtended(tr);
+      final didArtistsChange = trExt.artistsList.any((name) => newIdentities.artistOf(trExt, name) != oldIdentities.artistOf(trExt, name));
+      if (didArtistsChange) {
+        changes._updateKeys(MediaType.artist, mainMapArtists.value, newIdentities.artistsOf(trExt), oldIdentities.artistsOf(trExt), tr, tr, true);
+      }
+      final didAlbumArtistsChange = trExt.albumArtistsList.any((name) => newIdentities.albumArtistOf(trExt, name) != oldIdentities.albumArtistOf(trExt, name));
+      if (didAlbumArtistsChange) {
+        changes._updateKeys(MediaType.albumArtist, mainMapAlbumArtists.value, newIdentities.albumArtistsOf(trExt), oldIdentities.albumArtistsOf(trExt), tr, tr, true);
+      }
+    }
+    for (final artist in newIdentities.changedSince(oldIdentities)) {
+      changes._replaceKey(MediaType.artist, mainMapArtists.value, artist);
+      changes._replaceKey(MediaType.albumArtist, mainMapAlbumArtists.value, artist);
+    }
     changes._longListsSets.clear();
     return changes;
   }
@@ -349,16 +391,16 @@ class LibraryGroup<T extends Track> {
               takeOut(mainMapAlbums.value[album], tr);
             }
           case MediaType.artist:
-            for (final artist in trExt.artistsList) {
-              takeOut(mainMapArtists.value[artist], tr);
+            for (final name in trExt.artistsList) {
+              takeOut(mainMapArtists.value[artistIdentities.artistOf(trExt, name)], tr);
             }
           case MediaType.albumArtist:
-            for (final albumArtist in trExt.albumArtistsList) {
-              takeOut(mainMapAlbumArtists.value[albumArtist], tr);
+            for (final name in trExt.albumArtistsList) {
+              takeOut(mainMapAlbumArtists.value[artistIdentities.albumArtistOf(trExt, name)], tr);
             }
           case MediaType.composer:
-            for (final composer in trExt.composersList) {
-              takeOut(mainMapComposer.value[composer], tr);
+            for (final name in trExt.composersList) {
+              takeOut(mainMapComposer.value[ArtistIdentifier(name)], tr);
             }
           case MediaType.genre:
             for (final genre in trExt.genresList) {
@@ -554,6 +596,14 @@ class LibraryGroupChanges {
       list.add(track);
       _onAppended(list);
     }
+    (_modifiedKeys[type] ??= <Object?>{}).add(key);
+  }
+
+  /// for a [key] equal to the stored one but with other details.
+  void _replaceKey<K, E>(MediaType type, Map<K, List<E>> map, K key) {
+    final list = map.remove(key);
+    if (list == null) return;
+    map[key] = list;
     (_modifiedKeys[type] ??= <Object?>{}).add(key);
   }
 

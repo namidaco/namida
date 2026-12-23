@@ -5,6 +5,7 @@ import 'package:flutter_staggered_animations/flutter_staggered_animations.dart';
 
 import 'package:namida/class/count_per_row.dart';
 import 'package:namida/class/route.dart';
+import 'package:namida/class/track.dart';
 import 'package:namida/controller/history_controller.dart';
 import 'package:namida/controller/indexer_controller.dart';
 import 'package:namida/controller/scroll_search_controller.dart';
@@ -29,7 +30,7 @@ class ArtistsPage extends StatelessWidget with NamidaRouteWidget {
   @override
   RouteType get route => RouteType.PAGE_artists;
 
-  final RxList<String>? artists;
+  final RxList<ArtistIdentifier>? artists;
   final CountPerRow countPerRow;
   final bool animateTiles;
   final bool enableHero;
@@ -137,7 +138,7 @@ class ArtistsPage extends StatelessWidget with NamidaRouteWidget {
                                   allowTilting: true,
                                   child: ArtistTile(
                                     tracks: tracks,
-                                    name: artist,
+                                    artist: artist,
                                     albums: tracks.toUniqueAlbums(),
                                     type: artistType,
                                     extraText: extraTextResolver?.call(artist, tracks),
@@ -170,8 +171,8 @@ class ArtistsPage extends StatelessWidget with NamidaRouteWidget {
                                       position: i,
                                       shouldAnimate: _shouldAnimate,
                                       child: ArtistCard(
-                                        name: artist,
-                                        artist: tracks,
+                                        artist: artist,
+                                        tracks: tracks,
                                         type: artistType,
                                         bottomCenterText: extraTextResolver?.call(artist, tracks),
                                         width: cardWidth,

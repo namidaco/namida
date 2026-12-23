@@ -47,7 +47,6 @@ void main() {
 
   group('files', () {
     const extensions = ['mp3', 'wav', 'aiff', 'tta', 'flac', 'ogg', 'opus', 'm4a', 'wv', 'ape', 'mpc', 'wma', 'mka'];
-    const taglibReadsReversedExtensions = {'wma'};
 
     late Directory dir;
     setUp(() => dir = Directory.systemTemp.createTempSync('namida_release_type'));
@@ -80,8 +79,7 @@ void main() {
         final multiPath = copyFixture(ext, ['album', 'compilation']);
         expect(await readStored(multiPath), hasLength(2));
         expect(writeReleaseType(multiPath, 'album; live'), isNull);
-        final expectedValues = taglibReadsReversedExtensions.contains(ext) ? ['live', 'album'] : ['album', 'live'];
-        expect(await readStored(multiPath), expectedValues);
+        expect(await readStored(multiPath), ['album', 'live']);
 
         final singlePath = copyFixture(ext, ['album']);
         expect(writeReleaseType(singlePath, 'album; live'), isNull);

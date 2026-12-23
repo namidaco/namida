@@ -84,7 +84,7 @@ Future<void> showGeneralPopupDialog(
   bool extractColor = true,
   bool isCircle = false,
   Object? errorPlayingTrack,
-  String? artistToAddFrom,
+  ArtistIdentifier? artistToAddFrom,
   AlbumIdentifierWrapper? albumToAddFrom,
   String? heroTag,
   IconData? trailingIcon,
@@ -168,7 +168,7 @@ Future<void> showGeneralPopupDialog(
 
   /// name, identifier
   final Set<AlbumIdentifierWrapper> availableAlbums = tracks.toUniqueAlbums();
-  final List<String> availableArtists = tracks.mappedUniquedList((e) => e.toTrackExt().artistsList);
+  final List<ArtistIdentifier> availableArtists = tracks.mappedUniquedList((e) => e.toTrackExt().getArtists());
   final List<Folder> availableFolders = folder != null ? [folder] : tracks.mapAsPhysical().mappedUniqued((e) => e.folder);
 
   final Iterable<YoutubeID> availableYoutubeIDs = tracks.map((e) => YoutubeID(id: e.youtubeID, playlistID: null)).where((element) => element.id.isNotEmpty);
@@ -1310,7 +1310,7 @@ Future<void> showGeneralPopupDialog(
                                 SmallListTile(
                                   color: colorDelightened,
                                   compact: true,
-                                  title: lang.addMoreFromToQueue(media: '"$artistToAddFrom"'),
+                                  title: lang.addMoreFromToQueue(media: '"${artistToAddFrom.name}"'),
                                   icon: Broken.microphone,
                                   onTap: () {
                                     NamidaNavigator.inst.closeDialog();
@@ -1330,7 +1330,7 @@ Future<void> showGeneralPopupDialog(
                                   color: colorDelightened,
                                   compact: true,
                                   title: lang.goToArtist,
-                                  subtitle: availableArtists.first,
+                                  subtitle: availableArtists.first.name,
                                   icon: Broken.microphone,
                                   onTap: () => NamidaOnTaps.inst.onArtistTap(availableArtists.first, MediaType.artist),
                                   trailing: NamidaIconButton(
@@ -1362,7 +1362,7 @@ Future<void> showGeneralPopupDialog(
                                         items: () => availableArtists.map(
                                           (e) => NamidaPopupItem(
                                             icon: Broken.microphone,
-                                            title: e,
+                                            title: e.name,
                                             onTap: () => Player.inst.addToQueue(e.getArtistTracks(), insertNext: true, insertionType: QueueInsertionType.moreArtist),
                                           ),
                                         ),
@@ -1376,7 +1376,7 @@ Future<void> showGeneralPopupDialog(
                                       children: [
                                         ...availableArtists.map(
                                           (e) => _SmallUnderlinedChip(
-                                            text: e,
+                                            text: e.name,
                                             onTap: () => NamidaOnTaps.inst.onArtistTap(e, MediaType.artist),
                                             onLongPress: () => Player.inst.addToQueue(e.getArtistTracks(), insertNext: true, insertionType: QueueInsertionType.moreArtist),
                                           ),

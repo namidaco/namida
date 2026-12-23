@@ -10,8 +10,8 @@ import 'package:namida/ui/widgets/custom_widgets.dart';
 import 'package:namida/ui/widgets/network_artwork.dart';
 
 class ArtistCard extends StatelessWidget {
-  final String name;
-  final List<Track> artist;
+  final ArtistIdentifier artist;
+  final List<Track> tracks;
   final bool displayIcon;
   final String? bottomCenterText;
   final String additionalHeroTag;
@@ -22,8 +22,8 @@ class ArtistCard extends StatelessWidget {
 
   const ArtistCard({
     super.key,
-    required this.name,
     required this.artist,
+    required this.tracks,
     this.displayIcon = true,
     this.bottomCenterText,
     this.additionalHeroTag = '',
@@ -35,15 +35,16 @@ class ArtistCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final hero = 'artist_$name$additionalHeroTag';
-    final imagePath = artist.pathToImage;
+    final name = artist.name;
+    final hero = 'artist_$artist$additionalHeroTag';
+    final imagePath = tracks.pathToImage;
     final imageSize = (width - 12.0).withMinimum(0.0);
     final remainingVerticalSpace = (height - imageSize).withMinimum(0.0);
     double getFontSize(double m) => (remainingVerticalSpace * m).withMaximum(13.0);
     final bottomCenterTextSize = getFontSize(0.5).withMaximum(imageSize * 0.12);
     return NamidaInkWell(
-      onTap: () => NamidaOnTaps.inst.onArtistTap(name, type, artist),
-      onLongPress: () => NamidaDialogs.inst.showArtistDialog(name, type),
+      onTap: () => NamidaOnTaps.inst.onArtistTap(artist, type, tracks),
+      onLongPress: () => NamidaDialogs.inst.showArtistDialog(artist, type),
       enableSecondaryTap: true,
       child: SizedBox(
         width: width,
@@ -60,9 +61,9 @@ class ArtistCard extends StatelessWidget {
                   child: ContainerWithBorder(
                     child: NetworkArtwork.orLocal(
                       key: Key(imagePath),
-                      info: NetworkArtworkInfo.artist(name),
+                      info: NetworkArtworkInfo.artist(artist),
                       path: imagePath,
-                      track: artist.trackOfImage,
+                      track: tracks.trackOfImage,
                       thumbnailSize: imageSize,
                       borderRadius: 0.0,
                       forceSquared: true,

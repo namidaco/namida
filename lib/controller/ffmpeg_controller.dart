@@ -893,7 +893,7 @@ enum FFMPEGTagField {
   }
 
   static Map<String, String?> createTagsMapfromFTag(FTags newTags) {
-    return {for (final f in FFMPEGTagField.values) f.tagKey: ?_fieldToValue(f, newTags)};
+    return {for (final f in FFMPEGTagField.values) f.tagKey: ?_fieldToValue(f, newTags), ...?newTags.extraTags};
   }
 }
 

@@ -47,10 +47,10 @@ class ArtistsMapPage extends StatefulWidget with NamidaRouteWidget {
   RouteType get route => RouteType.PAGE_artistsMap;
 
   @override
-  String? get name => focusArtist;
+  String? get name => focusArtist?.name;
 
   final MediaType type;
-  final String? focusArtist;
+  final ArtistIdentifier? focusArtist;
 
   const ArtistsMapPage({super.key, required this.type, this.focusArtist});
 
@@ -59,17 +59,17 @@ class ArtistsMapPage extends StatefulWidget with NamidaRouteWidget {
 }
 
 class _ArtistsMapData {
-  final ({MediaType type, int mapIdentity, int length}) signature;
-  final List<String> names;
+  final ({MediaType type, int mapIdentity, int identitiesIdentity, int length}) signature;
+  final List<ArtistIdentifier> artists;
   final _ArtistsMapLayout grid;
   final _ArtistsMapLayout graph;
 
-  const _ArtistsMapData({required this.signature, required this.names, required this.grid, required this.graph});
+  const _ArtistsMapData({required this.signature, required this.artists, required this.grid, required this.graph});
 
-  int indexOf(String? name) {
-    if (name == null) return -1;
-    final lower = name.toLowerCase();
-    return names.indexWhere((e) => e.toLowerCase() == lower);
+  int indexOf(ArtistIdentifier? artist) {
+    if (artist == null) return -1;
+    final key = artist.libraryKey;
+    return artists.indexWhere((e) => e.libraryKey == key);
   }
 }
 
@@ -94,16 +94,21 @@ class _ArtistsMapPageState extends State<ArtistsMapPage> {
       return;
     }
 
-    final signature = (type: type, mapIdentity: identityHashCode(artistsMap), length: artistsMap.length);
+    final signature = (
+      type: type,
+      mapIdentity: identityHashCode(artistsMap),
+      identitiesIdentity: identityHashCode(Indexer.inst.mainMapsGroup.artistIdentities),
+      length: artistsMap.length,
+    );
     final cached = _cached;
     if (cached != null && cached.signature == signature) {
       _data = cached;
       return;
     }
 
-    final names = artistsMap.keys.toList();
+    final artists = artistsMap.keys.toList();
     final input = await _extractArtistsMapInput(
-      names: names,
+      artists: artists,
       tracksPerArtist: artistsMap.values.toList(),
       isCancelled: () => !mounted,
     );
@@ -112,7 +117,7 @@ class _ArtistsMapPageState extends State<ArtistsMapPage> {
     final layouts = await _computeArtistsMapLayouts.thready(input);
     final data = _ArtistsMapData(
       signature: signature,
-      names: names,
+      artists: artists,
       grid: layouts.grid,
       graph: layouts.graph,
     );
@@ -152,7 +157,7 @@ class _ArtistsMapPageState extends State<ArtistsMapPage> {
 class _ArtistsMapView extends StatefulWidget {
   final _ArtistsMapData data;
   final MediaType type;
-  final String? focusArtist;
+  final ArtistIdentifier? focusArtist;
 
   const _ArtistsMapView({required this.data, required this.type, required this.focusArtist});
 
@@ -203,7 +208,7 @@ class _ArtistsMapViewState extends State<_ArtistsMapView> with SingleTickerProvi
     final textDirection = Directionality.of(context);
     _disposeLabels();
     _labels = [
-      for (final node in _layout.capitals) _labelPainter(widget.data.names[node], textDirection),
+      for (final node in _layout.capitals) _labelPainter(widget.data.artists[node].name, textDirection),
     ];
     _paintState.setHovered(-1, null);
     _rebuildPaintLayer();
@@ -319,7 +324,7 @@ class _ArtistsMapViewState extends State<_ArtistsMapView> with SingleTickerProvi
     if (_controller == null) return;
     final node = _layout.nodeAt(_toWorld(event.localPosition));
     if (node == _paintState.hovered) return;
-    _paintState.setHovered(node, node >= 0 ? _labelPainter(widget.data.names[node], Directionality.of(context)) : null);
+    _paintState.setHovered(node, node >= 0 ? _labelPainter(widget.data.artists[node].name, Directionality.of(context)) : null);
   }
 
   void _onTapUp(TapUpDetails details) {
@@ -374,7 +379,7 @@ class _ArtistsMapViewState extends State<_ArtistsMapView> with SingleTickerProvi
     // -- row major over absolute buckets keeps the relative order of tiles that stay visible, so their elements are reused as is.
     final previous = _tiles;
     final tiles = <int, Widget>{};
-    final names = widget.data.names;
+    final artists = widget.data.artists;
     for (int row = top; row <= bottom; row++) {
       for (int column = left; column <= right; column++) {
         final bucket = row * buckets.columns + column;
@@ -386,7 +391,7 @@ class _ArtistsMapViewState extends State<_ArtistsMapView> with SingleTickerProvi
                 key: ValueKey(node),
                 rect: layout.tileRectOf(node),
                 child: _MapTile(
-                  name: names[node],
+                  artist: artists[node],
                   type: widget.type,
                   artworkExtent: layout.classRadii[layout.sizeClasses[node]] * 2,
                 ),
@@ -439,7 +444,7 @@ class _ArtistsMapViewState extends State<_ArtistsMapView> with SingleTickerProvi
           child: _OverlayPill(
             padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 6.0),
             child: NamidaText(
-              lang.countArtists(count: widget.data.names.length),
+              lang.countArtists(count: widget.data.artists.length),
               style: NText.small,
             ),
           ),
@@ -528,21 +533,21 @@ class _OverlayPill extends StatelessWidget {
 }
 
 class _MapTile extends StatelessWidget {
-  final String name;
+  final ArtistIdentifier artist;
   final MediaType type;
   final double artworkExtent;
 
-  const _MapTile({required this.name, required this.type, required this.artworkExtent});
+  const _MapTile({required this.artist, required this.type, required this.artworkExtent});
 
   @override
   Widget build(BuildContext context) {
-    final tracks = name.getArtistTracksFor(type);
+    final tracks = artist.getArtistTracksFor(type);
     final pathToImage = tracks.pathToImage;
     // -- an image loading in one tile would otherwise repaint every visible tile
     return RepaintBoundary(
       child: NamidaInkWell(
-        onTap: () => NamidaOnTaps.inst.onArtistTap(name, type, tracks),
-        onLongPress: () => NamidaDialogs.inst.showArtistDialog(name, type),
+        onTap: () => NamidaOnTaps.inst.onArtistTap(artist, type, tracks),
+        onLongPress: () => NamidaDialogs.inst.showArtistDialog(artist, type),
         enableSecondaryTap: true,
         borderRadius: 0.0,
         child: Column(
@@ -551,7 +556,7 @@ class _MapTile extends StatelessWidget {
               padding: const EdgeInsets.all(_kRingWidth),
               child: NetworkArtwork.orLocal(
                 key: Key(pathToImage),
-                info: NetworkArtworkInfo.artist(name),
+                info: NetworkArtworkInfo.artist(artist),
                 path: pathToImage,
                 track: tracks.trackOfImage,
                 thumbnailSize: artworkExtent,
@@ -567,7 +572,7 @@ class _MapTile extends StatelessWidget {
             ),
             Expanded(
               child: NamidaText(
-                name,
+                artist.name,
                 textAlign: TextAlign.center,
                 maxLines: 1,
                 softWrap: false,

@@ -297,6 +297,11 @@ class NamidaTaggerController {
   }
 
   FTags _editedTagsToFTags(Map<TagField, String> editedTags, FArtwork artwork) {
+    final mbAlbumArtistIds = editedTags[TagField.mbAlbumArtistId];
+    final mbIds = <String, String>{
+      TagLibField.MUSICBRAINZ_ARTISTID: ?editedTags[TagField.mbArtistId],
+      TagLibField.MUSICBRAINZ_ALBUMARTISTID: ?mbAlbumArtistIds,
+    };
     return FTags.edit(
       path: '',
       artwork: artwork,
@@ -327,6 +332,8 @@ class NamidaTaggerController {
       bpm: _bpmStringToInt(editedTags[TagField.bpm]),
       musicalKey: editedTags[TagField.musicalKey],
       itunesAdvisory: editedTags[TagField.explicit],
+      mbAlbumArtistId: mbAlbumArtistIds?.splitFirst(FTagsMultiValues.kSeparator).trim(),
+      extraTags: mbIds.isEmpty ? null : mbIds,
       tags: editedTags[TagField.tags],
       ratingPercentage: () {
         final ratingString = editedTags[TagField.rating];

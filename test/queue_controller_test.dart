@@ -487,6 +487,78 @@ void main() {
       expect(keys, unorderedEquals([liveSource.toDbKey(), olderLiveSource.toDbKey(), underscoredSource.toDbKey()]));
     });
 
+    test('artist sources follow their artist when ids are added, changed and removed', () async {
+      Indexer.inst.allTracksMappedByPath.clear();
+      Track artistTrack(String name, String artist, String? id) {
+        final path = '/music/$name.mp3';
+        Indexer.inst.allTracksMappedByPath[path] = kDummyExtendedTrack.copyWith(
+          path: path,
+          originalArtist: artist,
+          artistsList: [artist],
+          extraTags: {'MUSICBRAINZ_ARTISTID': ?id},
+          generatePathHash: false,
+        );
+        return Track.explicit(path);
+      }
+
+      void fillLibrary() {
+        final tracks = Indexer.inst.allTracksMappedByPath.values.map((track) => track.asTrack()).toList();
+        Indexer.inst.mainMapsGroup.fillAll(tracks, (track) => track.toTrackExt(), settings.albumIdentifiers.value);
+      }
+
+      Future<void> put(QueueSource source, Track item, int mt) => db.put(source.toDbKey(), {'p': item.toJson(), 't': item.playableType.jsonKey, '_mt': mt});
+      Future<void> waitForKey(QueueSource source, {required bool isStored}) async {
+        for (int i = 0; i < 300 && await db.containsKey(source.toDbKey()) != isStored; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        }
+        expect(await db.containsKey(source.toDbKey()), isStored, reason: source.toDbKey());
+      }
+
+      final first = artistTrack('first', 'Nico', 'a');
+      final second = artistTrack('second', 'Nico', 'b');
+      final renamed = artistTrack('renamed', 'Romaji', 'c');
+      artistTrack('renamed2', 'Kanji', 'c');
+      artistTrack('renamed3', 'Kanji', 'c');
+      final plain = artistTrack('plain', 'Plain', null);
+      fillLibrary();
+
+      final savedByName = QueueSource.fromJson({'t': 'Nico', 's': 'artist'})!;
+      final savedAlias = QueueSource.fromJson({'t': 'Romaji', 's': 'artist'})!;
+      final plainSource = QueueSource.artist(ArtistIdentifier('Plain'));
+      expect(plainSource.toDbKey(), '{"t":"Plain","s":"artist"}');
+      await put(savedByName, second, 1000);
+      await put(savedAlias, renamed, 2000);
+      await put(plainSource, plain, 3000);
+
+      final manager = QueueController.latestPlayedForSourceManager;
+      await manager.prepareAll();
+      final firstSource = QueueSource.artist(first.toTrackExt().getArtists().single);
+      final secondSource = QueueSource.artist(second.toTrackExt().getArtists().single);
+      final renamedSource = QueueSource.artist(renamed.toTrackExt().getArtists().single);
+      expect(manager.latestPlayedTime(firstSource), isNull);
+      expect(manager.latestPlayedTime(secondSource), 1000);
+      expect(manager.latestPlayedTime(renamedSource), 2000);
+      expect(manager.latestPlayedTime(plainSource), 3000);
+      expect(renamedSource.title, 'Kanji');
+      await waitForKey(savedByName, isStored: false);
+      await waitForKey(secondSource, isStored: true);
+
+      // -- the last id is removed, only the name is left
+      artistTrack('first', 'Nico', null);
+      artistTrack('second', 'Nico', null);
+      fillLibrary();
+      manager.migrateArtistSources();
+      expect(manager.latestPlayedTime(secondSource), isNull);
+      expect(manager.latestPlayedTime(QueueSource.artist(ArtistIdentifier('Nico'))), 1000);
+      await waitForKey(secondSource, isStored: false);
+      await waitForKey(savedByName, isStored: true);
+
+      // -- rows saved under both names of one artist, the newest wins
+      await put(QueueSource.artist(ArtistIdentifier('Romaji', mbId: 'c')), renamed, 5000);
+      await manager.prepareAll();
+      expect(manager.latestPlayedTime(renamedSource), 5000);
+    });
+
     test('album sources saved against untrimmed album fields move to the real album, exact ones stay', () async {
       Indexer.inst.allTracksMappedByPath.clear();
       final spaced = libraryTrack('spaced', 'Spaced Out', 'Band');

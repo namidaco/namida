@@ -21,7 +21,7 @@ mixin NamidaRouteWidget on Widget implements NamidaRoute {
   dynamic get routeData => null;
 
   @override
-  bool isSameRouteAs(NamidaRoute r) => this.name == r.name && this.route == r.route;
+  bool isSameRouteAs(NamidaRoute r) => this.name == r.name && this.route == r.route && this.routeData == r.routeData;
 }
 
 abstract class NamidaRoute {

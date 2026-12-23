@@ -40,9 +40,9 @@ class TextSuggestionsProvider {
   TextSuggestionsValues _compute(TextSuggestionsSource source) => switch (source) {
     TextSuggestionsSource.title => TextSuggestionsValues.empty,
     TextSuggestionsSource.album => _buildFromGroups(Indexer.inst.mainMapAlbums.value, (e) => e.album, unknown: UnknownTags.ALBUM),
-    TextSuggestionsSource.artist => _buildFromGroups(Indexer.inst.mainMapArtists.value, (e) => e, unknown: UnknownTags.ARTIST),
-    TextSuggestionsSource.albumArtist => _buildFromGroups(Indexer.inst.mainMapAlbumArtists.value, (e) => e, unknown: UnknownTags.ALBUMARTIST),
-    TextSuggestionsSource.composer => _buildFromGroups(Indexer.inst.mainMapComposer.value, (e) => e, unknown: UnknownTags.COMPOSER),
+    TextSuggestionsSource.artist => _buildArtists(Indexer.inst.mainMapArtists.value, unknown: UnknownTags.ARTIST),
+    TextSuggestionsSource.albumArtist => _buildArtists(Indexer.inst.mainMapAlbumArtists.value, unknown: UnknownTags.ALBUMARTIST),
+    TextSuggestionsSource.composer => _buildFromGroups(Indexer.inst.mainMapComposer.value, (e) => e.name, unknown: UnknownTags.COMPOSER),
     TextSuggestionsSource.genre => _buildFromGroups(Indexer.inst.mainMapGenres.value, (e) => e, unknown: UnknownTags.GENRE),
     TextSuggestionsSource.style => _buildFromGroups(Indexer.inst.mainMapStyles.value, (e) => e, unknown: UnknownTags.STYLE),
     TextSuggestionsSource.folderName => _buildFromGroups(Indexer.inst.mainMapFoldersTracksAndVideos.value, (e) => e.folderNameRaw),
@@ -127,6 +127,21 @@ class TextSuggestionsProvider {
     final usedLowercased = counts.keys.map((e) => e.toLowerCase()).toSet();
     for (final releaseType in _kMusicBrainzReleaseTypes) {
       if (!usedLowercased.contains(releaseType)) counts[releaseType] = 0;
+    }
+    return _buildFromCounts(counts);
+  }
+
+  /// aliases come last, their tracks count for the main name.
+  static TextSuggestionsValues _buildArtists(Map<ArtistIdentifier, List<Track>> groups, {required String unknown}) {
+    final counts = <String, int>{};
+    for (final e in groups.entries) {
+      final artist = e.key;
+      final name = artist.name;
+      if (name.isEmpty || name == unknown) continue;
+      counts[name] = (counts[name] ?? 0) + e.value.length;
+      for (final alias in artist.aliases) {
+        counts[alias] ??= 0;
+      }
     }
     return _buildFromCounts(counts);
   }
@@ -593,6 +608,8 @@ extension TagFieldSuggestionsUtils on TagField {
     TagField.discTotal ||
     TagField.discSubtitle ||
     TagField.lyricist ||
+    TagField.mbArtistId ||
+    TagField.mbAlbumArtistId ||
     TagField.country ||
     TagField.bpm ||
     TagField.rating ||

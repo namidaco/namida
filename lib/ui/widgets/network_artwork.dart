@@ -483,7 +483,8 @@ final class _NetworkArtworkInfoAlbum extends NetworkArtworkInfo {
 }
 
 final class _NetworkArtworkInfoArtist extends NetworkArtworkInfo {
-  _NetworkArtworkInfoArtist(String name) : super._(name, Broken.user);
+  final ArtistIdentifier artist;
+  _NetworkArtworkInfoArtist(this.artist) : super._(artist.name, Broken.user);
 
   @override
   RxBaseCore<List<LibraryImageSource>> get settingsKey => settings.imageSourceArtist;
@@ -502,7 +503,30 @@ final class _NetworkArtworkInfoArtist extends NetworkArtworkInfo {
   }
 
   @override
-  File toArtworkLocation() => NetworkArtworkInfo._getCustomArtworkLocation(AppDirs.ARTWORKS_ARTISTS, name);
+  File toArtworkLocation() {
+    final fileName = artist.isNameShared ? artist.mbId ?? name : name;
+    return _locationOf(fileName);
+  }
+
+  /// artists split or merged by their ids keep the image they had under another name.
+  @override
+  File _toSavedArtworkLocation() {
+    final location = toArtworkLocation();
+    final aliases = artist.aliases;
+    final hasOtherLocations = artist.isNameShared || aliases.isNotEmpty;
+    if (!hasOtherLocations || location.existsSync()) return location;
+    if (artist.isNameShared) {
+      final sharedNameLocation = _locationOf(name);
+      if (sharedNameLocation.existsSync()) return sharedNameLocation;
+    }
+    for (final alias in aliases) {
+      final aliasLocation = _locationOf(alias);
+      if (aliasLocation.existsSync()) return aliasLocation;
+    }
+    return location;
+  }
+
+  static File _locationOf(String fileName) => NetworkArtworkInfo._getCustomArtworkLocation(AppDirs.ARTWORKS_ARTISTS, fileName);
 
   @override
   String? toLastfmUrl() {
@@ -515,13 +539,13 @@ final class _NetworkArtworkInfoArtist extends NetworkArtworkInfo {
   String toSearchQuery() => name;
 
   @override
-  int get hashCode => name.hashCode;
+  int get hashCode => artist.hashCode;
 
   @override
   bool operator ==(Object other) {
     if (identical(this, other)) return true;
     if (other is! _NetworkArtworkInfoArtist) return false;
-    return name == other.name;
+    return artist == other.artist;
   }
 }
 
@@ -537,7 +561,7 @@ sealed class NetworkArtworkInfo {
     final artist = tracks.firstOrNull?.artistsList.firstOrNull;
     return _NetworkArtworkInfoAlbum(album, artist, fileIdentifier: identifier.resolved());
   }
-  factory NetworkArtworkInfo.artist(String name) = _NetworkArtworkInfoArtist;
+  factory NetworkArtworkInfo.artist(ArtistIdentifier artist) = _NetworkArtworkInfoArtist;
 
   static const _baseLastfmUrl = 'https://www.last.fm/music';
   static final _lastfmImageAllRegexesList = [_lastfmAnyImageRegexWithGif, _lastfmSingleHighQualityImageRegex, _lastfmAnyImageRegex];
@@ -561,9 +585,11 @@ sealed class NetworkArtworkInfo {
   /// would all resolve to the same file inside [AppDirs.PALETTES].
   String toPaletteKey() => '$_paletteKeyPrefix${toArtworkLocation().path.getFilenameWOExt}';
 
+  /// where a new image gets saved.
   File toArtworkLocation();
+  File _toSavedArtworkLocation() => toArtworkLocation();
   File? toArtworkIfExists() {
-    final file = toArtworkLocation();
+    final file = _toSavedArtworkLocation();
     return file.existsSync() ? file : null;
   }
 
@@ -573,7 +599,7 @@ sealed class NetworkArtworkInfo {
   File? toArtworkIfExistsAndValidAndEnabled() {
     if (!isSavedImageAllowed()) return null;
     // -- `fileSizeSync` already returns null for a missing file, so this is one stat instead of two.
-    final file = toArtworkLocation();
+    final file = _toSavedArtworkLocation();
     final size = file.fileSizeSync() ?? 0;
     return size > 0 ? file : null;
   }
@@ -590,12 +616,16 @@ sealed class NetworkArtworkInfo {
       getArtworkFile: () => toArtworkLocation(),
       setArtworkFile: (file, bytes) async {
         final destination = toArtworkLocation();
+        final didSetArtwork = file != null || bytes != null;
+        final shownPath = toArtworkIfExists()?.path;
+        final isOtherNameImageShown = shownPath != null && shownPath != destination.path;
+        // -- an empty file hides the image instead of deleting it from the other name
+        final newBytes = !didSetArtwork && isOtherNameImageShown ? Uint8List(0) : bytes;
         await CustomArtworkManager._setCustomArtwork(
           destination,
           artworkFile: file,
-          artworkBytes: bytes,
+          artworkBytes: newBytes,
         );
-        final didSetArtwork = file != null || bytes != null;
         if (didSetArtwork) _enableCacheSource();
         await CurrentColor.inst.deletePaletteForImage(destination.path, paletteKey: toPaletteKey());
         _NetworkArtworkState.refreshForInfo(this);

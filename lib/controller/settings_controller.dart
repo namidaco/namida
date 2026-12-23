@@ -170,6 +170,9 @@ class _SettingsController extends _SettingsKeysWriter {
     const {AlbumType.single: true, AlbumType.normal: true},
     key: AlbumType.values.asCodec(),
   );
+
+  /// true shows only albums with the type, false hides them.
+  late final additionalReleaseTypesFilter = _keyMap<String, bool>('additionalReleaseTypesFilter', const {});
   late final activeTrSearch = _keyMap<TrackTypeSearch, bool>(
     'activeTrSearch',
     const {TrackTypeSearch.tr: true, TrackTypeSearch.v: true},

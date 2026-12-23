@@ -222,9 +222,9 @@ class _SimilarTracksScorer {
         case SimilarTracksSource.artist:
           _addFromGroups(indexer.mainMapArtists, seedExt.getKnownArtists(), source.weight);
         case SimilarTracksSource.albumArtist:
-          if (!seedExt.hasUnknownAlbumArtist) _addFromGroups(indexer.mainMapAlbumArtists, seedExt.albumArtistsList, source.weight);
+          if (!seedExt.hasUnknownAlbumArtist) _addFromGroups(indexer.mainMapAlbumArtists, seedExt.getAlbumArtists(), source.weight);
         case SimilarTracksSource.composer:
-          if (!seedExt.hasUnknownComposer) _addFromGroups(indexer.mainMapComposer, seedExt.composersList, source.weight);
+          if (!seedExt.hasUnknownComposer) _addFromGroups(indexer.mainMapComposer, seedExt.getComposers(), source.weight);
         case SimilarTracksSource.language:
           _addFromGroups(indexer.mainMapLanguages, seedExt.languagesList, source.weight);
         case SimilarTracksSource.history:
@@ -236,7 +236,7 @@ class _SimilarTracksScorer {
     if (passSources.isNotEmpty) _addFromLibraryPass(passSources);
   }
 
-  void _addFromGroups(LibraryItemMap map, List<String> seedValues, double weight) {
+  void _addFromGroups<K>(LibraryItemMapRaw<K> map, List<K> seedValues, double weight) {
     final groups = map.value;
     for (final value in seedValues) {
       final tracks = groups[value];
