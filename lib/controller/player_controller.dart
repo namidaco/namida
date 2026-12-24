@@ -156,6 +156,7 @@ class Player {
   int get lastSeekPositionMS => _audioHandler.lastSeekPositionMS;
   RxBaseCore<double> get currentSpeed => _audioHandler.currentSpeed;
   double get userPlayerVolumeForItem => _audioHandler.userPlayerVolumeForItem;
+  RxBaseCore<double> get userPlayerVolumeForItemRx => _audioHandler.userPlayerVolumeForItemRx;
   RxBaseCore<Duration?> get currentItemDuration => _audioHandler.currentItemDuration;
   RxBaseCore<bool> get isPlaying => _audioHandler.isPlaying;
   bool get isBufferingR => _audioHandler.currentState.valueR == ProcessingState.buffering;
@@ -455,23 +456,27 @@ class Player {
     await equalizerExtended?.apply(enabled, equalizer);
   }
 
-  double volumeUp() => _stepUserVolume(0.05);
+  double volumeUp() => stepUserVolume(0.05);
 
-  double volumeDown() => _stepUserVolume(-0.05);
+  double volumeDown() => stepUserVolume(-0.05);
 
-  /// steps the item's own volume when it has one, the global one wouldn't be heard.
-  double _stepUserVolume(double step) {
+  double stepUserVolume(double step) {
     final val = userPlayerVolumeForItem;
     final newVal = (val + step).withMinimum(0.0).withMaximum(1.0);
-    setVolume(newVal);
+    setAndSaveUserVolume(newVal);
+    return newVal;
+  }
+
+  /// saves to the item's own volume when it has one, the global one wouldn't be heard.
+  void setAndSaveUserVolume(double volume) {
+    setVolume(volume);
     final itemKey = currentItem.value?.key;
     final overrides = Player.audioConfigs.getForCurrentItem();
     if (itemKey != null && overrides?.volume != null) {
-      Player.audioConfigs.updateProperty(itemKey, (current) => current.copyWith(volume: newVal));
+      Player.audioConfigs.updateProperty(itemKey, (current) => current.copyWith(volume: volume));
     } else {
-      settings.player.volume.save(newVal);
+      settings.player.volume.save(volume);
     }
-    return newVal;
   }
 
   double get _defaultSpeedUpValue => settings.player.longPressSpeed.value;

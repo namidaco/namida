@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
-import 'package:basic_audio_handler/basic_audio_handler.dart' show EqualizerBandType, EqualizerChannel;
+import 'package:basic_audio_handler/basic_audio_handler.dart' show EqualizerBandType, EqualizerChannel, SleepTimerConfig;
 import 'package:history_manager/history_manager.dart';
 import 'package:path/path.dart' as p;
 import 'package:playlist_manager/playlist_manager.dart';
@@ -675,6 +675,14 @@ extension PlayerRepeatModeUtils on PlayerRepeatMode {
     // PlayerRepeatMode.shuffle => lang.shuffle,
     PlayerRepeatMode.forNtimes => lang.repeatForNTimes(number: numberOfRepeats ?? Player.inst.numberOfRepeats.value),
   };
+}
+
+extension SleepTimerConfigL10n on SleepTimerConfig {
+  String? toText() {
+    if (enableSleepAfterMins) return '$sleepAfterMin ${lang.minutes}';
+    if (enableSleepAfterItems) return sleepAfterItems.displayTrackKeyword;
+    return null;
+  }
 }
 
 extension DataSaverModeUtils on DataSaverMode {

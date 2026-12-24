@@ -178,6 +178,13 @@ abstract final class _ConfigPresetsMenu {
     NamidaPopupWrapper(
       childrenAfterChildrenDefault: false,
       children: () => [
+        const VolumeScrollDetector(
+          child: VolumeSlider(),
+        ),
+        const NamidaContainerDivider(
+          height: 1.5,
+          margin: EdgeInsets.only(left: 10.0, right: 10.0, top: 4.0, bottom: 8.0),
+        ),
         if (canTargetItem) const _ConfigPresetsTargetCards(),
       ],
       childrenDefault: _getItems,

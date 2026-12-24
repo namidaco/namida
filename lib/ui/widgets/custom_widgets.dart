@@ -57,6 +57,7 @@ import 'package:namida/core/translations/language.dart';
 import 'package:namida/core/ui_scale.dart';
 import 'package:namida/core/utils.dart';
 import 'package:namida/main.dart';
+import 'package:namida/main_page_wrapper.dart';
 import 'package:namida/packages/scroll_physics_modified.dart';
 import 'package:namida/packages/smooth_scroll_controller.dart';
 import 'package:namida/ui/dialogs/edit_tags_dialog.dart';
@@ -75,6 +76,7 @@ import 'package:namida/ui/widgets/namida_markdown.dart';
 import 'package:namida/ui/widgets/network_artwork.dart';
 import 'package:namida/ui/widgets/popup_wrapper.dart';
 import 'package:namida/ui/widgets/settings/extra_settings.dart';
+import 'package:namida/ui/widgets/volume_slider.dart';
 import 'package:namida/ui/widgets/zoomable_image.dart';
 import 'package:namida/youtube/class/youtube_id.dart';
 import 'package:namida/youtube/controller/youtube_info_controller.dart';
@@ -7002,97 +7004,96 @@ class RepeatModeIconButton extends StatelessWidget {
   // }
 
   Iterable<Widget> _popupChildren(BuildContext context) {
+    return [
+      const _SleepTimerMenuTile(),
+      const NamidaContainerDivider(
+        height: 1.5,
+        margin: EdgeInsets.symmetric(horizontal: 10.0, vertical: 4.0),
+      ),
+      ..._repeatModesTiles(context),
+    ];
+  }
+
+  Iterable<Widget> _repeatModesTiles(BuildContext context) {
     final enabledBgColor = NamidaNavigator.inheritedColorOf(context).withOpacityExt(0.2);
     return PlayerRepeatMode.values.map(
       (repeatMode) {
         final enabled = repeatMode == (Player.inst.forcedRepeatMode.value ?? settings.player.repeatMode.value);
         final mainIcon = repeatMode.toMainIcon();
         final secondaryIcon = repeatMode.toSecondaryIcon();
-        const iconSize = 22.0;
+        const iconSize = _RepeatMenuTile.iconSize;
         final iconColor = NColors.defaultIcon();
-        return Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4.0, vertical: 2.0),
-          child: NamidaInkWell(
-            padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 8.0),
-            borderRadius: 12.0,
-            bgColor: NColors.fixed(enabled ? enabledBgColor : null),
-            onTap: () {
-              final times = repeatMode == PlayerRepeatMode.forNtimes ? _numberOfRepeats.value : null;
-              Player.inst.setRepeatMode(repeatMode, times: times);
-              NamidaNavigator.inst.popMenu();
-            },
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    secondaryIcon != null
-                        ? StackedIcon(
-                            baseIcon: mainIcon,
-                            secondaryIcon: secondaryIcon,
-                            baseIconColor: iconColor,
-                            secondaryIconColor: iconColor,
-                            iconSize: iconSize,
-                            secondaryIconSize: iconSize * 0.6,
-                          )
-                        : NIcon(
-                            mainIcon,
-                            size: iconSize,
-                            color: iconColor,
-                          ),
-
-                    if (repeatMode == PlayerRepeatMode.forNtimes)
-                      ObxO(
-                        rx: _numberOfRepeats,
-                        builder: (context, repeats) => NamidaText(
-                          '$repeats',
-                          style: NText.small,
-                          color: iconColor,
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(width: 8.0),
-                Expanded(
-                  child: ObxPrefer(
-                    rx: _numberOfRepeats,
-                    enabled: repeatMode == PlayerRepeatMode.forNtimes,
-                    builder: (context, repeats) => NamidaText(
-                      repeatMode.buildText(numberOfRepeats: repeats),
-                      style: NText.medium,
+        return _RepeatMenuTile(
+          bgColor: enabled ? enabledBgColor : null,
+          onTap: () {
+            final times = repeatMode == PlayerRepeatMode.forNtimes ? _numberOfRepeats.value : null;
+            Player.inst.setRepeatMode(repeatMode, times: times);
+            NamidaNavigator.inst.popMenu();
+          },
+          icon: Stack(
+            alignment: Alignment.center,
+            children: [
+              secondaryIcon != null
+                  ? StackedIcon(
+                      baseIcon: mainIcon,
+                      secondaryIcon: secondaryIcon,
+                      baseIconColor: iconColor,
+                      secondaryIconColor: iconColor,
+                      iconSize: iconSize,
+                      secondaryIconSize: iconSize * 0.6,
+                    )
+                  : NIcon(
+                      mainIcon,
+                      size: iconSize,
+                      color: iconColor,
                     ),
+
+              if (repeatMode == PlayerRepeatMode.forNtimes)
+                ObxO(
+                  rx: _numberOfRepeats,
+                  builder: (context, repeats) => NamidaText(
+                    '$repeats',
+                    style: NText.small,
+                    color: iconColor,
                   ),
                 ),
-
-                if (repeatMode == PlayerRepeatMode.forNtimes)
-                  NumberOfRepeatsWidgetProvider(
-                    numberOfRepeatsRx: _numberOfRepeats,
-                    iconColor: iconColor,
-                    iconSize: 18.0,
-                    horizontalPadding: 4.0,
-                  ),
-                // if (repeatMode == PlayerRepeatMode.shuffle)
-                //   ObxO(
-                //     rx: settings.player.shuffleReflectInQueue,
-                //     builder: (context, shuffleReflectInQueue) => NamidaTooltip(
-                //       message: () => lang.reflectInQueue,
-                //       child: NamidaInkWell(
-                //         padding: const EdgeInsets.all(6.0),
-                //         borderRadius: 8.0,
-                //         bgColor: shuffleReflectInQueue ? CurrentColor.inst.color.withOpacityExt(0.4) : null,
-                //         onTap: () => settings.player.shuffleReflectInQueue.save(!shuffleReflectInQueue),
-                //         child: Icon(
-                //           Broken.task,
-                //           size: 18.0,
-                //           color: shuffleReflectInQueue ? iconColor : iconColor.withOpacityExt(0.5),
-                //         ),
-                //       ),
-                //     ),
-                //   ),
-              ],
+            ],
+          ),
+          title: ObxPrefer(
+            rx: _numberOfRepeats,
+            enabled: repeatMode == PlayerRepeatMode.forNtimes,
+            builder: (context, repeats) => NamidaText(
+              repeatMode.buildText(numberOfRepeats: repeats),
+              style: NText.medium,
             ),
           ),
+          trailing: repeatMode == PlayerRepeatMode.forNtimes
+              ? NumberOfRepeatsWidgetProvider(
+                  numberOfRepeatsRx: _numberOfRepeats,
+                  iconColor: iconColor,
+                  iconSize: 18.0,
+                  horizontalPadding: 4.0,
+                )
+              : null,
+          // trailing: repeatMode == PlayerRepeatMode.shuffle
+          //     ? ObxO(
+          //         rx: settings.player.shuffleReflectInQueue,
+          //         builder: (context, shuffleReflectInQueue) => NamidaTooltip(
+          //           message: () => lang.reflectInQueue,
+          //           child: NamidaInkWell(
+          //             padding: const EdgeInsets.all(6.0),
+          //             borderRadius: 8.0,
+          //             bgColor: shuffleReflectInQueue ? CurrentColor.inst.color.withOpacityExt(0.4) : null,
+          //             onTap: () => settings.player.shuffleReflectInQueue.save(!shuffleReflectInQueue),
+          //             child: Icon(
+          //               Broken.task,
+          //               size: 18.0,
+          //               color: shuffleReflectInQueue ? iconColor : iconColor.withOpacityExt(0.5),
+          //             ),
+          //           ),
+          //         ),
+          //       )
+          //     : null,
         );
       },
     );
@@ -7185,6 +7186,93 @@ class RepeatModeIconButton extends StatelessWidget {
       openOnLongPress: true,
       children: () => _popupChildren(context),
       child: rawWidget,
+    );
+  }
+}
+
+class _RepeatMenuTile extends StatelessWidget {
+  final Widget icon;
+  final Widget title;
+  final Widget? trailing;
+  final Color? bgColor;
+  final VoidCallback onTap;
+
+  const _RepeatMenuTile({
+    required this.icon,
+    required this.title,
+    this.trailing,
+    this.bgColor,
+    required this.onTap,
+  });
+
+  static const iconSize = 22.0;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4.0, vertical: 2.0),
+      child: NamidaInkWell(
+        padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 8.0),
+        borderRadius: 12.0,
+        bgColor: NColors.fixed(bgColor),
+        onTap: onTap,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            icon,
+            const SizedBox(width: 8.0),
+            Expanded(
+              child: title,
+            ),
+            ?trailing,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SleepTimerMenuTile extends StatelessWidget {
+  const _SleepTimerMenuTile();
+
+  @override
+  Widget build(BuildContext context) {
+    return _RepeatMenuTile(
+      onTap: () {
+        NamidaNavigator.inst.popMenu();
+        NamidaDrawer.openSleepTimerDialog(context);
+      },
+      icon: NIcon(
+        Broken.timer_1,
+        size: _RepeatMenuTile.iconSize,
+        color: NColors.defaultIcon(),
+      ),
+      title: ObxO(
+        rx: Player.inst.sleepTimerConfig,
+        builder: (context, config) {
+          final remainingText = config.toText();
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              NamidaText(
+                lang.sleepTimer,
+                style: NText.medium,
+              ),
+              if (remainingText != null)
+                NamidaText(
+                  remainingText,
+                  style: NText.small,
+                ),
+            ],
+          );
+        },
+      ),
+      trailing: NIcon(
+        Broken.arrow_right_3,
+        size: 16.0,
+        color: NColors.defaultIcon(),
+      ),
     );
   }
 }
@@ -7288,11 +7376,17 @@ class SoundControlButton extends StatelessWidget {
     return LongPressDetector(
       enableSecondaryTap: true,
       onLongPress: () => _onLongPress(context),
-      child: NamidaTooltip(
-        message: _buildTooltip,
-        triggerMode: TooltipTriggerMode.manual,
-        child: button,
-      ),
+      child: isDesktop
+          ? VolumeHoverTooltip(
+              message: _buildTooltip,
+              onChanged: onPressed,
+              child: button,
+            )
+          : NamidaTooltip(
+              message: _buildTooltip,
+              triggerMode: TooltipTriggerMode.manual,
+              child: button,
+            ),
     );
   }
 }

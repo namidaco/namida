@@ -37,6 +37,7 @@ import 'package:namida/ui/widgets/animated_widgets.dart';
 import 'package:namida/ui/widgets/custom_widgets.dart';
 import 'package:namida/ui/widgets/disabled_by_pill.dart';
 import 'package:namida/ui/widgets/settings/playback_settings.dart';
+import 'package:namida/ui/widgets/volume_slider.dart';
 import 'package:namida/youtube/class/youtube_id.dart';
 
 part 'sound_control_page.parametric.dart';

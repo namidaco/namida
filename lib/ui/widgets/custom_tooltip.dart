@@ -170,6 +170,7 @@ class Tooltip extends StatefulWidget {
     this.enabled = true,
     this.message,
     this.richMessage,
+    this.contentBuilder,
     this.height,
     this.constraints,
     this.padding,
@@ -207,6 +208,10 @@ class Tooltip extends StatefulWidget {
   ///
   /// Only one of [message] and [richMessage] may be non-null.
   final InlineSpan Function()? richMessage;
+
+  /// Interactive content shown instead of the text, which is only used for semantics then.
+  /// Stays open while a pointer is down on it.
+  final WidgetBuilder? contentBuilder;
 
   /// The height of the tooltip's [child].
   ///
@@ -496,6 +501,18 @@ class TooltipState extends State<Tooltip> with SingleTickerProviderStateMixin {
   // a PointerDown event interacts with some other UI component.
   final Set<int> _activeHoveringPointerDevices = <int>{};
 
+  /// the pointer that went down on [Tooltip.contentBuilder].
+  int? _contentPointer;
+
+  void _onContentPointerDown(PointerDownEvent event) => _contentPointer = event.pointer;
+
+  void _onContentPointerReleased() {
+    _contentPointer = null;
+    if (_activeHoveringPointerDevices.isEmpty) {
+      _scheduleDismissTooltip(withDelay: _hoverExitDuration);
+    }
+  }
+
   static bool _isTooltipVisible(AnimationStatus status) {
     return switch (status) {
       AnimationStatus.completed || AnimationStatus.forward || AnimationStatus.reverse => true,
@@ -614,6 +631,10 @@ class TooltipState extends State<Tooltip> with SingleTickerProviderStateMixin {
   // For PointerDownEvents, this method will be called after _handlePointerDown.
   void _handleGlobalPointerEvent(PointerEvent event) {
     assert(mounted);
+    if (event.pointer == _contentPointer) {
+      if (event is PointerUpEvent || event is PointerCancelEvent) _onContentPointerReleased();
+      return;
+    }
     if (_tapRecognizer?.primaryPointer == event.pointer || _longPressRecognizer?.primaryPointer == event.pointer) {
       // This is a pointer of interest specified by the trigger mode, since it's
       // picked up by the recognizer.
@@ -700,7 +721,9 @@ class TooltipState extends State<Tooltip> with SingleTickerProviderStateMixin {
     // before dispatching any `onEnter` events, so `event.device` must have
     // already been removed from _activeHoveringPointerDevices of the tooltips
     // that are no longer being hovered over.
-    final List<TooltipState> tooltipsToDismiss = Tooltip._openedTooltips.where((TooltipState tooltip) => tooltip._activeHoveringPointerDevices.isEmpty).toList();
+    final List<TooltipState> tooltipsToDismiss = Tooltip._openedTooltips
+        .where((TooltipState tooltip) => tooltip._activeHoveringPointerDevices.isEmpty && tooltip._contentPointer == null)
+        .toList();
     for (final TooltipState tooltip in tooltipsToDismiss) {
       assert(tooltip.mounted);
       tooltip._scheduleDismissTooltip(withDelay: Duration.zero);
@@ -713,7 +736,7 @@ class TooltipState extends State<Tooltip> with SingleTickerProviderStateMixin {
       return;
     }
     _activeHoveringPointerDevices.remove(event.device);
-    if (_activeHoveringPointerDevices.isEmpty) {
+    if (_activeHoveringPointerDevices.isEmpty && _contentPointer == null) {
       _scheduleDismissTooltip(withDelay: _hoverExitDuration);
     }
   }
@@ -805,7 +828,15 @@ class TooltipState extends State<Tooltip> with SingleTickerProviderStateMixin {
     final BoxConstraints defaultConstraints = BoxConstraints(
       minHeight: widget.height ?? tooltipTheme.constraints?.minHeight ?? _getDefaultTooltipHeight(),
     );
+    final contentBuilder = widget.contentBuilder;
+    final content = contentBuilder == null
+        ? null
+        : Listener(
+            onPointerDown: _onContentPointerDown,
+            child: contentBuilder(context),
+          );
     final _TooltipOverlay overlayChild = _TooltipOverlay(
+      content: content,
       richMessage: widget.richMessage?.call() ?? TextSpan(text: widget.message?.call()),
       constraints: widget.constraints ?? tooltipTheme.constraints ?? defaultConstraints,
       padding: widget.padding ?? tooltipTheme.padding ?? _getDefaultPadding(),
@@ -819,7 +850,7 @@ class TooltipState extends State<Tooltip> with SingleTickerProviderStateMixin {
       target: target,
       verticalOffset: widget.verticalOffset ?? tooltipTheme.verticalOffset ?? _defaultVerticalOffset,
       preferBelow: widget.preferBelow ?? tooltipTheme.preferBelow ?? _defaultPreferBelow,
-      ignorePointer: widget.ignorePointer ?? widget.message != null,
+      ignorePointer: widget.ignorePointer ?? (contentBuilder == null && widget.message != null),
     );
 
     return SelectionContainer.maybeOf(context) == null ? overlayChild : SelectionContainer.disabled(child: overlayChild);
@@ -848,7 +879,7 @@ class TooltipState extends State<Tooltip> with SingleTickerProviderStateMixin {
     // If message is empty then no need to create a tooltip overlay to show
     // the empty black container so just return the wrapped child as is or
     // empty container if child is not specified.
-    bool enabled = widget.enabled && (widget.richMessage != null || widget.message != null);
+    bool enabled = widget.enabled && (widget.richMessage != null || widget.message != null || widget.contentBuilder != null);
     if (!enabled) {
       return widget.child ?? const SizedBox.shrink();
     }
@@ -926,6 +957,7 @@ class _TooltipPositionDelegate extends SingleChildLayoutDelegate {
 
 class _TooltipOverlay extends StatelessWidget {
   const _TooltipOverlay({
+    required this.content,
     required this.richMessage,
     required this.constraints,
     this.padding,
@@ -942,6 +974,7 @@ class _TooltipOverlay extends StatelessWidget {
     this.onExit,
   });
 
+  final Widget? content;
   final InlineSpan richMessage;
   final BoxConstraints constraints;
   final EdgeInsetsGeometry? padding;
@@ -975,11 +1008,13 @@ class _TooltipOverlay extends StatelessWidget {
               child: Center(
                 widthFactor: 1.0,
                 heightFactor: 1.0,
-                child: Text.rich(
-                  richMessage,
-                  style: textStyle,
-                  textAlign: textAlign,
-                ),
+                child:
+                    content ??
+                    Text.rich(
+                      richMessage,
+                      style: textStyle,
+                      textAlign: textAlign,
+                    ),
               ),
             ),
           ),

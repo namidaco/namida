@@ -11,6 +11,7 @@ import 'package:namida/core/enums.dart';
 import 'package:namida/core/extensions.dart';
 import 'package:namida/core/functions.dart';
 import 'package:namida/core/icon_fonts/broken_icons.dart';
+import 'package:namida/core/namida_converter_ext.dart';
 import 'package:namida/core/ntheme.dart';
 import 'package:namida/core/translations/language.dart';
 import 'package:namida/core/utils.dart';
@@ -369,19 +370,12 @@ class _SleepTimerQuickTile extends StatelessWidget {
     return ObxO(
       rx: Player.inst.sleepTimerConfig,
       builder: (context, config) {
-        final String subtitle;
-        if (config.enableSleepAfterMins) {
-          subtitle = '${config.sleepAfterMin} ${lang.minutes}';
-        } else if (config.enableSleepAfterItems) {
-          subtitle = config.sleepAfterItems.displayTrackKeyword;
-        } else {
-          subtitle = '';
-        }
+        final remainingText = config.toText();
         return _QuickSuggestionsTile(
-          expanded: subtitle.isNotEmpty,
+          expanded: remainingText != null,
           icon: Broken.timer_1,
           title: lang.sleepTimer,
-          subtitle: subtitle,
+          subtitle: remainingText ?? '',
           onTap: () => NamidaDrawer.openSleepTimerDialog(context),
         );
       },
