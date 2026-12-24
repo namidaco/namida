@@ -9,6 +9,7 @@ import 'package:intl/intl.dart';
 import 'package:namida/class/history_stats.dart';
 import 'package:namida/class/route.dart';
 import 'package:namida/class/track.dart';
+import 'package:namida/class/tracks_info.dart';
 import 'package:namida/controller/history_controller.dart';
 import 'package:namida/controller/indexer_controller.dart';
 import 'package:namida/controller/navigator_controller.dart';
@@ -306,6 +307,7 @@ class _StatsChartsSliversState extends State<StatsChartsSlivers> {
   DateRange? _custom;
   final _donutType = ValueNotifier(MediaType.genre);
   final _isListensLineCumulative = ValueNotifier(true);
+  final _isBitrateShown = ValueNotifier(false);
   bool _isYoutube = false;
   bool _loading = true;
   final _shownCounts = <_ExpandableStatsList, int>{};
@@ -316,6 +318,8 @@ class _StatsChartsSliversState extends State<StatsChartsSlivers> {
   HistoryStatsSnapshot<String>? _youtube;
   HistoryStatsSnapshot<Track>? _localPrev;
   HistoryStatsSnapshot<String>? _youtubePrev;
+  List<ForgottenTrack> _forgottenTracks = const [];
+  List<Track> _neverPlayedTracks = const [];
 
   bool get _hasYoutubeHistory => YoutubeHistoryController.inst.historyMap.value.isNotEmpty;
 
@@ -333,6 +337,7 @@ class _StatsChartsSliversState extends State<StatsChartsSlivers> {
     StatsController.inst.clearCache();
     _donutType.dispose();
     _isListensLineCumulative.dispose();
+    _isBitrateShown.dispose();
     super.dispose();
   }
 
@@ -365,14 +370,19 @@ class _StatsChartsSliversState extends State<StatsChartsSlivers> {
     HistoryStatsSnapshot<Track>? localPrev;
     HistoryStatsSnapshot<String>? ytPrev;
     if (_mptr != MostPlayedTimeRange.allTime) {
-      final length = range.toDurationSafe();
-      final prevRange = DateRange(oldest: range.oldest.subtract(length), newest: range.oldest.subtract(const Duration(milliseconds: 1)));
+      final prevRange = StatsController.previousRange(range);
       localPrev = await StatsController.inst.localPrevious(prevRange);
       ytPrev = yt == null ? null : await StatsController.inst.youtubePrevious(prevRange);
     }
 
     if (id != _requestId || !mounted) return;
+    // -- about the whole history, other periods would show it out of place
+    final forgottenTracks = _mptr == MostPlayedTimeRange.allTime ? ForgottenTracksCollector.ofWholeHistory() : const <ForgottenTrack>[];
+    final allTimeListens = HistoryController.inst.topTracksMapListens.value;
+    final neverPlayedTracks = Indexer.inst.tracksInfoList.value.where((e) => allTimeListens[e] == null).toFixedList();
     setState(() {
+      _forgottenTracks = forgottenTracks;
+      _neverPlayedTracks = neverPlayedTracks;
       _local = local;
       _youtube = yt;
       _localPrev = localPrev;
@@ -565,6 +575,28 @@ class _StatsChartsSliversState extends State<StatsChartsSlivers> {
     final itemsLabel = isYoutube ? lang.videos : lang.tracks;
     final artistsLabel = isYoutube ? lang.channels : lang.artists;
 
+    // -- videos have no popup of their own, their charts only show the numbers
+    final tracksSnapshot = isYoutube ? null : local;
+
+    void Function(int index)? tracksOpener(List<Track> Function(HistoryStatsSnapshot<Track> snapshot, int index) collect, String label, String Function(int index) toText) {
+      if (tracksSnapshot == null) return null;
+      return (index) {
+        final tracks = collect(tracksSnapshot, index);
+        if (tracks.isNotEmpty) showTracksOfValueDialog(toText(index), label, tracks);
+      };
+    }
+
+    VoidCallback? categoryListOpener(MediaType type) {
+      if (tracksSnapshot == null) return null;
+      final resolver = tracksSnapshot.resolver;
+      return () => _showGroupsDialog(
+        title: type.toText(),
+        icon: type.toIcon(),
+        groups: tracksSnapshot.groupItems((track) => resolver.categoryKeys(track, type).where((key) => resolver.categoryName(key).isNotEmpty)),
+        toText: resolver.categoryName,
+      );
+    }
+
     final cards = <Widget Function(BuildContext)>[];
 
     // -- summary tiles, deltas against the previous equal-length period
@@ -683,7 +715,17 @@ class _StatsChartsSliversState extends State<StatsChartsSlivers> {
       );
     }
 
+    void openHistoryAtDay(int day) {
+      final ms = HistoryManager.daysSince1970ToMilliseconds(day) + (Duration.millisecondsPerDay ~/ 2);
+      if (isYoutube) {
+        YTUtils.onYoutubeHistoryPlaylistTap(initialListen: ms);
+      } else {
+        NamidaOnTaps.inst.onHistoryPlaylistTap(initialListen: ms);
+      }
+    }
+
     // -- listens line, local vs youtube
+    late final peakMonth = HistoryStatsSnapshot.peakMonthOf(s.listensPerDay, s.firstDay);
     cards.add(
       (context) {
         final series = <ChartSeries>[];
@@ -706,10 +748,23 @@ class _StatsChartsSliversState extends State<StatsChartsSlivers> {
               verticalPadding: 4.0,
               onPressed: () => _isListensLineCumulative.value = !isCumulative,
             ),
-            child: ListensLineChart(
-              series: series,
-              firstDay: firstDay,
-              isCumulative: isCumulative,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (peakMonth != null)
+                  StatsMiniTile(
+                    icon: Broken.crown_1,
+                    label: lang.peakMonth,
+                    value: '${DateFormat.yMMM().format(peakMonth.month)} • ${peakMonth.listens.formatDecimal()}',
+                    onTap: () => openHistoryAtDay(peakMonth.firstListenDay),
+                  ),
+                ListensLineChart(
+                  series: series,
+                  firstDay: firstDay,
+                  isCumulative: isCumulative,
+                ),
+              ],
             ),
           ),
         );
@@ -731,13 +786,7 @@ class _StatsChartsSliversState extends State<StatsChartsSlivers> {
             values: s.listensPerDay,
             firstDay: s.firstDay,
             onDayLongPress: (day, listens) {
-              if (listens <= 0) return;
-              final ms = HistoryManager.daysSince1970ToMilliseconds(day) + (Duration.millisecondsPerDay ~/ 2);
-              if (isYoutube) {
-                YTUtils.onYoutubeHistoryPlaylistTap(initialListen: ms);
-              } else {
-                NamidaOnTaps.inst.onHistoryPlaylistTap(initialListen: ms);
-              }
+              if (listens > 0) openHistoryAtDay(day);
             },
           ),
         );
@@ -769,10 +818,20 @@ class _StatsChartsSliversState extends State<StatsChartsSlivers> {
               final clock = ListeningClockChart(
                 hours: s.hours,
                 size: wide ? 200.0 : (maxWidth * 0.62).clamp(160.0, 220.0),
+                onTap: tracksOpener(
+                  (snapshot, hour) => snapshot.collectItemsListenedAt(HistoryController.inst.topTracksMapListens.value, hour: hour),
+                  lang.listeningClock,
+                  (hour) => '${statsMinuteOfDay(hour * 60)} - ${statsMinuteOfDay(hour * 60 + 59)}',
+                ),
               );
               final bars = VerticalBarsChart(
                 data: weekdays,
                 height: 90.0,
+                onTap: tracksOpener(
+                  (snapshot, weekday) => snapshot.collectItemsListenedAt(HistoryController.inst.topTracksMapListens.value, weekday: weekday),
+                  lang.listeningClock,
+                  (weekday) => DateFormat.EEEE().format(sunday.add(Duration(days: weekday))),
+                ),
               );
               final grid = GridHeatmapChart(
                 values: s.weekHours,
@@ -815,14 +874,8 @@ class _StatsChartsSliversState extends State<StatsChartsSlivers> {
     cards.add(
       (context) {
         final repeatPct = s.totalListens <= 1 ? 0 : (s.repeatListens * 100 / (s.totalListens - 1)).round();
-        int libraryCount = 0;
-        int neverPlayed = 0;
-        if (!isYoutube) {
-          libraryCount = Indexer.inst.tracksInfoList.value.length;
-          final playedEver = HistoryController.inst.topTracksMapListens.value.length;
-          neverPlayed = libraryCount - playedEver;
-          if (neverPlayed < 0) neverPlayed = 0;
-        }
+        final libraryCount = isYoutube ? 0 : Indexer.inst.tracksInfoList.value.length;
+        final neverPlayedTracks = _neverPlayedTracks;
         final reachPct = libraryCount == 0 ? 0 : (s.uniqueItems * 100 / libraryCount).round();
         final streak = s.longestItemStreak;
         final rangeMS = (HistoryManager.daysSince1970ToMilliseconds(s.firstDay), HistoryManager.daysSince1970ToMilliseconds(s.lastDay + 1) - 1);
@@ -834,7 +887,7 @@ class _StatsChartsSliversState extends State<StatsChartsSlivers> {
             '${lang.totalListens} = 1: ${s.oneTimeItems} $itemsLabel',
             '${lang.totalListens} ≥ ${HistoryStatsSnapshot.heavyRotationCount}: ${s.heavyRotationItems} $itemsLabel',
             if (libraryCount > 0) '${lang.libraryReach}: $reachPct%',
-            if (libraryCount > 0) '${lang.never}: $neverPlayed',
+            if (libraryCount > 0) '${lang.never}: ${neverPlayedTracks.length}',
             '${lang.firstListen}: ${statsMinuteOfDay(s.avgFirstMinute)}',
             '${lang.lastListen}: ${statsMinuteOfDay(s.avgLastMinute)}',
           ].join('\n'),
@@ -869,7 +922,8 @@ class _StatsChartsSliversState extends State<StatsChartsSlivers> {
                     StatsMiniTile(
                       icon: Broken.eye,
                       label: '${lang.never} • ${lang.tracks}',
-                      value: neverPlayed.formatDecimal(),
+                      value: neverPlayedTracks.length.formatDecimal(),
+                      onTap: neverPlayedTracks.isEmpty ? null : () => showTracksOfValueDialog(lang.neverPlayed, lang.habits, neverPlayedTracks),
                     ),
                   if (s.avgFirstMinute >= 0)
                     StatsMiniTile(
@@ -1108,6 +1162,12 @@ class _StatsChartsSliversState extends State<StatsChartsSlivers> {
                   count: shown[i].count,
                   queue: queue,
                   listensRangeMS: (HistoryManager.daysSince1970ToMilliseconds(s.firstDay), HistoryManager.daysSince1970ToMilliseconds(s.lastDay + 1) - 1),
+                  rankChange: hasPrev
+                      ? RankChange.between(
+                          rank: s.rankOfItem(shown[i].key),
+                          previousRank: prev.rankOfItem(shown[i].key),
+                        )
+                      : null,
                 ),
                 growable: false,
               ),
@@ -1197,10 +1257,16 @@ class _StatsChartsSliversState extends State<StatsChartsSlivers> {
         (context) {
           final all = s.topArtists;
           final shown = _shownItemsOf(_ExpandableStatsList.topArtists, all);
-          final data = shown.map((e) => ChartData(e.key.name, e.count)).toFixedList();
+          final data = shown.map(
+            (e) {
+              final rankChange = hasPrev ? RankChange.between(rank: s.rankOfArtist(e.key), previousRank: prev.rankOfArtist(e.key)) : null;
+              return ChartData(e.key.name, e.count, rankChange: rankChange);
+            },
+          ).toFixedList();
           return StatsChartCard(
             title: '${lang.top} $artistsLabel',
             icon: isYoutube ? Broken.profile_2user : Broken.microphone,
+            onViewAll: categoryListOpener(MediaType.artist),
             copyText: () => all.map((e) => '${e.key.name} • ${e.count}').join('\n'),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -1219,6 +1285,11 @@ class _StatsChartsSliversState extends State<StatsChartsSlivers> {
           );
         },
       );
+    }
+
+    // -- forgotten (local)
+    if (!isYoutube && _forgottenTracks.isNotEmpty) {
+      cards.add((context) => ForgottenTracksCard(forgottenTracks: _forgottenTracks));
     }
 
     // -- rediscoveries
@@ -1333,24 +1404,9 @@ class _StatsChartsSliversState extends State<StatsChartsSlivers> {
                     onTap: () => _donutType.value = t,
                   ),
                 ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 4.0),
-                  child: Row(
-                    children: [
-                      NIcon(
-                        Broken.category_2,
-                        size: 14.0,
-                        color: NColors.defaultIcon(),
-                      ),
-                      const SizedBox(width: 6.0),
-                      NamidaText(
-                        categoryText,
-                        style: NText.small,
-                      ),
-                    ],
-                  ),
-                ),
+                child: _CardSwitcherLabel(text: categoryText),
               ),
+              onViewAll: data.isEmpty ? null : categoryListOpener(type),
               copyText: () => all.map((e) => '${e.key} • ${e.count}').join('\n'),
               child: data.isEmpty
                   ? NamidaText(
@@ -1361,6 +1417,12 @@ class _StatsChartsSliversState extends State<StatsChartsSlivers> {
                       data: data,
                       otherValue: other,
                       centerLabel: lang.totalListens,
+                      onLabelTap: tracksOpener(
+                        (snapshot, i) =>
+                            i < top.length ? snapshot.collectItemsOfCategory(type, top[i].key) : snapshot.collectItemsOutsideCategories(type, top.map((e) => e.key).toSet()),
+                        categoryText,
+                        (i) => i < top.length ? top[i].key : lang.others,
+                      ),
                     ),
             );
           },
@@ -1369,51 +1431,16 @@ class _StatsChartsSliversState extends State<StatsChartsSlivers> {
     }
 
     // -- audio quality (local)
-    if (s.losslessListens + s.lossyListens > 0 || s.bitrateBuckets.any((e) => e > 0)) {
+    if (tracksSnapshot != null && (s.losslessListens + s.lossyListens > 0 || s.bitrateBuckets.any((e) => e > 0))) {
+      late final formats = tracksSnapshot.groupItems((track) => [?track.toTrackExtOrNull()?.formatText]);
+      late final qualities = tracksSnapshot.groupItems((track) => [?TracksAudioQuality.ofTrack(track)]);
       cards.add(
-        (context) {
-          const labels = ['< 128', '128 – 255', '256 – 319', '320+'];
-          final buckets = List.generate(4, (i) => ChartData('${labels[i]} kbps', s.bitrateBuckets[i]), growable: false).where((e) => e.value > 0).toFixedList();
-          final total = s.losslessListens + s.lossyListens;
-          final losslessPct = total == 0 ? 0 : (s.losslessListens * 100 / total).round();
-          return StatsChartCard(
-            title: lang.audio,
-            subtitle: total == 0 ? null : '${lang.lossless}: $losslessPct%',
-            icon: Broken.audio_square,
-            copyText: () => [
-              if (total > 0) '${lang.lossless}: ${s.losslessListens} / $total',
-              ...buckets.map((e) => '${e.label} • ${e.value}'),
-            ].join('\n'),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (buckets.isNotEmpty)
-                  DonutChart(
-                    data: buckets,
-                    centerLabel: lang.bitrate,
-                  ),
-                if (total > 0) ...[
-                  const SizedBox(height: 8.0),
-                  Wrap(
-                    children: [
-                      StatsMiniTile(
-                        icon: Broken.musicnote,
-                        label: lang.lossless,
-                        value: s.losslessListens.formatDecimal(),
-                      ),
-                      StatsMiniTile(
-                        icon: Broken.music,
-                        label: lang.others,
-                        value: s.lossyListens.formatDecimal(),
-                      ),
-                    ],
-                  ),
-                ],
-              ],
-            ),
-          );
-        },
+        (context) => _AudioCard(
+          snapshot: tracksSnapshot,
+          formats: formats,
+          qualities: qualities,
+          isBitrateShown: _isBitrateShown,
+        ),
       );
     }
 
@@ -1429,6 +1456,11 @@ class _StatsChartsSliversState extends State<StatsChartsSlivers> {
             child: DonutChart(
               data: data,
               centerLabel: lang.totalListens,
+              onLabelTap: tracksOpener(
+                (snapshot, i) => snapshot.collectItemsOfSource(HistoryController.inst, entries[i].key),
+                lang.source,
+                (i) => data[i].label,
+              ),
             ),
           );
         },
@@ -1480,6 +1512,11 @@ class _StatsChartsSliversState extends State<StatsChartsSlivers> {
             child: VerticalBarsChart(
               data: data,
               height: 110.0,
+              onTap: tracksOpener(
+                (snapshot, i) => snapshot.collectItems((track) => snapshot.resolver.releaseYear(track) ~/ 10 * 10 == s.decades[i].key),
+                lang.year,
+                (i) => data[i].label,
+              ),
             ),
           );
         },
@@ -1577,6 +1614,183 @@ class _StatsChartsSliversState extends State<StatsChartsSlivers> {
           return cards[index - 1](context);
         },
         childCount: 1 + (_loading ? 1 : cards.length),
+      ),
+    );
+  }
+}
+
+/// all [groups] in a searchable list.
+void _showGroupsDialog<K>({
+  required String title,
+  required IconData icon,
+  required List<StatsItemsGroup<K, Track>> groups,
+  required String Function(K key) toText,
+}) {
+  final listensByKey = {for (final group in groups) group.key: group.listens};
+  showTracksValuesDialog(
+    title: title,
+    icon: icon,
+    group: TracksInfoGroup(groups.map((e) => TracksInfoValue(e.key, e.items)).toFixedList(), const []),
+    toText: toText,
+    isNameFirst: true,
+    toTrailingText: (key) => listensByKey[key]!.formatDecimal(),
+  );
+}
+
+class _AudioCard extends StatelessWidget {
+  final HistoryStatsSnapshot<Track> snapshot;
+  final List<StatsItemsGroup<String, Track>> formats;
+  final List<StatsItemsGroup<TracksAudioQuality, Track>> qualities;
+
+  /// the donut shows formats otherwise.
+  final ValueNotifier<bool> isBitrateShown;
+
+  const _AudioCard({
+    required this.snapshot,
+    required this.formats,
+    required this.qualities,
+    required this.isBitrateShown,
+  });
+
+  static const _bitratesTexts = ['< 128 kbps', '128 – 255 kbps', '256 – 319 kbps', '320+ kbps'];
+  static const _maxShownQualities = 8;
+
+  void _showTracks(String text, bool Function(Track track) test) {
+    showTracksOfValueDialog(text, lang.audio, snapshot.collectItems(test));
+  }
+
+  bool _hasBitrate(Track track, int bucket) {
+    final kbps = snapshot.resolver.bitrate(track);
+    return kbps > 0 && HistoryStatsSnapshot.bitrateBucketOf(kbps) == bucket;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final resolver = snapshot.resolver;
+    final losslessListens = snapshot.losslessListens;
+    final lossyListens = snapshot.lossyListens;
+    final knownListens = losslessListens + lossyListens;
+    final losslessPercentage = knownListens == 0 ? 0 : (losslessListens * 100 / knownListens).round();
+    final hiResListens = qualities.fold(0, (total, e) => e.key.isHiRes ? total + e.listens : total);
+
+    final formatsData = formats.map((e) => ChartData(e.key, e.listens)).toFixedList();
+    final bitrateBuckets = List.generate(_bitratesTexts.length, (i) => i, growable: false).where((i) => snapshot.bitrateBuckets[i] > 0).toFixedList();
+    final bitratesData = bitrateBuckets.map((i) => ChartData(_bitratesTexts[i], snapshot.bitrateBuckets[i])).toFixedList();
+    final qualitiesData = qualities.map((e) => ChartData(e.key.toText(), e.listens)).toFixedList();
+
+    return ValueListenableBuilder(
+      valueListenable: isBitrateShown,
+      builder: (context, isBitrateShown, _) {
+        final donutTitle = isBitrateShown ? lang.bitrate : lang.format;
+        final donutData = isBitrateShown ? bitratesData : formatsData;
+        return StatsChartCard(
+          title: lang.audio,
+          subtitle: knownListens == 0 ? null : '${lang.lossless}: $losslessPercentage%',
+          icon: Broken.audio_square,
+          trailing: NamidaPopupWrapper(
+            childrenDefault: () => [
+              NamidaPopupItem(
+                icon: Broken.voice_cricle,
+                title: lang.format,
+                selected: !isBitrateShown,
+                onTap: () => this.isBitrateShown.value = false,
+              ),
+              NamidaPopupItem(
+                icon: Broken.sound,
+                title: lang.bitrate,
+                selected: isBitrateShown,
+                onTap: () => this.isBitrateShown.value = true,
+              ),
+            ],
+            child: _CardSwitcherLabel(text: donutTitle),
+          ),
+          onViewAll: qualities.length > _maxShownQualities
+              ? () => _showGroupsDialog(
+                  title: lang.audio,
+                  icon: Broken.audio_square,
+                  groups: qualities,
+                  toText: (quality) => quality.toText(),
+                )
+              : null,
+          copyText: () => [
+            if (knownListens > 0) '${lang.lossless}: $losslessListens / $knownListens',
+            ...donutData.map((e) => '${e.label} • ${e.value}'),
+            ...qualitiesData.map((e) => '${e.label} • ${e.value}'),
+          ].join('\n'),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (donutData.isNotEmpty)
+                DonutChart(
+                  data: donutData,
+                  centerLabel: donutTitle,
+                  onLabelTap: isBitrateShown
+                      ? (i) => _showTracks(donutData[i].label, (track) => _hasBitrate(track, bitrateBuckets[i]))
+                      : (i) => showTracksOfValueDialog(donutData[i].label, lang.audio, formats[i].items),
+                ),
+              const SizedBox(height: 8.0),
+              Wrap(
+                children: [
+                  if (hiResListens > 0)
+                    StatsMiniTile(
+                      icon: Broken.flash,
+                      label: 'Hi-Res',
+                      value: hiResListens.formatDecimal(),
+                      onTap: () => _showTracks('Hi-Res', (track) => TracksAudioQuality.ofTrack(track)?.isHiRes == true),
+                    ),
+                  if (losslessListens > 0)
+                    StatsMiniTile(
+                      icon: Broken.musicnote,
+                      label: lang.lossless,
+                      value: losslessListens.formatDecimal(),
+                      onTap: () => _showTracks(lang.lossless, (track) => resolver.isLossless(track) == true),
+                    ),
+                  if (lossyListens > 0)
+                    StatsMiniTile(
+                      icon: Broken.music,
+                      label: lang.others,
+                      value: lossyListens.formatDecimal(),
+                      onTap: () => _showTracks(lang.others, (track) => resolver.isLossless(track) == false),
+                    ),
+                ],
+              ),
+              if (qualitiesData.length > 1)
+                RankBarsChart(
+                  data: qualitiesData.take(_maxShownQualities).toFixedList(),
+                  onTap: (i) => showTracksOfValueDialog(qualitiesData[i].label, lang.audio, qualities[i].items),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// what a card shows now, tapping it switches.
+class _CardSwitcherLabel extends StatelessWidget {
+  final String text;
+
+  const _CardSwitcherLabel({required this.text});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 4.0),
+      child: Row(
+        children: [
+          NIcon(
+            Broken.category_2,
+            size: 14.0,
+            color: NColors.defaultIcon(),
+          ),
+          const SizedBox(width: 6.0),
+          NamidaText(
+            text,
+            style: NText.small,
+          ),
+        ],
       ),
     );
   }

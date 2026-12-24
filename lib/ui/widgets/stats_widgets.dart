@@ -124,6 +124,7 @@ class StatsTopTrackTile extends StatelessWidget {
   final int count;
   final List<Track> queue;
   final String? trailingText;
+  final RankChange? rankChange;
   final double thumbnailSize;
   final bool showIndex;
 
@@ -137,6 +138,7 @@ class StatsTopTrackTile extends StatelessWidget {
     required this.count,
     required this.queue,
     this.trailingText,
+    this.rankChange,
     this.thumbnailSize = 42.0,
     this.showIndex = true,
     this.listensRangeMS,
@@ -151,6 +153,7 @@ class StatsTopTrackTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final trExt = track.toTrackExt();
+    final rankChange = this.rankChange;
     return NamidaInkWell(
       borderRadius: 10.0,
       padding: const EdgeInsets.symmetric(horizontal: 6.0, vertical: 4.0),
@@ -215,6 +218,12 @@ class StatsTopTrackTile extends StatelessWidget {
                   NamidaText(
                     trailingText!,
                     style: const NText(.small, size: .s10p5),
+                  ),
+                if (rankChange != null)
+                  NamidaText(
+                    rankChange.toText(),
+                    style: const NText(.small, size: .s10, weight: FontWeight.w700),
+                    color: NColors.fixed(rankChange.toColor()),
                   ),
               ],
             ),

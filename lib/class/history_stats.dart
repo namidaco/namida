@@ -297,10 +297,10 @@ class HistoryStatsSnapshot<E> {
     return sortedCounts.length - _lowerBound(sortedCounts, count + 1) + 1;
   }
 
-  /// listens of the most listened tenth of the items.
-  int computeMostPlayedTenthListens() {
+  /// listens of the most listened [itemsPercentage] of the items.
+  int computeMostPlayedListens({required int itemsPercentage}) {
     final counts = _sortedItemsCounts;
-    final itemsCount = (counts.length / 10).ceil();
+    final itemsCount = (counts.length * itemsPercentage / 100).ceil();
     int listens = 0;
     for (int i = counts.length - itemsCount; i < counts.length; i++) {
       listens += counts[i];

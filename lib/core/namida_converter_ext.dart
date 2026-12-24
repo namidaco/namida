@@ -19,6 +19,7 @@ import 'package:namida/base/audio_handler.dart';
 import 'package:namida/class/count_per_row.dart';
 import 'package:namida/class/faudiomodel.dart';
 import 'package:namida/class/folder.dart';
+import 'package:namida/class/listener_type.dart';
 import 'package:namida/class/media_info.dart';
 import 'package:namida/class/queue.dart';
 import 'package:namida/class/queue_insertion.dart';
@@ -2766,6 +2767,16 @@ extension TagFieldL10n on TagField {
     TagField.albumArtistSort => MediaType.albumArtist.toIcon(),
     TagField.artistSort => MediaType.artist.toIcon(),
     TagField.composerSort => MediaType.composer.toIcon(),
+  };
+}
+
+extension ListenerTypeL10n on ListenerType {
+  String toText() => switch (this) {
+    ListenerType.explorer => lang.listenerExplorer,
+    ListenerType.loyal => lang.listenerLoyal,
+    ListenerType.nightOwl => lang.listenerNightOwl,
+    ListenerType.earlyBird => lang.listenerEarlyBird,
+    ListenerType.allRounder => lang.listenerAllRounder,
   };
 }
 

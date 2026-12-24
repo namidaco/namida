@@ -123,6 +123,30 @@ class StatsController {
     newest: DateTime(year, 12, 31, 23, 59, 59),
   );
 
+  /// the year before [year], only up to the same day when [year] is still running.
+  static DateRange previousYearRange(int year, {DateTime? now}) {
+    now ??= DateTime.now();
+    final previousYear = year - 1;
+    if (year != now.year) return yearRange(previousYear);
+    return DateRange(
+      oldest: DateTime(previousYear),
+      newest: DateTime(previousYear, now.month, now.day, 23, 59, 59),
+    );
+  }
+
+  /// as many days right before [range], the ones of [range] that didn't come yet don't count.
+  static DateRange previousRange(DateRange range, {DateTime? now}) {
+    now ??= DateTime.now();
+    final oldest = range.oldest;
+    final newest = range.newest.isAfter(now) ? now : range.newest;
+    final daysCount = newest.toDaysSince1970() - oldest.toDaysSince1970() + 1;
+    final oldestDay = DateTime(oldest.year, oldest.month, oldest.day);
+    return DateRange(
+      oldest: DateTime(oldest.year, oldest.month, oldest.day - daysCount),
+      newest: oldestDay.subtract(const Duration(milliseconds: 1)),
+    );
+  }
+
   /// december & january.
   static int? yearInReviewToShow() {
     final now = DateTime.now();

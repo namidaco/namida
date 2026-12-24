@@ -11,6 +11,7 @@ import 'package:just_audio/just_audio.dart';
 
 import 'package:namida/base/audio_handler.dart';
 import 'package:namida/class/history_stats.dart';
+import 'package:namida/class/listener_type.dart';
 import 'package:namida/class/route.dart';
 import 'package:namida/class/temp_player_voice.dart';
 import 'package:namida/class/track.dart';
@@ -105,7 +106,7 @@ class _YourYearPageState extends State<YourYearPage> with SingleTickerProviderSt
     final range = StatsController.yearRange(year);
     final local = await StatsController.inst.local(range, monthlyTopYear: year);
     final yt = await StatsController.inst.youtube(range, monthlyTopYear: year);
-    final prevRange = StatsController.yearRange(year - 1);
+    final prevRange = StatsController.previousYearRange(year);
     final HistoryStatsSnapshot prev = isYoutube ? await StatsController.inst.youtubePrevious(prevRange) : await StatsController.inst.localPrevious(prevRange);
     if (id != _requestId || !mounted) return;
     final pages = isYoutube
@@ -658,6 +659,7 @@ class _YourYearPageState extends State<YourYearPage> with SingleTickerProviderSt
       final repeatPct = s.totalListens <= 1 ? 0 : (s.repeatListens * 100 / (s.totalListens - 1)).round();
       final itemStreak = s.longestItemStreak;
       final rediscoveries = s.rediscoveries.length > 3 ? s.rediscoveries.sublist(0, 3) : s.rediscoveries;
+      final listener = ListenerType.of(s, previous: prev);
       pages.add(
         _StoryPage(
           kind: _StoryKind.habits,
@@ -669,6 +671,11 @@ class _YourYearPageState extends State<YourYearPage> with SingleTickerProviderSt
                 lang.habits,
                 style: style.title,
               ),
+              if (listener != null)
+                Text(
+                  _listenerText(listener.type, listener.percentage, a),
+                  style: style.subtitle,
+                ),
               const SizedBox(height: 16.0),
               Row(
                 children: [
@@ -777,6 +784,8 @@ class _YourYearPageState extends State<YourYearPage> with SingleTickerProviderSt
 
     // -- summary
     if (!s.isEmpty) {
+      final isYearRunning = year == DateTime.now().year;
+      final previousEndText = isYearRunning && prev != null ? DateFormat.MMMd().format(HistoryManager.daysSince1970ToDate(prev.lastDay)) : null;
       pages.add(
         _StoryPage(
           kind: _StoryKind.summary,
@@ -856,11 +865,6 @@ class _YourYearPageState extends State<YourYearPage> with SingleTickerProviderSt
               ),
               if (prev != null && !prev.isEmpty) ...[
                 const SizedBox(height: 20.0),
-                Text(
-                  '${lang.previous} • ${year - 1}',
-                  style: style.subtitle,
-                ),
-                const SizedBox(height: 8.0),
                 Row(
                   children: [
                     Expanded(
@@ -884,6 +888,20 @@ class _YourYearPageState extends State<YourYearPage> with SingleTickerProviderSt
                     ),
                   ],
                 ),
+                const SizedBox(height: 8.0),
+                Text.rich(
+                  TextSpan(
+                    text: '${lang.previous} • ${year - 1}',
+                    style: style.subtitle,
+                    children: [
+                      if (previousEndText != null)
+                        TextSpan(
+                          text: '  → $previousEndText',
+                          style: style.label,
+                        ),
+                    ],
+                  ),
+                ),
               ],
             ],
           ),
@@ -892,6 +910,18 @@ class _YourYearPageState extends State<YourYearPage> with SingleTickerProviderSt
     }
 
     return pages;
+  }
+
+  static String _listenerText(ListenerType type, int percentage, _StoryAdapter adapter) {
+    String hoursText((int, int) hours) => '${statsMinuteOfDay(hours.$1 * 60)} - ${statsMinuteOfDay(hours.$2 * 60 + 59)}';
+    final reasonText = switch (type) {
+      ListenerType.explorer => '${lang.newLabel} ${adapter.artistsLabel}',
+      ListenerType.loyal => '${lang.top} ${ListenerType.topItemsPercentage}% ${adapter.itemsLabel}',
+      ListenerType.nightOwl => hoursText(ListenerType.nightHours),
+      ListenerType.earlyBird => hoursText(ListenerType.morningHours),
+      ListenerType.allRounder => null,
+    };
+    return reasonText == null ? type.toText() : '${type.toText()} • $reasonText: $percentage%';
   }
 
   /// the running year shows finished months only, the running month joins when there are too few to draw.
