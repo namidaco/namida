@@ -10,6 +10,7 @@ import 'package:namida/class/folder.dart';
 import 'package:namida/class/media_chapter.dart';
 import 'package:namida/class/replay_gain_data.dart';
 import 'package:namida/class/split_config.dart';
+import 'package:namida/class/taglib_res.dart';
 import 'package:namida/class/video.dart';
 import 'package:namida/controller/directory_index.dart';
 import 'package:namida/controller/indexer_controller.dart';
@@ -928,6 +929,14 @@ extension TrackExtUtils on TrackExtended {
   bool get hasUnknownStyle => stylesList.isEmpty || stylesList.first == UnknownTags.STYLE;
   static bool hasUnknownMoods(List<String> moods) => moods.isEmpty || moods.first == UnknownTags.MOOD || moods.first == UnknownTags.GENRE; // cuz moods get parsed like genres
 
+  static final _maxPlausibleYear = DateTime.now().year + 1;
+
+  /// [year] can also be yyyyMMdd. 0 when unknown.
+  static int releaseYearOf(int year) {
+    if (year > 9999) year = int.tryParse(year.toString().substring(0, 4)) ?? 0;
+    return year <= 0 || year > _maxPlausibleYear ? 0 : year;
+  }
+
   List<ArtistIdentifier> getArtists() => Indexer.inst.mainMapsGroup.artistIdentities.artistsOf(this);
   List<ArtistIdentifier> getAlbumArtists() => Indexer.inst.mainMapsGroup.artistIdentities.albumArtistsOf(this);
   List<ArtistIdentifier> getComposers() => composersList.map(ArtistIdentifier.new).toFixedList();
@@ -1085,8 +1094,17 @@ extension TrackExtUtils on TrackExtended {
     );
   }
 
+  static const kHiResMinBits = 24;
+
+  bool get isHiRes => bits >= kHiResMinBits;
+
+  /// null when unknown.
+  String? get formatText {
+    final format = this.format.isEmpty ? extension : this.format;
+    return format.isEmpty ? null : format.toUpperCase();
+  }
+
   String audioQualityText() {
-    final isHiRes = bits >= 24;
     final isLossless = this.isLossless == true;
     if (isHiRes && isLossless) return 'Hi-Res Lossless';
     if (isHiRes) return 'Hi-Res';
@@ -1537,6 +1555,49 @@ extension TrackUtils on Track {
 
   ReplayGainData? get gainData => toTrackExt().gainData;
   FTagsSortInfo? get sortInfo => toTrackExt().sortInfo;
+}
+
+extension TagFieldTrackUtils on TagField {
+  /// empty for unknown placeholders, null when the library doesn't hold this field.
+  String? libraryValueOf(TrackExtended trExt) => switch (this) {
+    TagField.title => trExt.title,
+    TagField.artist => _emptyIfUnknown(trExt.originalArtist, UnknownTags.ARTIST),
+    TagField.album => _emptyIfUnknown(trExt.originalAlbum, UnknownTags.ALBUM),
+    TagField.albumArtist => _emptyIfUnknown(trExt.albumArtist, UnknownTags.ALBUMARTIST),
+    TagField.composer => _emptyIfUnknown(trExt.composer, UnknownTags.COMPOSER),
+    TagField.genre => _emptyIfUnknown(trExt.originalGenre, UnknownTags.GENRE),
+    TagField.style => _emptyIfUnknown(trExt.originalStyle, UnknownTags.STYLE),
+    TagField.mood => _emptyIfUnknown(trExt.originalMood, UnknownTags.MOOD),
+    TagField.year => trExt.yearText.isNotEmpty && trExt.yearText != '0' ? trExt.yearText : _emptyIfZero(trExt.year),
+    TagField.trackNumber => _emptyIfZero(trExt.trackNo),
+    TagField.discNumber => _emptyIfZero(trExt.discNo),
+    TagField.comment => trExt.comment,
+    TagField.description => trExt.description,
+    TagField.synopsis => trExt.synopsis,
+    TagField.lyrics => trExt.lyrics,
+    TagField.trackTotal => _emptyIfZero(trExt.trackTo),
+    TagField.discTotal => _emptyIfZero(trExt.discTo),
+    TagField.discSubtitle => trExt.discSubtitle ?? '',
+    TagField.language => trExt.language,
+    TagField.recordLabel => trExt.label,
+    TagField.releaseType => trExt.releaseType,
+    TagField.mbArtistId => trExt.extraTags?[TagLibField.MUSICBRAINZ_ARTISTID] ?? '',
+    TagField.mbAlbumArtistId => trExt.extraTags?[TagLibField.MUSICBRAINZ_ALBUMARTISTID] ?? '',
+    TagField.bpm => _emptyIfZero(trExt.bpm ?? 0),
+    TagField.musicalKey => trExt.musicalKey,
+    TagField.explicit => trExt.explicitStatus?.toTagValue() ?? '',
+    TagField.rating => _emptyIfZero(trExt.effectiveRating),
+    TagField.tags => trExt.originalTags ?? '',
+    TagField.titleSort => trExt.sortInfo?.title ?? '',
+    TagField.albumSort => trExt.sortInfo?.album ?? '',
+    TagField.albumArtistSort => trExt.sortInfo?.albumArtist ?? '',
+    TagField.artistSort => trExt.sortInfo?.artist ?? '',
+    TagField.composerSort => trExt.sortInfo?.composer ?? '',
+    TagField.remixer || TagField.lyricist || TagField.country => null,
+  };
+
+  static String _emptyIfUnknown(String value, String unknown) => value == unknown ? '' : value;
+  static String _emptyIfZero(int value) => value == 0 ? '' : value.toString();
 }
 
 extension TrackListUtils on List<Track> {

@@ -49,6 +49,7 @@ import 'package:namida/ui/dialogs/set_lrc_dialog.dart';
 import 'package:namida/ui/dialogs/track_advanced_dialog.dart';
 import 'package:namida/ui/dialogs/track_info_dialog.dart';
 import 'package:namida/ui/dialogs/track_stats_dialog.dart';
+import 'package:namida/ui/dialogs/tracks_info_dialog.dart';
 import 'package:namida/ui/widgets/custom_widgets.dart';
 import 'package:namida/ui/widgets/library/multi_artwork_container.dart';
 import 'package:namida/ui/widgets/network_artwork.dart';
@@ -887,12 +888,11 @@ Future<void> showGeneralPopupDialog(
       : null;
 
   final hasNoTracks = tracks.isEmpty;
-  final hasHeaderTap = isSingle;
-
-  if (hasHeaderTap && trailingIcon == null) trailingIcon = Broken.arrow_right_3;
-
   final artworkFile = customArtworkManager?.getArtworkFile();
   final hasCollageFallback = customArtworkManager != null && networkArtworkInfo == null;
+  final showSingleArtwork = forceSingleArtwork && !hasCollageFallback;
+  final isOrderedPlaylist = playlistName != null && playlistName != k_PLAYLIST_NAME_HISTORY && playlistName != k_PLAYLIST_NAME_MOST_PLAYED;
+  final hasOwnOrder = queue != null || albumToAddFrom != null || isOrderedPlaylist;
 
   NamidaNavigator.inst.navigateDialog(
     onDisposing: () {
@@ -998,6 +998,24 @@ Future<void> showGeneralPopupDialog(
                             colorScheme: colorDelightened,
                             heroTag: heroTag,
                           );
+                        } else if (!hasNoTracks) {
+                          showTracksInfoDialog(
+                            tracks: tracks,
+                            title: title,
+                            playlistName: playlistName,
+                            hasOwnOrder: hasOwnOrder,
+                            artwork: _PopupArtwork(
+                              tracks: tracks,
+                              size: kTracksInfoArtworkSize,
+                              isSingleArtwork: showSingleArtwork,
+                              networkArtworkInfo: networkArtworkInfo,
+                              artworkFile: artworkFile,
+                              forceSquared: forceSquared,
+                              isCircle: isCircle,
+                              heroTag: heroTag,
+                            ),
+                            colorScheme: colorDelightened,
+                          );
                         }
                       },
                       child: Padding(
@@ -1006,31 +1024,16 @@ Future<void> showGeneralPopupDialog(
                           crossAxisAlignment: CrossAxisAlignment.center,
                           children: [
                             const SizedBox(width: 16.0),
-                            if (forceSingleArtwork! && !hasCollageFallback)
-                              NamidaHero(
-                                tag: heroTag,
-                                child: NetworkArtwork.orLocal(
-                                  key: Key(tracks.pathToImage),
-                                  fadeMilliSeconds: 0,
-                                  track: tracks.trackOfImage,
-                                  path: tracks.pathToImage,
-                                  info: networkArtworkInfo,
-                                  thumbnailSize: 60,
-                                  forceSquared: forceSquared,
-                                  borderRadius: isCircle ? 200 : 8.0,
-                                  isCircle: isCircle,
-                                ),
-                              )
-                            else
-                              MultiArtworkContainer(
-                                heroTag: heroTag ?? 'edittags_artwork',
-                                fadeMilliSeconds: 0,
-                                size: 60,
-                                tracks: tracks.toImageTracks(),
-                                fallbackToFolderCover: false,
-                                margin: EdgeInsets.zero,
-                                artworkFile: artworkFile,
-                              ),
+                            _PopupArtwork(
+                              tracks: tracks,
+                              size: 60.0,
+                              isSingleArtwork: showSingleArtwork,
+                              networkArtworkInfo: networkArtworkInfo,
+                              artworkFile: artworkFile,
+                              forceSquared: forceSquared,
+                              isCircle: isCircle,
+                              heroTag: heroTag,
+                            ),
                             const SizedBox(width: 12.0),
                             Expanded(
                               child: Column(
@@ -1103,15 +1106,16 @@ Future<void> showGeneralPopupDialog(
                                   showChaptersSheet(tracks.first);
                                 },
                               ),
-                            if (customArtworkManager != null) ...[
+                            if (customArtworkManager != null)
                               _ArtworkManager(
                                 customArtworkManager: customArtworkManager,
-                              ),
-                              const SizedBox(width: 16.0),
-                            ] else ...[
+                              )
+                            else if (trailingIcon != null) ...[
                               Icon(trailingIcon),
-                              const SizedBox(width: 16.0),
+                              const SizedBox(width: 8.0),
                             ],
+                            if (!hasNoTracks) const Icon(Broken.arrow_right_3),
+                            const SizedBox(width: 16.0),
                           ],
                         ),
                       ),
@@ -1826,6 +1830,59 @@ class _AddMoreFromPicker extends StatelessWidget {
       iconSize: 20.0,
       onPressed: () => _showPicker(context),
       onLongPress: () => showQueueInsertionConfigDialog(insertionType, title: tooltip),
+    );
+  }
+}
+
+class _PopupArtwork extends StatelessWidget {
+  final List<Track> tracks;
+  final double size;
+
+  /// a collage otherwise.
+  final bool isSingleArtwork;
+  final NetworkArtworkInfo? networkArtworkInfo;
+  final File? artworkFile;
+  final bool forceSquared;
+  final bool isCircle;
+  final String? heroTag;
+
+  const _PopupArtwork({
+    required this.tracks,
+    required this.size,
+    required this.isSingleArtwork,
+    required this.networkArtworkInfo,
+    required this.artworkFile,
+    required this.forceSquared,
+    required this.isCircle,
+    required this.heroTag,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (isSingleArtwork) {
+      return NamidaHero(
+        tag: heroTag,
+        child: NetworkArtwork.orLocal(
+          key: Key(tracks.pathToImage),
+          fadeMilliSeconds: 0,
+          track: tracks.trackOfImage,
+          path: tracks.pathToImage,
+          info: networkArtworkInfo,
+          thumbnailSize: size,
+          forceSquared: forceSquared,
+          borderRadius: isCircle ? 200 : 8.0,
+          isCircle: isCircle,
+        ),
+      );
+    }
+    return MultiArtworkContainer(
+      heroTag: heroTag ?? 'edittags_artwork',
+      fadeMilliSeconds: 0,
+      size: size,
+      tracks: tracks.toImageTracks(),
+      fallbackToFolderCover: false,
+      margin: EdgeInsets.zero,
+      artworkFile: artworkFile,
     );
   }
 }

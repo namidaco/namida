@@ -12,7 +12,7 @@ import 'package:history_manager/history_manager.dart';
 import 'package:intl/intl.dart';
 
 import 'package:namida/class/file_parts.dart';
-import 'package:namida/controller/current_color.dart';
+import 'package:namida/controller/navigator_controller.dart';
 import 'package:namida/controller/settings_controller.dart';
 import 'package:namida/core/constants.dart';
 import 'package:namida/core/extensions.dart';
@@ -27,7 +27,7 @@ import 'package:namida/ui/widgets/custom_widgets.dart';
 class ChartPalette {
   ChartPalette._();
 
-  static Color base() => CurrentColor.inst.color;
+  static Color base(BuildContext context) => NamidaNavigator.inheritedColorOf(context);
 
   static List<Color> series(Color base, int count, Brightness brightness) {
     if (count <= 0) return const [];
@@ -58,7 +58,41 @@ class ChartData {
   final String label;
   final int value;
 
-  const ChartData(this.label, this.value);
+  /// shown after the value, by [RankBarsChart] only.
+  final RankChange? rankChange;
+
+  const ChartData(this.label, this.value, {this.rankChange});
+}
+
+/// `▲ 3` places up from the rank of a previous period.
+class RankChange {
+  /// null when it had no rank before.
+  final int? _places;
+
+  const RankChange._(this._places);
+
+  /// null when the rank is the same.
+  static RankChange? between({required int? rank, required int? previousRank}) {
+    if (rank == null) return null;
+    if (previousRank == null) return const RankChange._(null);
+    return rank == previousRank ? null : RankChange._(previousRank - rank);
+  }
+
+  String toText() {
+    final places = _places;
+    if (places == null) return lang.newLabel;
+    return places > 0 ? '▲ $places' : '▼ ${-places}';
+  }
+
+  Color toColor() {
+    final places = _places;
+    final color = places == null
+        ? Colors.blue
+        : places > 0
+        ? Colors.green
+        : Colors.red;
+    return color.withOpacityExt(0.85);
+  }
 }
 
 class _ChartTipOverlay extends StatelessWidget {
@@ -318,6 +352,9 @@ class StatsChartCard extends StatefulWidget {
   final IconData icon;
   final Widget child;
   final Widget? trailing;
+
+  /// shows an arrow at the end.
+  final VoidCallback? onViewAll;
   final String Function()? copyText;
   final EdgeInsetsGeometry childPadding;
 
@@ -328,6 +365,7 @@ class StatsChartCard extends StatefulWidget {
     required this.icon,
     required this.child,
     this.trailing,
+    this.onViewAll,
     this.copyText,
     this.childPadding = const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
   });
@@ -427,12 +465,26 @@ class _StatsChartCardState extends State<StatsChartCard> {
                         valueListenable: _exporting,
                         builder: (context, exporting, _) => exporting
                             ? const SizedBox(width: 36.0)
-                            : NamidaIconButton(
-                                icon: Broken.share,
-                                iconSize: 18.0,
-                                horizontalPadding: 8.0,
-                                verticalPadding: 4.0,
-                                onPressed: _export,
+                            : Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  NamidaIconButton(
+                                    icon: Broken.share,
+                                    iconSize: 18.0,
+                                    horizontalPadding: 8.0,
+                                    verticalPadding: 4.0,
+                                    onPressed: _export,
+                                  ),
+                                  if (widget.onViewAll != null)
+                                    NamidaIconButton(
+                                      icon: Broken.arrow_right_3,
+                                      iconSize: 18.0,
+                                      horizontalPadding: 8.0,
+                                      verticalPadding: 4.0,
+                                      tooltip: () => lang.viewAll,
+                                      onPressed: widget.onViewAll,
+                                    ),
+                                ],
                               ),
                       ),
                     ],
@@ -514,7 +566,7 @@ class _ListensHeatmapChartState extends State<ListensHeatmapChart> with SingleTi
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
-    _painter.baseColor = ChartPalette.base();
+    _painter.baseColor = ChartPalette.base(context);
     _painter.emptyColor = theme.colorScheme.onSurface.withOpacityExt(0.07);
     _painter.labelStyle = NText.small.of(context).copyWith(fontSize: 10.0);
     return LayoutBuilder(
@@ -697,11 +749,13 @@ class _HeatmapPainter extends CustomPainter {
 class ListeningClockChart extends StatefulWidget {
   final Int32List hours;
   final double size;
+  final void Function(int hour)? onTap;
 
   const ListeningClockChart({
     super.key,
     required this.hours,
     this.size = 200.0,
+    this.onTap,
   });
 
   @override
@@ -737,7 +791,7 @@ class _ListeningClockChartState extends State<ListeningClockChart> with SingleTi
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
-    _painter.baseColor = ChartPalette.base();
+    _painter.baseColor = ChartPalette.base(context);
     _painter.trackColor = theme.colorScheme.onSurface.withOpacityExt(0.07);
     _painter.labelStyle = NText.small.of(context).copyWith(fontSize: 10.5);
     _painter.centerStyle = NText.large.of(context).copyWith(fontSize: 20.0, fontWeight: FontWeight.w700);
@@ -747,7 +801,14 @@ class _ListeningClockChartState extends State<ListeningClockChart> with SingleTi
       tip: tip,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTapUp: (d) => showTip(_painter.tipAt(d.localPosition)),
+        onTapUp: (d) {
+          final onTap = widget.onTap;
+          if (onTap != null) {
+            final hour = _painter.hourAt(d.localPosition);
+            if (hour != null) onTap(hour);
+          }
+          showTip(_painter.tipAt(d.localPosition));
+        },
         child: RepaintBoundary(
           child: CustomPaint(
             size: Size.square(widget.size),
@@ -812,7 +873,7 @@ class _ClockPainter extends CustomPainter {
     _r0 = _r * 0.46;
   }
 
-  int? _hourAt(Offset p) {
+  int? hourAt(Offset p) {
     final d = p - _center;
     final dist = d.distance;
     if (dist < _r0 * 0.9 || dist > _r + 6) return null;
@@ -822,7 +883,7 @@ class _ClockPainter extends CustomPainter {
   }
 
   ChartTip? tipAt(Offset p) {
-    final h = _hourAt(p);
+    final h = hourAt(p);
     if (h == null) return null;
     final pct = _total == 0 ? 0 : (hours[h] * 100 / _total).round();
     return ChartTip(p, '${formatHour(h)}\n${lang.countTracks(count: hours[h])} • $pct%');
@@ -894,11 +955,19 @@ class VerticalBarsChart extends StatefulWidget {
   final double height;
   final void Function(int index)? onTap;
 
+  /// the value of a bar without height.
+  final int baseValue;
+
+  /// the label and tracks count when null.
+  final String Function(int index)? tipBuilder;
+
   const VerticalBarsChart({
     super.key,
     required this.data,
     this.height = 90.0,
     this.onTap,
+    this.baseValue = 0,
+    this.tipBuilder,
   });
 
   @override
@@ -911,7 +980,7 @@ class _VerticalBarsChartState extends State<VerticalBarsChart> with SingleTicker
   @override
   void initState() {
     super.initState();
-    _painter = _VerticalBarsPainter(data: widget.data, repaint: revealCurve);
+    _painter = _VerticalBarsPainter(data: widget.data, baseValue: widget.baseValue, tipBuilder: widget.tipBuilder, repaint: revealCurve);
     startReveal();
   }
 
@@ -919,7 +988,7 @@ class _VerticalBarsChartState extends State<VerticalBarsChart> with SingleTicker
   void didUpdateWidget(covariant VerticalBarsChart oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.data, widget.data)) {
-      _painter = _VerticalBarsPainter(data: widget.data, repaint: revealCurve);
+      _painter = _VerticalBarsPainter(data: widget.data, baseValue: widget.baseValue, tipBuilder: widget.tipBuilder, repaint: revealCurve);
       restartReveal();
     }
   }
@@ -933,7 +1002,7 @@ class _VerticalBarsChartState extends State<VerticalBarsChart> with SingleTicker
 
   @override
   Widget build(BuildContext context) {
-    _painter.baseColor = ChartPalette.base();
+    _painter.baseColor = ChartPalette.base(context);
     _painter.labelStyle = NText.small.of(context).copyWith(fontSize: 10.0);
     return _ChartTipOverlay(
       tip: tip,
@@ -960,6 +1029,8 @@ class _VerticalBarsChartState extends State<VerticalBarsChart> with SingleTicker
 
 class _VerticalBarsPainter extends CustomPainter {
   final List<ChartData> data;
+  final int baseValue;
+  final String Function(int index)? tipBuilder;
   final Animation<double> repaint;
 
   Color baseColor = Colors.blue;
@@ -967,22 +1038,26 @@ class _VerticalBarsPainter extends CustomPainter {
 
   late final int _max;
   late final int _peak;
+  late final double _labelsSpace;
   Size _size = Size.zero;
   List<TextPainter> _labels = const [];
 
   static const _labelH = 14.0;
 
-  _VerticalBarsPainter({required this.data, required this.repaint}) : super(repaint: repaint) {
+  _VerticalBarsPainter({required this.data, required this.baseValue, required this.tipBuilder, required this.repaint}) : super(repaint: repaint) {
     int max = 0;
     int peak = 0;
+    bool hasLabels = false;
     for (int i = 0; i < data.length; i++) {
       if (data[i].value > max) {
         max = data[i].value;
         peak = i;
       }
+      if (data[i].label.isNotEmpty) hasLabels = true;
     }
     _max = max;
     _peak = peak;
+    _labelsSpace = hasLabels ? _labelH + 4.0 : 0.0;
   }
 
   void _layout(Size size) {
@@ -1002,7 +1077,8 @@ class _VerticalBarsPainter extends CustomPainter {
   ChartTip? tipAt(Offset p) {
     final i = indexAt(p);
     if (i == null) return null;
-    return ChartTip(p, '${data[i].label}\n${lang.countTracks(count: data[i].value)}');
+    final text = tipBuilder?.call(i) ?? '${data[i].label}\n${lang.countTracks(count: data[i].value)}';
+    return ChartTip(p, text);
   }
 
   @override
@@ -1012,13 +1088,14 @@ class _VerticalBarsPainter extends CustomPainter {
     final progress = repaint.value;
     final slot = size.width / data.length;
     final barW = math.min(slot * 0.6, 28.0);
-    final chartH = size.height - _labelH - 4.0;
+    final chartH = size.height - _labelsSpace;
     final paint = Paint();
+    final range = _max - baseValue;
     for (int i = 0; i < data.length; i++) {
-      final v = data[i].value;
+      final fraction = range <= 0 ? 0.0 : (data[i].value - baseValue) / range;
       final x = i * slot + (slot - barW) / 2;
-      final h = _max <= 0 ? 0.0 : (v / _max) * chartH * progress;
-      paint.color = baseColor.withOpacityExt(i == _peak ? 0.95 : 0.4 + 0.4 * (_max == 0 ? 0 : v / _max));
+      final h = fraction * chartH * progress;
+      paint.color = baseColor.withOpacityExt(i == _peak ? 0.95 : 0.4 + 0.4 * fraction);
       canvas.drawRRect(
         RRect.fromRectAndRadius(Rect.fromLTWH(x, chartH - h, barW, h), const Radius.circular(4.0)),
         paint,
@@ -1089,7 +1166,7 @@ class _GridHeatmapChartState extends State<GridHeatmapChart> with SingleTickerPr
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
-    _painter.baseColor = ChartPalette.base();
+    _painter.baseColor = ChartPalette.base(context);
     _painter.emptyColor = theme.colorScheme.onSurface.withOpacityExt(0.07);
     _painter.labelStyle = NText.small.of(context).copyWith(fontSize: 10.0);
     return LayoutBuilder(
@@ -1229,12 +1306,16 @@ class DonutChart extends StatefulWidget {
   final double size;
   final String? centerLabel;
 
+  /// for a tap on a label, tapping a slice only selects it.
+  final void Function(int index)? onLabelTap;
+
   const DonutChart({
     super.key,
     required this.data,
     this.otherValue = 0,
     this.size = 150.0,
     this.centerLabel,
+    this.onLabelTap,
   });
 
   @override
@@ -1282,13 +1363,14 @@ class _DonutChartState extends State<DonutChart> with SingleTickerProviderStateM
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
-    final colors = ChartPalette.series(ChartPalette.base(), widget.data.length, theme.brightness);
+    final colors = ChartPalette.series(ChartPalette.base(context), widget.data.length, theme.brightness);
     _painter.colors = colors;
     _painter.otherColor = theme.colorScheme.onSurface.withOpacityExt(0.18);
     _painter.centerStyle = NText.large.of(context).copyWith(fontSize: 18.0, fontWeight: FontWeight.w700);
     _painter.centerSubStyle = NText.small.of(context).copyWith(fontSize: 10.5);
     _painter.centerLabel = widget.centerLabel;
 
+    final onLabelTap = widget.onLabelTap;
     final total = _painter.total;
     final legendCount = widget.data.length + (widget.otherValue > 0 ? 1 : 0);
 
@@ -1322,7 +1404,10 @@ class _DonutChartState extends State<DonutChart> with SingleTickerProviderStateM
                   final color = isOther ? _painter.otherColor : colors[i];
                   final isSelected = selected == i;
                   return TapDetector(
-                    onTap: () => _selected.value = isSelected ? null : i,
+                    onTap: () {
+                      if (onLabelTap != null) return onLabelTap(i);
+                      _selected.value = isSelected ? null : i;
+                    },
                     child: AnimatedContainer(
                       duration: const Duration(milliseconds: 200),
                       padding: const EdgeInsets.symmetric(horizontal: 6.0, vertical: 2.5),
@@ -1517,10 +1602,11 @@ class _RankBarsChartState extends State<RankBarsChart> with SingleTickerProvider
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
-    _painter.baseColor = ChartPalette.base();
+    _painter.baseColor = ChartPalette.base(context);
     _painter.trackColor = theme.colorScheme.onSurface.withOpacityExt(0.06);
     _painter.labelStyle = NText.small.of(context).copyWith(fontSize: 12.0, fontWeight: FontWeight.w500);
     _painter.valueStyle = NText.small.of(context).copyWith(fontSize: 11.0, fontWeight: FontWeight.w700);
+    _painter.rankChangeStyle = NText.small.of(context).copyWith(fontSize: 10.0, fontWeight: FontWeight.w700);
     _painter.rankStyle = NText.small.of(context).copyWith(fontSize: 10.0, fontWeight: FontWeight.w700, color: theme.colorScheme.onSurface.withOpacityExt(0.5));
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -1550,14 +1636,17 @@ class _RankBarsPainter extends CustomPainter {
   TextStyle labelStyle = const TextStyle(fontSize: 12.0);
   TextStyle valueStyle = const TextStyle(fontSize: 11.0);
   TextStyle rankStyle = const TextStyle(fontSize: 10.0);
+  TextStyle rankChangeStyle = const TextStyle(fontSize: 10.0);
 
   late final int _max;
   Size _size = Size.zero;
   List<TextPainter> _labels = const [];
   List<TextPainter> _values = const [];
   List<TextPainter> _ranks = const [];
+  List<TextPainter?> _rankChanges = const [];
   double _labelW = 0;
   double _valueW = 0;
+  double _rankChangeW = 0;
 
   static const _rankW = 20.0;
 
@@ -1581,6 +1670,17 @@ class _RankBarsPainter extends CustomPainter {
       if (v.width > vw) vw = v.width;
     }
     _valueW = vw + 8.0;
+    _rankChanges = data.map((e) => _rankChangePainter(e.rankChange)).toFixedList();
+    double widestChange = 0;
+    for (final change in _rankChanges) {
+      if (change != null && change.width > widestChange) widestChange = change.width;
+    }
+    _rankChangeW = widestChange == 0 ? 0 : widestChange + 6.0;
+  }
+
+  TextPainter? _rankChangePainter(RankChange? rankChange) {
+    if (rankChange == null) return null;
+    return _textPainter(rankChange.toText(), rankChangeStyle.copyWith(color: rankChange.toColor()));
   }
 
   @override
@@ -1590,7 +1690,8 @@ class _RankBarsPainter extends CustomPainter {
     final progress = repaint.value;
     final paint = Paint();
     final barX = _rankW + _labelW;
-    final barMaxW = size.width - barX - _valueW;
+    final valueEnd = size.width - _rankChangeW;
+    final barMaxW = valueEnd - barX - _valueW;
     final barH = rowHeight * 0.5;
     final radius = Radius.circular(barH / 2);
 
@@ -1612,7 +1713,9 @@ class _RankBarsPainter extends CustomPainter {
       canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(barX, barY, w, barH), radius), paint);
 
       final value = _values[i];
-      value.paint(canvas, Offset(size.width - value.width, y + (rowHeight - value.height) / 2));
+      value.paint(canvas, Offset(valueEnd - value.width, y + (rowHeight - value.height) / 2));
+      final rankChange = _rankChanges[i];
+      rankChange?.paint(canvas, Offset(size.width - rankChange.width, y + (rowHeight - rankChange.height) / 2));
     }
   }
 
@@ -1687,7 +1790,7 @@ class _ListensLineChartState extends State<ListensLineChart> with SingleTickerPr
   @override
   Widget build(BuildContext context) {
     final theme = context.theme;
-    final base = ChartPalette.base();
+    final base = ChartPalette.base(context);
     final colors = ChartPalette.series(base, widget.series.length, theme.brightness);
     _painter.colors = List.generate(widget.series.length, (i) => widget.series[i].color ?? colors[i], growable: false);
     _painter.gridColor = theme.colorScheme.onSurface.withOpacityExt(0.08);
@@ -1979,7 +2082,7 @@ class _GaugeChartState extends State<GaugeChart> with SingleTickerProviderStateM
         painter: _GaugePainter(
           fraction: widget.fraction.clamp(0.0, 1.0),
           repaint: revealCurve,
-          baseColor: ChartPalette.base(),
+          baseColor: ChartPalette.base(context),
           trackColor: colors.onSurface.withOpacityExt(0.08),
           valueText: widget.valueText,
           subText: widget.subText,

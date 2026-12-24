@@ -1,7 +1,6 @@
 // rewritten by claude, new one groups shortcuts into responsive cards and records global shortcuts inline
 
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
 import 'package:namida/class/shortcut_data.dart';
@@ -152,7 +151,7 @@ class _ShortcutsDialogState extends State<ShortcutsDialog> {
       ],
       child: ConstrainedBox(
         constraints: BoxConstraints(maxHeight: context.height * 0.6),
-        child: _NonShrinkingHeight(
+        child: NonShrinkingHeight(
           child: LayoutWidthProvider(
             builder: (context, maxWidth) {
               final fittingColumns = ((maxWidth + _kCardsSpacing) / (_kMinCardWidth + _kCardsSpacing)).floor();
@@ -708,27 +707,6 @@ class _KeyCap extends StatelessWidget {
         style: const NText(.small, size: .s12, weight: FontWeight.w600),
       ),
     );
-  }
-}
-
-class _NonShrinkingHeight extends SingleChildRenderObjectWidget {
-  const _NonShrinkingHeight({required super.child});
-
-  @override
-  RenderObject createRenderObject(BuildContext context) => _RenderNonShrinkingHeight();
-}
-
-class _RenderNonShrinkingHeight extends RenderProxyBox {
-  double _tallestHeight = 0.0;
-
-  @override
-  void performLayout() {
-    final child = this.child!;
-    final minHeight = _tallestHeight.withMaximum(constraints.maxHeight);
-    final childConstraints = constraints.copyWith(minHeight: minHeight);
-    child.layout(childConstraints, parentUsesSize: true);
-    size = child.size;
-    if (size.height > _tallestHeight) _tallestHeight = size.height;
   }
 }
 

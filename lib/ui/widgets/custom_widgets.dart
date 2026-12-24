@@ -8338,6 +8338,30 @@ class _SwipeQueueActionBox extends StatelessWidget {
   }
 }
 
+/// keeps the tallest height its child had, ex: for a list that gets shorter while filtering.
+///
+/// by claude
+class NonShrinkingHeight extends SingleChildRenderObjectWidget {
+  const NonShrinkingHeight({super.key, required super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderNonShrinkingHeight();
+}
+
+class _RenderNonShrinkingHeight extends fr.RenderProxyBox {
+  double _tallestHeight = 0.0;
+
+  @override
+  void performLayout() {
+    final child = this.child!;
+    final minHeight = _tallestHeight.withMaximum(constraints.maxHeight);
+    final childConstraints = constraints.copyWith(minHeight: minHeight);
+    child.layout(childConstraints, parentUsesSize: true);
+    size = child.size;
+    if (size.height > _tallestHeight) _tallestHeight = size.height;
+  }
+}
+
 class LayoutWidthProvider extends StatelessWidget {
   final double? maxWidth;
   final Widget Function(BuildContext context, double maxWidth) builder;

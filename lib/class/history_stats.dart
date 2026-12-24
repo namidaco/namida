@@ -182,6 +182,7 @@ class HistoryStatsSnapshot<E> {
 
   final HistoryStatsResolver<E> resolver;
   final Map<E, int> itemListens;
+  final Map<ArtistIdentifier, int> artistListens;
   final _categoryRanks = <MediaType, StatsCategoryRank>{};
 
   HistoryStatsSnapshot({
@@ -233,6 +234,7 @@ class HistoryStatsSnapshot<E> {
     required this.avgLastMinute,
     required this.resolver,
     required this.itemListens,
+    required this.artistListens,
   });
 
   bool get isEmpty => totalListens == 0;
@@ -271,14 +273,148 @@ class HistoryStatsSnapshot<E> {
     return StatsCategoryRank(list, other, map.length);
   }
 
+  /// index in [bitrateBuckets].
+  static int bitrateBucketOf(int kbps) => kbps < 128
+      ? 0
+      : kbps < 256
+      ? 1
+      : kbps < 320
+      ? 2
+      : 3;
+
+  late final _sortedItemsCounts = _sortedCountsOf(itemListens);
+  late final _sortedArtistsCounts = _sortedCountsOf(artistListens);
+
+  static Int32List _sortedCountsOf(Map<Object?, int> listens) => Int32List.fromList(listens.values.toList(growable: false))..sort();
+
+  /// 1 for the most listened, shared by the ones with the same listens. null without listens.
+  int? rankOfItem(E item) => _rankOf(itemListens[item], _sortedItemsCounts);
+
+  int? rankOfArtist(ArtistIdentifier artist) => _rankOf(artistListens[artist], _sortedArtistsCounts);
+
+  static int? _rankOf(int? count, Int32List sortedCounts) {
+    if (count == null) return null;
+    return sortedCounts.length - _lowerBound(sortedCounts, count + 1) + 1;
+  }
+
+  /// listens of the most listened tenth of the items.
+  int computeMostPlayedTenthListens() {
+    final counts = _sortedItemsCounts;
+    final itemsCount = (counts.length / 10).ceil();
+    int listens = 0;
+    for (int i = counts.length - itemsCount; i < counts.length; i++) {
+      listens += counts[i];
+    }
+    return listens;
+  }
+
+  late final _mostListenedItems = itemListens.entries.toList(growable: false)..sort((a, b) => b.value.compareTo(a.value));
+
+  /// everything that shares a key, most listened first. items without keys are left out.
+  List<StatsItemsGroup<K, E>> groupItems<K>(Iterable<K> Function(E item) keysOf) {
+    final itemsByKey = <K, List<E>>{};
+    final listensByKey = <K, int>{};
+    for (final entry in _mostListenedItems) {
+      final item = entry.key;
+      for (final key in keysOf(item)) {
+        (itemsByKey[key] ??= []).add(item);
+        listensByKey[key] = (listensByKey[key] ?? 0) + entry.value;
+      }
+    }
+    final groups = itemsByKey.entries.map((e) => (key: e.key, items: e.value, listens: listensByKey[e.key]!)).toList(growable: false);
+    groups.sort((a, b) => b.listens.compareTo(a.listens));
+    return groups;
+  }
+
+  /// null when all listens are in one month. [listensPerDay] starts at [firstDay].
+  static StatsPeakMonth? peakMonthOf(Int32List listensPerDay, int firstDay) {
+    StatsPeakMonth? peakMonth;
+    DateTime? month;
+    int monthListens = 0;
+    int monthFirstListenDay = 0;
+    int monthsCount = 0;
+    for (int i = 0; i < listensPerDay.length; i++) {
+      final dayListens = listensPerDay[i];
+      if (dayListens == 0) continue;
+      final day = firstDay + i;
+      final date = HistoryManager.daysSince1970ToDate(day);
+      if (month == null || date.month != month.month || date.year != month.year) {
+        month = DateTime(date.year, date.month);
+        monthListens = 0;
+        monthFirstListenDay = day;
+        monthsCount++;
+      }
+      monthListens += dayListens;
+      if (peakMonth == null || monthListens > peakMonth.listens) {
+        peakMonth = (month: month, listens: monthListens, firstListenDay: monthFirstListenDay);
+      }
+    }
+    return monthsCount > 1 ? peakMonth : null;
+  }
+
+  /// most listened first, same for the ones below.
+  List<E> collectItems(bool Function(E item) test) => _mostListenedFirst({
+    for (final entry in itemListens.entries)
+      if (test(entry.key)) entry.key: entry.value,
+  });
+
+  List<E> collectItemsOfCategory(MediaType type, String name) {
+    return collectItems((item) => resolver.categoryKeys(item, type).any((key) => resolver.categoryName(key) == name));
+  }
+
+  List<E> collectItemsOutsideCategories(MediaType type, Set<String> names) {
+    return collectItems((item) => resolver.categoryKeys(item, type).any((key) => !names.contains(resolver.categoryName(key))));
+  }
+
+  /// [weekday] sunday first. ordered by the listens at that time only.
+  List<E> collectItemsListenedAt(ListensSortedMap<E> allTimeListens, {int? hour, int? weekday}) {
+    final timeZoneOffsets = PastTimeZoneOffsets(DateTime.now().millisecondsSinceEpoch);
+    final listensAtTime = <E, int>{};
+    for (final item in itemListens.keys) {
+      final listens = allTimeListens[item];
+      if (listens == null) continue;
+      int count = 0;
+      for (final ms in listens) {
+        final localMS = ms + timeZoneOffsets.offsetMSOf(ms);
+        final day = localMS ~/ Duration.millisecondsPerDay;
+        if (day < firstDay) continue;
+        if (day > lastDay) break;
+        if (hour != null && (localMS ~/ Duration.millisecondsPerHour) % 24 != hour) continue;
+        if (weekday != null && (day + 4) % 7 != weekday) continue;
+        count++;
+      }
+      if (count > 0) listensAtTime[item] = count;
+    }
+    return _mostListenedFirst(listensAtTime);
+  }
+
+  List<E> collectItemsOfSource<T extends ItemWithDate>(HistoryManager<T, E> history, TrackSource source) {
+    final listensOfSource = <E, int>{};
+    for (final entry in history.historyMap.value.entries) {
+      if (entry.key < firstDay || entry.key > lastDay) continue;
+      for (final listen in entry.value) {
+        if (listen.source != source) continue;
+        final item = history.mainItemToSubItem(listen);
+        listensOfSource[item] = (listensOfSource[item] ?? 0) + 1;
+      }
+    }
+    return _mostListenedFirst(listensOfSource);
+  }
+
+  static List<E> _mostListenedFirst<E>(Map<E, int> listens) {
+    final entries = listens.entries.toList(growable: false);
+    entries.sort((a, b) => b.value.compareTo(a.value));
+    return entries.map((e) => e.key).toList(growable: false);
+  }
+
   static const sessionGapMS = 15 * 60 * 1000;
   static const rediscoveryGapDays = 180;
   static const heavyRotationCount = 10;
   static const maxObsessionsCount = 50;
   static const monthlyTopCount = 50;
 
-  static const _kSliceBudgetMS = 8;
-  static const _kSliceCheckItemsMask = 63;
+  static const kSliceBudgetMS = 8;
+  static const kSliceCheckItemsMask = 63;
 
   static Future<HistoryStatsSnapshot<E>> compute<T extends ItemWithDate, E>({
     required HistoryManager<T, E> history,
@@ -351,7 +487,7 @@ class HistoryStatsSnapshot<E> {
 
     final slice = Stopwatch()..start();
     for (final entry in daysInRange) {
-      if (slice.elapsedMilliseconds >= _kSliceBudgetMS) await _yieldFrame(slice);
+      if (slice.elapsedMilliseconds >= kSliceBudgetMS) await yieldFrame(slice);
       final day = entry.key;
       final items = entry.value;
       if (items.isEmpty) continue;
@@ -450,9 +586,9 @@ class HistoryStatsSnapshot<E> {
 
     int itemIndex = 0;
     for (final e in counts.entries) {
-      final shouldCheckSlice = (itemIndex & _kSliceCheckItemsMask) == 0;
+      final shouldCheckSlice = (itemIndex & kSliceCheckItemsMask) == 0;
       itemIndex++;
-      if (shouldCheckSlice && slice.elapsedMilliseconds >= _kSliceBudgetMS) await _yieldFrame(slice);
+      if (shouldCheckSlice && slice.elapsedMilliseconds >= kSliceBudgetMS) await yieldFrame(slice);
       final item = e.key;
       final count = e.value;
 
@@ -474,14 +610,7 @@ class HistoryStatsSnapshot<E> {
       }
       final kbps = resolver.bitrate(item);
       if (kbps > 0) {
-        bitrateBuckets[kbps < 128
-                ? 0
-                : kbps < 256
-                ? 1
-                : kbps < 320
-                ? 2
-                : 3] +=
-            count;
+        bitrateBuckets[bitrateBucketOf(kbps)] += count;
       }
       for (final key in resolver.albumKeys(item)) {
         final existing = albumHeard[key];
@@ -717,6 +846,7 @@ class HistoryStatsSnapshot<E> {
       avgLastMinute: daysWithListens == 0 ? -1 : lastMinutesSum ~/ daysWithListens,
       resolver: resolver,
       itemListens: counts,
+      artistListens: artistsCount,
     );
   }
 
@@ -741,7 +871,7 @@ class HistoryStatsSnapshot<E> {
     return measuredSeconds / localListens;
   }
 
-  static Future<void> _yieldFrame(Stopwatch slice) async {
+  static Future<void> yieldFrame(Stopwatch slice) async {
     await Future.delayed(Duration.zero);
     slice.reset();
   }
@@ -776,3 +906,7 @@ class HistoryStatsSnapshot<E> {
     return s;
   }
 }
+
+typedef StatsItemsGroup<K, E> = ({K key, List<E> items, int listens});
+
+typedef StatsPeakMonth = ({DateTime month, int listens, int firstListenDay});

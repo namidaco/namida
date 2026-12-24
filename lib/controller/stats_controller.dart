@@ -192,14 +192,10 @@ class _TrackStatsResolver extends HistoryStatsResolver<Track> {
 
   @override
   int releaseYear(Track item) {
-    var year = item.toTrackExtOrNull()?.year ?? 0;
-    if (year > 9999) year = int.tryParse(year.toString().substring(0, 4)) ?? 0;
-    if (year <= 0 || year > _maxPlausibleYear) return 0;
+    final year = TrackExtUtils.releaseYearOf(item.toTrackExtOrNull()?.year ?? 0);
     // -- anything older than 1900 (or malformed) is grouped under the 1900s.
-    return year < 1900 ? 1900 : year;
+    return year > 0 && year < 1900 ? 1900 : year;
   }
-
-  static final _maxPlausibleYear = DateTime.now().year + 1;
 
   @override
   int bitrate(Track item) => item.toTrackExtOrNull()?.bitrate ?? 0;

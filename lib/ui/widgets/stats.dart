@@ -26,6 +26,7 @@ import 'package:namida/core/ntheme.dart';
 import 'package:namida/core/translations/language.dart';
 import 'package:namida/core/utils.dart';
 import 'package:namida/packages/three_arched_circle.dart';
+import 'package:namida/ui/dialogs/tracks_info_dialog.dart';
 import 'package:namida/ui/pages/subpages/your_year_page.dart';
 import 'package:namida/ui/widgets/creative_animations.dart';
 import 'package:namida/ui/widgets/custom_widgets.dart';
@@ -72,21 +73,11 @@ class StatsSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final viewAllButton = showViewAll
-        ? NamidaIconButton(
-            icon: Broken.arrow_right_3,
-            iconSize: 18.0,
-            horizontalPadding: 8.0,
-            verticalPadding: 4.0,
-            tooltip: () => lang.viewAll,
-            onPressed: const StatsPage(isYoutube: false).navigate,
-          )
-        : null;
     return StatsChartCard(
       title: lang.stats,
       subtitle: lang.statsSubtitle,
       icon: Broken.chart_21,
-      trailing: viewAllButton,
+      onViewAll: showViewAll ? const StatsPage(isYoutube: false).navigate : showLibraryTracksInfoDialog,
       copyText: () {
         final map = Player.inst.totalListenedTimeInSec;
         final localSec = (map?[LibraryCategory.localTracks] ?? 0) + (map?[LibraryCategory.localVideos] ?? 0);
