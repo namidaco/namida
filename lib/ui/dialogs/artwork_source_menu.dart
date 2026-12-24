@@ -6,13 +6,17 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 
+import 'package:rhttp/rhttp.dart' show CancelToken;
 import 'package:super_clipboard/super_clipboard.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'package:namida/class/file_parts.dart';
+import 'package:namida/class/http_response_wrapper.dart';
 import 'package:namida/controller/file_browser.dart';
 import 'package:namida/controller/navigator_controller.dart';
+import 'package:namida/controller/network_proxy_controller.dart';
 import 'package:namida/controller/platform/namida_storage/namida_storage.dart';
 import 'package:namida/core/constants.dart';
 import 'package:namida/core/extensions.dart';
@@ -20,14 +24,17 @@ import 'package:namida/core/icon_fonts/broken_icons.dart';
 import 'package:namida/core/ntheme.dart';
 import 'package:namida/core/translations/language.dart';
 import 'package:namida/core/utils.dart';
+import 'package:namida/packages/three_arched_circle.dart';
 import 'package:namida/ui/widgets/artwork.dart';
 import 'package:namida/ui/widgets/custom_widgets.dart';
+import 'package:namida/ui/widgets/network_artwork.dart';
 import 'package:namida/youtube/controller/youtube_info_controller.dart';
 import 'package:namida/youtube/widgets/yt_thumbnail.dart';
 
 part 'artwork_source_menu.crop.dart';
+part 'artwork_source_menu.lastfm.dart';
 
-/// every way of getting a new artwork in one menu: storage, paste, web search, folder cover, youtube thumbnail, crop and remove.
+/// every way of getting a new artwork in one menu: storage, paste, web search, last.fm, folder cover, youtube thumbnail, crop and remove.
 class ArtworkSourceMenu extends StatefulWidget {
   final Widget Function(VoidCallback openMenu) childBuilder;
   final FutureOr<void> Function(String imagePath) onArtworkObtained;
@@ -38,7 +45,7 @@ class ArtworkSourceMenu extends StatefulWidget {
   final String Function() getSearchQuery;
   final String? youtubeId;
   final String? folderCoverPath;
-  final List<NamidaPopupItem> Function()? getExtraItems;
+  final NetworkArtworkInfo? Function()? getNetworkArtworkInfo;
 
   /// opens the menu once the route showing it finishes opening. a menu built after that (ex: under a new key) stays closed.
   final bool openOnRouteEnter;
@@ -54,7 +61,7 @@ class ArtworkSourceMenu extends StatefulWidget {
     required this.getSearchQuery,
     this.youtubeId,
     this.folderCoverPath,
-    this.getExtraItems,
+    this.getNetworkArtworkInfo,
     this.openOnRouteEnter = false,
   });
 
@@ -173,6 +180,18 @@ class _ArtworkSourceMenuState extends State<ArtworkSourceMenu> {
     NamidaLinkUtils.openLink(url, preferredMode: LaunchMode.externalApplication);
   }
 
+  void _onLastfmTap(NetworkArtworkInfo networkArtworkInfo) {
+    // -- the menu can be gone before the image loads
+    final onArtworkObtained = widget.onArtworkObtained;
+    _LastfmArtworksDialog.show(
+      networkArtworkInfo,
+      onPicked: (bytes) async {
+        final imagePath = await _writeTempImage(bytes, 'png');
+        await onArtworkObtained(imagePath);
+      },
+    );
+  }
+
   Future<void> _onYoutubeThumbnailTap(String youtubeId) async {
     final tempDirectoryPath = Directory.systemTemp.path;
     final tempFilePath = FileParts.joinPath(tempDirectoryPath, '$youtubeId.png');
@@ -207,7 +226,8 @@ class _ArtworkSourceMenuState extends State<ArtworkSourceMenu> {
   List<NamidaPopupItem> _getMenuItems() {
     final youtubeId = widget.youtubeId;
     final folderCoverPath = widget.folderCoverPath;
-    final extraItems = widget.getExtraItems?.call();
+    final networkArtworkInfo = widget.getNetworkArtworkInfo?.call();
+    final lastfmPageUrl = networkArtworkInfo?.toLastfmUrl();
     final clipboard = SystemClipboard.instance;
     return [
       NamidaPopupItem(
@@ -226,7 +246,18 @@ class _ArtworkSourceMenuState extends State<ArtworkSourceMenu> {
         title: '${lang.search}: Google',
         onTap: _onSearchOnlineTap,
       ),
-      ...?extraItems,
+      if (networkArtworkInfo != null && lastfmPageUrl != null) ...[
+        NamidaPopupItem(
+          icon: Broken.global,
+          title: '${lang.open}: Last.fm',
+          onTap: () => NamidaLinkUtils.openLink(lastfmPageUrl, preferredMode: LaunchMode.externalApplication),
+        ),
+        NamidaPopupItem(
+          icon: Broken.gallery,
+          title: 'Last.fm',
+          onTap: () => _onLastfmTap(networkArtworkInfo),
+        ),
+      ],
       if (folderCoverPath != null)
         NamidaPopupItem(
           icon: Broken.folder,

@@ -37,6 +37,7 @@ import 'package:namida/ui/widgets/custom_widgets.dart';
 import 'package:namida/ui/widgets/library/multi_artwork_container.dart';
 import 'package:namida/ui/widgets/library/track_tile.dart';
 import 'package:namida/ui/widgets/reorderable_active_items_list.dart';
+import 'package:namida/ui/widgets/network_artwork.dart';
 import 'package:namida/ui/widgets/text_suggestions.dart';
 import 'package:namida/youtube/controller/youtube_controller.dart';
 import 'package:namida/youtube/pages/yt_search_results_page.dart';
@@ -424,6 +425,7 @@ Future<void> _editSingleTrackTagsDialog(PhysicalMedia track, Color? colorScheme,
   final suggestionsProvider = TextSuggestionsProvider(
     languageHintText: () => _buildLanguageHintText(tagsControllers, lrcUtils),
     itemValuesFor: getItemSuggestions,
+    editedTracks: [track.toTrackExt()],
   );
 
   void onTagChanged(TagField tag, String value) {
@@ -526,6 +528,13 @@ Future<void> _editSingleTrackTagsDialog(PhysicalMedia track, Color? colorScheme,
       fallback: track.filenameWOExt,
     );
   }
+
+  NetworkArtworkInfo? getNetworkArtworkInfo() => NetworkArtworkInfo.ofTagTexts(
+    albumArtist: tagsControllers[TagField.albumArtist]?.text,
+    artist: tagsControllers[TagField.artist]?.text,
+    album: tagsControllers[TagField.album]?.text,
+    title: tagsControllers[TagField.title]?.text,
+  );
 
   final youtubeId = track.youtubeID.nullifyEmpty();
   final folderCoverPath = Indexer.inst.getFallbackFolderArtworkPath(folder: track.folder);
@@ -642,6 +651,7 @@ Future<void> _editSingleTrackTagsDialog(PhysicalMedia track, Color? colorScheme,
                                                 canCrop: canRemoveArtwork,
                                                 getArtworkBytes: getCurrentArtworkBytes,
                                                 getSearchQuery: getArtworkSearchQuery,
+                                                getNetworkArtworkInfo: getNetworkArtworkInfo,
                                                 youtubeId: youtubeId,
                                                 folderCoverPath: folderCoverPath,
                                                 openOnRouteEnter: instantEditArtwork,
@@ -902,7 +912,7 @@ Future<void> _editMultipleTracksTags(List<PhysicalMedia> tracksPre, {required bo
     removeArtwork: isArtworkRemoved.value,
   );
 
-  final suggestionsProvider = TextSuggestionsProvider();
+  final suggestionsProvider = TextSuggestionsProvider(editedTracks: tracksExtended);
 
   final formKey = GlobalKey<FormState>();
 
@@ -945,6 +955,13 @@ Future<void> _editMultipleTracksTags(List<PhysicalMedia> tracksPre, {required bo
       fallback: firstTrackExt.filenameWOExt,
     );
   }
+
+  NetworkArtworkInfo? getNetworkArtworkInfo() => NetworkArtworkInfo.ofTagTexts(
+    albumArtist: editedTags[TagField.albumArtist] ?? firstTrackExt.albumArtist,
+    artist: editedTags[TagField.artist] ?? firstTrackExt.originalArtist,
+    album: editedTags[TagField.album] ?? firstTrackExt.originalAlbum,
+    title: editedTags[TagField.title] ?? firstTrackExt.title,
+  );
 
   await NamidaNavigator.inst.navigateDialog(
     onDisposing: () {
@@ -1301,6 +1318,7 @@ Future<void> _editMultipleTracksTags(List<PhysicalMedia> tracksPre, {required bo
                                               canCrop: canCropArtwork,
                                               getArtworkBytes: getCurrentArtworkBytes,
                                               getSearchQuery: getArtworkSearchQuery,
+                                              getNetworkArtworkInfo: getNetworkArtworkInfo,
                                               folderCoverPath: folderCoverPath,
                                               openOnRouteEnter: instantEditArtwork,
                                               childBuilder: (openMenu) => NamidaButton(

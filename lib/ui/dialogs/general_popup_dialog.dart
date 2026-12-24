@@ -3,15 +3,11 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 
 import 'package:path/path.dart' as p;
 import 'package:playlist_manager/playlist_manager.dart';
-import 'package:rhttp/rhttp.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import 'package:namida/class/folder.dart';
-import 'package:namida/class/http_response_wrapper.dart';
 import 'package:namida/class/missing_track_matcher.dart';
 import 'package:namida/class/queue.dart';
 import 'package:namida/class/route.dart';
@@ -23,7 +19,6 @@ import 'package:namida/controller/indexer_controller.dart';
 import 'package:namida/controller/lyrics_search_utils/lrc_search_utils_selectable.dart';
 import 'package:namida/controller/music_web_server/music_web_server_base.dart';
 import 'package:namida/controller/navigator_controller.dart';
-import 'package:namida/controller/network_proxy_controller.dart';
 import 'package:namida/controller/platform/namida_channel/namida_channel.dart';
 import 'package:namida/controller/player_controller.dart';
 import 'package:namida/controller/playlist_controller.dart';
@@ -42,7 +37,6 @@ import 'package:namida/core/themes.dart';
 import 'package:namida/core/translations/language.dart';
 import 'package:namida/core/utils.dart';
 import 'package:namida/main.dart';
-import 'package:namida/packages/three_arched_circle.dart';
 import 'package:namida/ui/dialogs/add_to_playlist_dialog.dart';
 import 'package:namida/ui/dialogs/artwork_source_menu.dart';
 import 'package:namida/ui/dialogs/bookmarks_sheet.dart';
@@ -1864,11 +1858,9 @@ class CustomArtworkSourceMenu extends StatelessWidget {
     required this.childBuilder,
   });
 
-  static final _lastfmImageSizeRegex = RegExp(r'\/i\/u\/(.+)\/');
-
-  Future<void> _setArtwork(File? file, Uint8List? bytes) async {
+  Future<void> _setArtwork(File? file) async {
     try {
-      await manager.setArtworkFile(file, bytes);
+      await manager.setArtworkFile(file, null);
       snackyy(icon: Broken.gallery_edit, message: lang.succeeded, borderColor: Colors.green);
     } catch (e) {
       snackyy(icon: Broken.gallery_edit, message: "${lang.failed}:$e", borderColor: Colors.red);
@@ -1886,163 +1878,17 @@ class CustomArtworkSourceMenu extends StatelessWidget {
     return artworkFile.readAsBytes();
   }
 
-  void _showLastfmArtworksDialog(Future<List<String>?> Function(CancelToken? cancelToken) fetchPossibleArtworks) {
-    final possibleArtworks = Rxn<List<String>>();
-    final possibleArtworksLoading = true.obs;
-    final cancelToken = CancelToken();
-
-    fetchPossibleArtworks(cancelToken).catchError((_) => null).then(
-      (value) {
-        possibleArtworks.value = value;
-        possibleArtworksLoading.value = false;
-      },
-    );
-
-    NamidaNavigator.inst.navigateDialog(
-      onDisposing: () {
-        cancelToken.cancel();
-        possibleArtworks.close();
-        possibleArtworksLoading.close();
-      },
-      dialog: CustomBlurryDialog(
-        title: 'Last.fm',
-        actions: const [
-          CancelButton(),
-        ],
-        child: ObxO(
-          rx: possibleArtworks,
-          builder: (context, urls) {
-            final extraCountText = " (${urls?.length ?? 0})";
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.all(12.0),
-                  child: NamidaText(
-                    lang.choose + extraCountText,
-                    style: NText.medium,
-                  ),
-                ),
-                ObxO(
-                  rx: possibleArtworksLoading,
-                  builder: (context, loading) => SizedBox(
-                    height: context.height * 0.4,
-                    width: context.width,
-                    child: loading
-                        ? Center(
-                            child: NBuilder(
-                              builder: (context, colors) => ThreeArchedCircle(
-                                color: colors.onSurface.withOpacityExt(0.5),
-                                size: 32.0,
-                              ),
-                            ),
-                          )
-                        : urls == null || urls.isEmpty
-                        ? const Center(
-                            child: NoResultsWidget(),
-                          )
-                        : SmoothGridView.builder(
-                            padding: EdgeInsets.zero,
-                            shrinkWrap: true,
-                            scrollCacheExtent: const ScrollCacheExtent.viewport(3),
-                            itemCount: urls.length,
-                            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: 3,
-                              mainAxisSpacing: 6.0,
-                              crossAxisSpacing: 4.0,
-                            ),
-                            itemBuilder: (context, index) {
-                              final url = urls[index];
-                              final proxySettings = NetworkProxyController.inst.rhttpSettings;
-                              return BorderRadiusClip(
-                                borderRadius: BorderRadius.circular(8.0.multipliedRadius),
-                                child: FutureBuilder(
-                                  future: NamidaHttp.getBytes(
-                                    url,
-                                    settings: proxySettings,
-                                  ),
-                                  builder: (context, snapshot) {
-                                    final bytes = snapshot.data?.body;
-                                    return CustomAnimatedSwitcher(
-                                      layoutBuilder: (currentChild, previousChildren) {
-                                        return Stack(
-                                          alignment: Alignment.center,
-                                          children: <Widget>[
-                                            ...previousChildren,
-                                            if (currentChild != null) Positioned.fill(child: currentChild),
-                                          ],
-                                        );
-                                      },
-                                      duration: const Duration(milliseconds: 200),
-                                      child: bytes == null
-                                          ? const NColoredBox(
-                                              color: NColors.card,
-                                            )
-                                          : TapDetector(
-                                              onTap: () async {
-                                                NamidaNavigator.inst.closeDialog();
-                                                Uint8List? fullResbytes;
-                                                try {
-                                                  final fullResUrl = url.replaceAll(_lastfmImageSizeRegex, '/i/u/ar0/');
-                                                  final res = await NamidaHttp.getBytes(
-                                                    fullResUrl,
-                                                    settings: proxySettings,
-                                                  );
-                                                  fullResbytes = res.body;
-                                                } catch (_) {}
-
-                                                await _setArtwork(null, fullResbytes ?? bytes);
-                                              },
-                                              child: Image.memory(bytes),
-                                            ),
-                                    );
-                                  },
-                                ),
-                              );
-                            },
-                          ),
-                  ),
-                ),
-              ],
-            );
-          },
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
-    final fetchPossibleArtworks = manager.fetchPossibleArtworks;
-    final getLastfmPageUrl = manager.getLastfmPageUrl;
-    final hasExtraItems = fetchPossibleArtworks != null || getLastfmPageUrl != null;
     return ArtworkSourceMenu(
       childBuilder: childBuilder,
-      onArtworkObtained: (imagePath) => _setArtwork(File(imagePath), null),
-      onRemove: () => _setArtwork(null, null),
+      onArtworkObtained: (imagePath) => _setArtwork(File(imagePath)),
+      onRemove: () => _setArtwork(null),
       canRemove: _hasArtwork,
       canCrop: _hasArtwork,
       getArtworkBytes: _getArtworkBytes,
       getSearchQuery: manager.getSearchQuery,
-      getExtraItems: hasExtraItems
-          ? () {
-              final lastfmPageUrl = getLastfmPageUrl?.call();
-              return [
-                if (lastfmPageUrl != null)
-                  NamidaPopupItem(
-                    icon: Broken.global,
-                    title: '${lang.open}: Last.fm',
-                    onTap: () => NamidaLinkUtils.openLink(lastfmPageUrl, preferredMode: LaunchMode.externalApplication),
-                  ),
-                if (fetchPossibleArtworks != null)
-                  NamidaPopupItem(
-                    icon: Broken.gallery,
-                    title: 'Last.fm',
-                    onTap: () => _showLastfmArtworksDialog(fetchPossibleArtworks),
-                  ),
-              ];
-            }
-          : null,
+      getNetworkArtworkInfo: () => manager.networkArtworkInfo,
     );
   }
 }

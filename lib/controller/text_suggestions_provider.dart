@@ -21,7 +21,10 @@ class TextSuggestionsProvider {
   /// values from the item being edited itself (its filename parts), listed before the library ones and not filtered until the user types.
   final Iterable<String>? Function(TextSuggestionsSource source)? itemValuesFor;
 
-  TextSuggestionsProvider({this.languageHintText, this.itemValuesFor});
+  /// tracks being edited, genres of their albums then of their artists are listed before the library ones.
+  final List<TrackExtended>? editedTracks;
+
+  TextSuggestionsProvider({this.languageHintText, this.itemValuesFor, this.editedTracks});
 
   final _cache = <TextSuggestionsSource, TextSuggestionsValues>{};
 
@@ -31,9 +34,42 @@ class TextSuggestionsProvider {
 
   TextSuggestionsValues _computeWithItemValues(TextSuggestionsSource source) {
     final values = _compute(source);
-    final itemValues = itemValuesFor?.call(source);
+    final itemValues = itemValuesFor?.call(source) ?? _relatedValuesFor(source);
     if (itemValues == null) return values;
     return values.withItemValues(itemValues);
+  }
+
+  Iterable<String>? _relatedValuesFor(TextSuggestionsSource source) {
+    final editedTracks = this.editedTracks;
+    if (editedTracks == null) return null;
+    if (source == TextSuggestionsSource.genre) return _relatedGenresOf(editedTracks);
+    return null;
+  }
+
+  static Iterable<String> _relatedGenresOf(List<TrackExtended> tracks) {
+    final albums = <AlbumIdentifierWrapper>{};
+    final artists = <ArtistIdentifier>{};
+    for (final trExt in tracks) {
+      if (!trExt.hasUnknownAlbum) albums.addAll(trExt.albumsIdentifiersModified);
+      artists.addAll(trExt.getKnownArtists());
+    }
+    final albumsGenres = _buildGenresOf(albums.map((e) => e.getAlbumTracks()));
+    final artistsGenres = _buildGenresOf(artists.map((e) => e.getArtistTracks()));
+    return albumsGenres.values.followedBy(artistsGenres.values);
+  }
+
+  static TextSuggestionsValues _buildGenresOf(Iterable<List<Track>> tracksGroups) {
+    final counts = <String, int>{};
+    for (final tracks in tracksGroups) {
+      for (final track in tracks) {
+        final trExt = track.toTrackExt();
+        if (trExt.hasUnknownGenre) continue;
+        for (final genre in trExt.genresList) {
+          counts[genre] = (counts[genre] ?? 0) + 1;
+        }
+      }
+    }
+    return _buildFromCounts(counts);
   }
 
   /// most used values come first, ties are alphabetical.

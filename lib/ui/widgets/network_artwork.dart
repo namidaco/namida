@@ -12,6 +12,7 @@ import 'package:rhttp/rhttp.dart';
 import 'package:namida/base/loading_items_delay.dart';
 import 'package:namida/class/file_parts.dart';
 import 'package:namida/class/http_response_wrapper.dart';
+import 'package:namida/class/split_config.dart';
 import 'package:namida/class/track.dart';
 import 'package:namida/controller/connectivity.dart';
 import 'package:namida/controller/current_color.dart';
@@ -34,15 +35,13 @@ import 'package:namida/youtube/class/download_task_base.dart';
 class CustomArtworkManager {
   final File Function() getArtworkFile;
   final Future<void> Function(File? file, Uint8List? bytes) setArtworkFile;
-  final Future<List<String>?> Function(CancelToken? cancelToken)? fetchPossibleArtworks;
-  final String? Function()? getLastfmPageUrl;
+  final NetworkArtworkInfo? networkArtworkInfo;
   final String Function() getSearchQuery;
 
   const CustomArtworkManager({
     required this.getArtworkFile,
     required this.setArtworkFile,
-    required this.fetchPossibleArtworks,
-    required this.getLastfmPageUrl,
+    required this.networkArtworkInfo,
     required this.getSearchQuery,
   });
 
@@ -50,8 +49,7 @@ class CustomArtworkManager {
     return CustomArtworkManager(
       getArtworkFile: () => PlaylistController.inst.getArtworkFileForPlaylist(playlistName),
       setArtworkFile: (file, bytes) => PlaylistController.inst.setArtworkForPlaylist(playlistName, artworkFile: file, artworkBytes: bytes),
-      fetchPossibleArtworks: null,
-      getLastfmPageUrl: null,
+      networkArtworkInfo: null,
       getSearchQuery: () => playlistName,
     );
   }
@@ -60,8 +58,7 @@ class CustomArtworkManager {
     return CustomArtworkManager(
       getArtworkFile: () => SmartPlaylistsController.inst.getArtworkFileForPlaylist(smartPlaylistWrapper.value),
       setArtworkFile: (file, bytes) => SmartPlaylistsController.inst.setArtworkForPlaylist(smartPlaylistWrapper.value, artworkFile: file, artworkBytes: bytes),
-      fetchPossibleArtworks: null,
-      getLastfmPageUrl: null,
+      networkArtworkInfo: null,
       getSearchQuery: () => smartPlaylistWrapper.value.name,
     );
   }
@@ -222,6 +219,9 @@ class _NetworkArtworkState extends State<NetworkArtwork> with LoadingItemsDelayM
   _NetworkArtworkRequest? _joinedRequest;
   static const _defaultHeaders = HttpHeaders.map({HttpHeaderName.userAgent: 'namida'});
 
+  static final _lastfmBotCheckRegex = RegExp('<title>Client Challenge</title>');
+  static bool _isLastfmBlocked = false;
+
   static final _mountedStates = <_NetworkArtworkState>{};
 
   /// called after a custom artwork is set/replaced/deleted.
@@ -268,6 +268,7 @@ class _NetworkArtworkState extends State<NetworkArtwork> with LoadingItemsDelayM
 
   /// returns `null` on transient failures (should retry later), and empty string when no image exists.
   static Future<String?> _fetchNetworkArtworkUrlLastFm(NetworkArtworkInfo info, CancelToken cancelToken) async {
+    if (_isLastfmBlocked) return null;
     if (!ConnectivityController.inst.hasConnection) return null;
 
     final url = info.toLastfmUrl();
@@ -300,6 +301,11 @@ class _NetworkArtworkState extends State<NetworkArtwork> with LoadingItemsDelayM
         final imageUrl = match.group(1);
         return imageUrl;
       }
+    }
+
+    if (_lastfmBotCheckRegex.hasMatch(body)) {
+      _isLastfmBlocked = true;
+      return null;
     }
 
     // -- no images found, still write empty bytes
@@ -373,7 +379,7 @@ class _NetworkArtworkState extends State<NetworkArtwork> with LoadingItemsDelayM
       imagePath = ArtworkWidget.kImagePathInitialValue;
     } else {
       final isMissing = imagePath == null || imagePath == ArtworkWidget.kImagePathInitialValue;
-      if (isMissing && widget.info.isNetworkAllowed()) {
+      if (isMissing && !_isLastfmBlocked && widget.info.isNetworkAllowed()) {
         await Future.delayed(Duration.zero);
         if (!await canStartLoadingItems(delayMS: 800)) return;
         if (!isLatest()) return;
@@ -563,6 +569,23 @@ sealed class NetworkArtworkInfo {
   }
   factory NetworkArtworkInfo.artist(ArtistIdentifier artist) = _NetworkArtworkInfoArtist;
 
+  /// the title takes the place of a missing album, null when there is no name or no artist to look for.
+  static NetworkArtworkInfo? ofTagTexts({
+    required String? albumArtist,
+    required String? artist,
+    required String? album,
+    required String? title,
+  }) {
+    final knownAlbum = album == UnknownTags.ALBUM ? null : album?.nullifyEmpty();
+    final name = knownAlbum ?? title?.nullifyEmpty();
+    if (name == null) return null;
+    final splitConfig = ArtistsSplitConfig.settings();
+    final mainAlbumArtist = knownAlbum == null ? null : splitConfig.splitText(albumArtist, fallback: null).firstOrNull;
+    final mainArtist = mainAlbumArtist ?? splitConfig.splitText(artist, fallback: null).firstOrNull;
+    if (mainArtist == null || mainArtist == UnknownTags.ARTIST) return null;
+    return _NetworkArtworkInfoAlbum(name, mainArtist);
+  }
+
   static const _baseLastfmUrl = 'https://www.last.fm/music';
   static final _lastfmImageAllRegexesList = [_lastfmAnyImageRegexWithGif, _lastfmSingleHighQualityImageRegex, _lastfmAnyImageRegex];
   static final _lastfmSingleHighQualityImageRegex = RegExp(r'<meta\s+property="og:image"\s+content="([^"]+)"'); // the best image quality, usually only 1
@@ -630,42 +653,43 @@ sealed class NetworkArtworkInfo {
         await CurrentColor.inst.deletePaletteForImage(destination.path, paletteKey: toPaletteKey());
         _NetworkArtworkState.refreshForInfo(this);
       },
-      fetchPossibleArtworks: (cancelToken) async {
-        if (!ConnectivityController.inst.hasConnection) return null;
-        final url = toLastfmUrl();
-        if (url == null) return null;
-
-        const defaultHeaders = HttpHeaders.map({HttpHeaderName.userAgent: 'namida'});
-        final proxySettings = NetworkProxyController.inst.rhttpSettings;
-        HttpTextResponse response;
-        try {
-          response = await NamidaHttp.get(
-            url,
-            settings: proxySettings,
-            headers: defaultHeaders,
-            cancelToken: cancelToken,
-          );
-        } on RhttpCancelException catch (_) {
-          return null;
-        }
-
-        if (response.statusCode < 200 || response.statusCode >= 300) return []; // -- failed to load last.fm page, return empty to write empty bytes
-
-        final body = response.body;
-        final regexToUse = NetworkArtworkInfo._lastfmAnyImageRegex;
-        final matches = regexToUse.allMatches(body);
-        final urls = <String>[];
-        for (final m in matches) {
-          if (m.groupCount >= 1) {
-            final imageUrl = m.group(1);
-            if (imageUrl != null) urls.add(imageUrl);
-          }
-        }
-        return urls;
-      },
-      getLastfmPageUrl: toLastfmUrl,
+      networkArtworkInfo: this,
       getSearchQuery: toSearchQuery,
     );
+  }
+
+  Future<List<String>?> fetchLastfmImagesUrls(CancelToken cancelToken) async {
+    if (!ConnectivityController.inst.hasConnection) return null;
+    final url = toLastfmUrl();
+    if (url == null) return null;
+
+    const defaultHeaders = HttpHeaders.map({HttpHeaderName.userAgent: 'namida'});
+    final proxySettings = NetworkProxyController.inst.rhttpSettings;
+    HttpTextResponse response;
+    try {
+      response = await NamidaHttp.get(
+        url,
+        settings: proxySettings,
+        headers: defaultHeaders,
+        cancelToken: cancelToken,
+      );
+    } on RhttpCancelException catch (_) {
+      return null;
+    }
+
+    if (response.statusCode < 200 || response.statusCode >= 300) return []; // -- failed to load last.fm page, return empty to write empty bytes
+
+    final body = response.body;
+    final regexToUse = NetworkArtworkInfo._lastfmAnyImageRegex;
+    final matches = regexToUse.allMatches(body);
+    final urls = <String>[];
+    for (final m in matches) {
+      if (m.groupCount >= 1) {
+        final imageUrl = m.group(1);
+        if (imageUrl != null) urls.add(imageUrl);
+      }
+    }
+    return urls;
   }
 
   /// returns file location, even if it doesn't exist
