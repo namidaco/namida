@@ -596,6 +596,17 @@ class TrackExtended {
     );
   }
 
+  static final _sideTrackNumberRegex = RegExp(r'^([A-Za-z])(\d{0,2})(?:/|$)');
+
+  /// vinyl side as hundreds, ex: `B2` is 202, and a lone `B` is 201.
+  static int? _parseSideTrackNumber(String trackNumber) {
+    final match = _sideTrackNumberRegex.firstMatch(trackNumber);
+    if (match == null) return null;
+    final sideNumber = match[1]!.codeUnitAt(0) & 0x1F; // -- a/A is 1
+    final numberOnSide = int.tryParse(match[2]!) ?? 1;
+    return sideNumber * 100 + numberOnSide;
+  }
+
   static String buildAudioInfoFormatted(int durationMS, int size, int bitrate, int sampleRate, ReplayGainData? gain) {
     final initial = [
       durationMS.milliSecondsLabel,
@@ -1162,7 +1173,7 @@ extension TrackExtUtils on TrackExtended {
     final discTotal = tag.discTotal;
     final trackNoParsed = trackNumber == null ? null : TrackExtended.parseTrackNumber(trackNumber);
     final discNoParsed = discNumber == null ? null : TrackExtended.parseTrackNumber(discNumber);
-    final trackNo = trackNoParsed == null ? this.trackNo : trackNoParsed.$1 ?? 0;
+    final trackNo = trackNumber == null ? this.trackNo : trackNoParsed?.$1 ?? TrackExtended._parseSideTrackNumber(trackNumber) ?? 0;
     final discNo = discNoParsed == null ? this.discNo : discNoParsed.$1 ?? 0;
     final trackToFromTotal = trackTotal == null ? trackTo : TrackExtended.parseTrackNumber(trackTotal)?.$1 ?? 0;
     final discToFromTotal = discTotal == null ? discTo : TrackExtended.parseTrackNumber(discTotal)?.$1 ?? 0;

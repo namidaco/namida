@@ -550,6 +550,45 @@ void main() {
     expect(TrackExtended.parseTrackNumber(null), null);
   });
 
+  test('vinyl side track numbers', () async {
+    final path = pathOf('vinyl.mp3');
+    final cases = <String, (int, int)>{
+      'A1': (101, 0),
+      'a1': (101, 0),
+      'A01': (101, 0),
+      'A10': (110, 0),
+      'B2': (202, 0),
+      'D3': (403, 0),
+      'Z99': (2699, 0),
+      'A': (101, 0),
+      'B': (201, 0),
+      'C3/13': (303, 13),
+      '3': (3, 0),
+      '03/12': (3, 12),
+      '101': (101, 0),
+      '': (0, 0),
+      'A100': (0, 0),
+      'CD1': (0, 0),
+      'Side A': (0, 0),
+      '1A': (0, 0),
+      'É1': (0, 0),
+    };
+    for (final e in cases.entries) {
+      final tags = FTags.edit(path: path, artwork: FArtwork(), title: 'Song', trackNumber: e.key);
+      final indexed = await index(path, tags);
+      expect((indexed.trackNo, indexed.trackTo), e.value, reason: 'indexed ${e.key}');
+      expect(reload(indexed).trackNo, e.value.$1, reason: 'reloaded ${e.key}');
+    }
+
+    final edited = editedFrom(await index(path, editTags(trackNumber: '5')), editTags(trackNumber: 'C3'));
+    expect(edited.trackNo, 303);
+    expect(editedFrom(edited, editTags(title: 'New')).trackNo, 303);
+    expect(editedFrom(edited, editTags(trackNumber: '')).trackNo, 0);
+
+    final withSideInDisc = await index(path, editTags(trackNumber: 'B1', discNumber: 'B'));
+    expect((withSideInDisc.discNo, withSideInDisc.trackNo), (0, 201));
+  });
+
   test('explicit status is indexed, kept through json, edited and cleared', () async {
     final path = pathOf('explicit.mp3');
     final indexed = await index(path, FTags.edit(path: path, artwork: FArtwork(), title: 'Song', itunesAdvisory: '4'));

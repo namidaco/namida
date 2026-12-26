@@ -83,6 +83,7 @@ class _AlbumTracksPageState extends State<AlbumTracksPage> with PortsProvider<Tr
                 return Obx(
                   (context) {
                     Indexer.inst.mainMapAlbums.valueR; // to update after sorting
+                    final description = tracks.computeAlbumDescription();
                     final sections = canSplitToSections ? AlbumTracksSections.ofAlbumTracks(tracks, firstSort: firstSort) : null;
                     return NamidaListViewRaw(
                       infoBox: (maxWidth) => SubpageInfoContainer(
@@ -94,6 +95,8 @@ class _AlbumTracksPageState extends State<AlbumTracksPage> with PortsProvider<Tr
                         source: queueSource,
                         subtitle: tracks.albumArtist,
                         thirdLineText: tracks.yearOldest.yearFormatted,
+                        description: description ?? '',
+                        isDescriptionCompact: true,
                         heroTag: 'album_${widget.albumIdentifier}',
                         imageBuilder: (size) {
                           final squared = Dimensions.inst.shouldAlbumBeSquared(context);

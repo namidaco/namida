@@ -3214,6 +3214,9 @@ class SubpageInfoContainer extends StatelessWidget {
   final String subtitle;
   final String thirdLineText;
   final String description;
+
+  /// 2 lines without line breaks, for texts that weren't written for namida.
+  final bool isDescriptionCompact;
   final double? height;
   final double topPadding;
   final double bottomPadding;
@@ -3233,6 +3236,7 @@ class SubpageInfoContainer extends StatelessWidget {
     required this.subtitle,
     this.thirdLineText = '',
     this.description = '',
+    this.isDescriptionCompact = false,
     this.height,
     required this.imageBuilder,
     required this.bannerBuilder,
@@ -3398,12 +3402,12 @@ class SubpageInfoContainer extends StatelessWidget {
                     const SizedBox(height: 4.0),
                     Padding(
                       padding: textPadding,
-                      child: Text(
-                        description,
+                      child: _SubpageDescription(
+                        title: title,
+                        text: description,
+                        isCompact: isDescriptionCompact,
                         textAlign: textAlign,
-                        overflow: TextOverflow.ellipsis,
-                        maxLines: 3,
-                        style: NText.small.of(context).copyWith(fontSize: getFontSize(0.22, 10.0, 18.0)),
+                        fontSize: getFontSize(0.22, 10.0, 18.0),
                       ),
                     ),
                   ],
@@ -3781,6 +3785,49 @@ class SubpageInfoContainer extends StatelessWidget {
   static const _kOverlayFontWidthPercentage = 0.65;
   static const _kHeroBannerHeightPercentage = 0.6;
   static const _kBackdropArtworkSize = 200.0;
+}
+
+class _SubpageDescription extends StatelessWidget {
+  final String title;
+  final String text;
+  final bool isCompact;
+  final TextAlign textAlign;
+  final double fontSize;
+
+  const _SubpageDescription({
+    required this.title,
+    required this.text,
+    required this.isCompact,
+    required this.textAlign,
+    required this.fontSize,
+  });
+
+  void _openFullText() {
+    NamidaNavigator.inst.navigateDialog(
+      dialog: CustomBlurryDialog(
+        title: title,
+        normalTitleStyle: true,
+        icon: Broken.note_text,
+        actions: const [DoneButton()],
+        child: NamidaSelectableAutoLinkText(text: text),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final shownText = isCompact ? text.trimAll() : text;
+    return TapDetector(
+      onTap: _openFullText,
+      child: Text(
+        shownText,
+        textAlign: textAlign,
+        overflow: TextOverflow.ellipsis,
+        maxLines: isCompact ? 2 : 3,
+        style: NText.small.of(context).copyWith(fontSize: fontSize),
+      ),
+    );
+  }
 }
 
 class _SubpageInfoLayout {

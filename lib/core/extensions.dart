@@ -244,6 +244,23 @@ extension TracksUtils on List<Track> {
 
   String get originalAlbum => _firstNonEmpty((e) => e.originalAlbum);
 
+  /// the description (or synopsis) of the whole album, null when its tracks have different ones.
+  String? computeAlbumDescription() {
+    // -- the only track of an album has a description of its own
+    if (length < 2) return null;
+    return _sharedTextOf((trExt) => trExt.description) ?? _sharedTextOf((trExt) => trExt.synopsis);
+  }
+
+  String? _sharedTextOf(String Function(TrackExtended trExt) toText) {
+    final sharedText = toText(this[0].toTrackExt());
+    if (sharedText.isEmpty) return null;
+    for (int i = 1; i < length; i++) {
+      final text = toText(this[i].toTrackExt());
+      if (text != sharedText) return null;
+    }
+    return sharedText;
+  }
+
   String get albumArtist {
     if (isEmpty) return '';
 
