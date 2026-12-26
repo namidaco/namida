@@ -2012,11 +2012,12 @@ class NamidaAudioVideoHandler<Q extends Playable> extends BasicAudioHandler<Q> w
   Future<_ItemPrepareConfigYoutubeID<Q, UriSource>?> _itemToPrepareConfigYoutubeID(
     Q pi,
     YoutubeID item,
-    int index,
-  ) async {
+    int index, {
+    VideoStreamsResult? streamsResult,
+  }) async {
     if (item.id.isDummyVideoId) return null;
 
-    VideoStreamsResult? streamsResult = await YoutubeInfoController.video.fetchVideoStreamsCache(item.id);
+    streamsResult ??= await YoutubeInfoController.video.fetchVideoStreamsCache(item.id);
 
     Duration? duration = streamsResult?.audioStreams.firstOrNull?.duration;
     VideoStreamInfo? ytNotificationVideoInfo = streamsResult?.info;
@@ -2181,6 +2182,7 @@ class NamidaAudioVideoHandler<Q extends Playable> extends BasicAudioHandler<Q> w
     Function skipItem, {
     required ItemPreparedPlayerInfo<Q>? preparedItemInfo,
     required Duration? requestedStartPosition,
+    VideoStreamsResult? refetchedStreams,
   }) async {
     WaveformController.inst.resetWaveform();
     Lyrics.inst.resetLyrics(hide: false);
@@ -2264,7 +2266,7 @@ class NamidaAudioVideoHandler<Q extends Playable> extends BasicAudioHandler<Q> w
         preparedConfig.shouldReprepare ||
         (preparedConfig.streamsResult?.hasExpired() == true)) {
       isFetchingInfo.value = true;
-      preparedConfig = await _itemToPrepareConfigYoutubeID(pi, item, index);
+      preparedConfig = await _itemToPrepareConfigYoutubeID(pi, item, index, streamsResult: refetchedStreams);
       if (checkInterrupted()) return;
       updateImpInitialStuffFromConfig(preparedConfig);
     }
@@ -2414,6 +2416,24 @@ class NamidaAudioVideoHandler<Q extends Playable> extends BasicAudioHandler<Q> w
       isFetchingInfo.value = false;
       if (checkInterrupted()) return;
       if (!okaySetFromCache) {
+        // -- the urls can stop working after they were fetched
+        final canRetry = config != null && refetchedStreams == null;
+        if (canRetry) {
+          final newStreams = await YoutubeInfoController.video.fetchVideoStreams(item.id).catchError((_) => null);
+          if (checkInterrupted()) return;
+          if (newStreams != null) {
+            return onItemPlayYoutubeID(
+              pi,
+              item,
+              index,
+              skipItem,
+              preparedItemInfo: null,
+              requestedStartPosition: requestedStartPosition ?? config.initialPosition,
+              refetchedStreams: newStreams,
+            );
+          }
+        }
+
         void onPlayError({required bool skipAfterCountdown}) {
           if (item == currentItem.value) {
             final hasConnection = ConnectivityController.inst.hasConnection;
