@@ -36,6 +36,11 @@ class FlutterWindow : public Win32Window {
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       namida_channel_;
 
+  bool was_window_shown_ = false;
+  bool is_view_hidden_ = false;
+
+  void SyncViewVisibility(HWND hwnd);
+
   void HandleNamidaCall(
       const flutter::MethodCall<flutter::EncodableValue>& call,
       std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result);

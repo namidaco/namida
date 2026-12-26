@@ -467,7 +467,7 @@ void main() {
     expect(preview.previewPosition, isNotNull);
     await tester.tap(find.text('Alternating'));
     await tester.pump();
-    expect(find.text('Let the record play'), findsOneWidget);
+    expect(find.text('bring me back to where we started out'), findsOneWidget);
     expect(settings.miniLyrics.value.layout, MiniLyricsLayout.alternating);
     expect(find.byIcon(Broken.refresh), findsNWidgets(2));
     await tester.tap(find.byIcon(Broken.refresh).first);
@@ -496,7 +496,7 @@ void main() {
     expect(preview.previewPosition!.value, greaterThan(before));
     await tester.pump(const Duration(seconds: 4));
     await tester.pump(const Duration(milliseconds: 300));
-    expect(current(tester), 'Let the record play');
+    expect(current(tester), 'bring me back to where we started out');
     expect(Player.inst.nowPlayingPosition.value, 1100);
     expect(Lyrics.inst.currentLyricsLRC.value, isNull);
     Future<void> tap(String label) async {
@@ -716,6 +716,7 @@ void main() {
       settings.saveLyricsStyle(view, const LyricsStyle(weight: 800, active: LyricsColor.fixed(Color(0xFFBB3344))));
       await settle(tester);
       await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 700));
       final updated = tester.widget<LyricsKaraokeText>(active.last);
       expect(updated.textStyle.fontWeight, FontWeight.w800);
       expect(updated.textStyle.color, const Color(0xFFBB3344));

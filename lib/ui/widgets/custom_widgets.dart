@@ -9166,6 +9166,34 @@ class NamidaCoolBox extends StatelessWidget {
   }
 }
 
+/// holds controls shown over a map, solid so the map never shows through.
+class MapOverlayBox extends StatelessWidget {
+  final EdgeInsetsGeometry padding;
+  final Widget child;
+
+  const MapOverlayBox({
+    super.key,
+    this.padding = const EdgeInsets.symmetric(vertical: 6.0),
+    required this.child,
+  });
+
+  static const kRadius = 12.0;
+
+  @override
+  Widget build(BuildContext context) {
+    return NDecoratedBox(
+      decoration: (colors) => BoxDecoration(
+        color: Color.alphaBlend(colors.card.withOpacityExt(0.85), colors.scaffold),
+        borderRadius: BorderRadius.circular(kRadius.multipliedRadius),
+      ),
+      child: Padding(
+        padding: padding,
+        child: child,
+      ),
+    );
+  }
+}
+
 class NamidaMouseRegion extends StatelessWidget {
   final bool enabled;
   final Widget? child;

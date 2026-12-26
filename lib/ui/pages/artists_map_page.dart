@@ -441,7 +441,7 @@ class _ArtistsMapViewState extends State<_ArtistsMapView> with SingleTickerProvi
         Positioned(
           top: 8.0,
           left: 8.0,
-          child: _OverlayPill(
+          child: MapOverlayBox(
             padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 6.0),
             child: NamidaText(
               lang.countArtists(count: widget.data.artists.length),
@@ -452,16 +452,10 @@ class _ArtistsMapViewState extends State<_ArtistsMapView> with SingleTickerProvi
         Positioned(
           top: 8.0,
           right: 8.0,
-          child: _OverlayPill(
-            padding: const EdgeInsets.symmetric(vertical: 6.0),
+          child: MapOverlayBox(
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                NamidaIconButton(
-                  icon: _graphMode ? Broken.grid_2 : Broken.hierarchy_3,
-                  iconSize: 20.0,
-                  onPressed: _toggleLayout,
-                ),
                 ValueListenableBuilder(
                   valueListenable: _pinned,
                   builder: (context, pinned, _) => pinned < 0
@@ -471,6 +465,11 @@ class _ArtistsMapViewState extends State<_ArtistsMapView> with SingleTickerProvi
                           iconSize: 20.0,
                           onPressed: () => _flyTo(_layout.anchorOf(pinned), _kFocusScale),
                         ),
+                ),
+                NamidaIconButton(
+                  icon: _graphMode ? Broken.grid_2 : Broken.hierarchy_3,
+                  iconSize: 20.0,
+                  onPressed: _toggleLayout,
                 ),
                 NamidaIconButton(
                   icon: Broken.maximize_3,
@@ -506,27 +505,6 @@ class _MapWorld extends StatelessWidget {
             ...tiles,
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _OverlayPill extends StatelessWidget {
-  final EdgeInsetsGeometry padding;
-  final Widget child;
-
-  const _OverlayPill({required this.padding, required this.child});
-
-  @override
-  Widget build(BuildContext context) {
-    return NDecoratedBox(
-      decoration: (colors) => BoxDecoration(
-        color: colors.card.withOpacityExt(0.85),
-        borderRadius: BorderRadius.circular(12.0.multipliedRadius),
-      ),
-      child: Padding(
-        padding: padding,
-        child: child,
       ),
     );
   }

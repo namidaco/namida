@@ -681,7 +681,7 @@ class _YoutubePlaylistsViewState extends State<YoutubePlaylistsView> {
                             final playlistsTracks = playlistsNames.map((name) => playlistsMap[name]!.tracks).toFixedList();
                             final searchWeights = KeysSearchWrapper.createWeights(
                               playlistsTracks,
-                              listensCount: (tracks) => tracks.getTotalListenCount(),
+                              listensCount: (tracks) => tracks.getTotalListenCountOfUniqueVideos(),
                               tracksCount: (tracks) => tracks.length,
                             );
                             playlistsNames = searchBoxManager.filterPlaylistNames(playlistsNames, searchQuery, weights: searchWeights);

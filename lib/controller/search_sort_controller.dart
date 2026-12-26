@@ -708,7 +708,7 @@ class SearchSortController extends SearchPortsProvider {
     GroupSortType.year => (p) => p.tracks.firstOrNull?.track.year.yearFormatted,
     GroupSortType.dateAdded => (p) => p.tracks.getDateAddedEffective()?.dateFormatted,
     GroupSortType.dateModified => (p) => p.tracks.getDateModifiedEffective()?.dateFormatted,
-    GroupSortType.playCount => (p) => p.tracks.getTotalListenCount().toString(),
+    GroupSortType.playCount => (p) => p.tracks.getTotalListenCountOfUniqueTracks().toString(),
     GroupSortType.firstListen => (p) => p.tracks.getFirstListen()?.dateFormattedOriginal,
     GroupSortType.latestPlayed => (p) => p.tracks.getLatestListen()?.dateFormattedOriginal,
 
@@ -1038,7 +1038,11 @@ class SearchSortController extends SearchPortsProvider {
         await HistoryController.inst.waitForHistoryAndMostPlayedLoad;
         final playlists = playlistsMap.value.values.toFixedList();
         final playlistsTracks = playlists.map((e) => e.tracks).toFixedList();
-        final weights = _keysSearchWeightsOf(playlistsTracks);
+        final weights = KeysSearchWrapper.createWeights(
+          playlistsTracks,
+          listensCount: (tracks) => tracks.getTotalListenCountOfUniqueTracks(),
+          tracksCount: (tracks) => tracks.length,
+        );
         final params = (
           playlists: playlists.map((e) => e.toJson((item) => item.toJson(), PlaylistController.inst.sortToJson, includeTracks: false)).toFixedList(),
           translations: (
@@ -2000,7 +2004,8 @@ class SearchSortController extends SearchPortsProvider {
       case GroupSortType.numberOfTracks:
         return (p) => -p.value.tracks.length;
       case GroupSortType.playCount:
-        return (p) => -p.value.tracks.getTotalListenCount();
+        final listensCounts = <String, int>{};
+        return (p) => -(listensCounts[p.key] ??= p.value.tracks.getTotalListenCountOfUniqueTracks());
       case GroupSortType.firstListen:
         return (p) => p.value.tracks.getFirstListen() ?? DateTime(99999).millisecondsSinceEpoch;
       case GroupSortType.latestPlayed:

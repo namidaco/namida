@@ -12,7 +12,6 @@ import 'package:namida/controller/player_controller.dart';
 import 'package:namida/controller/settings_controller.dart';
 import 'package:namida/core/enums.dart';
 import 'package:namida/core/extensions.dart';
-import 'package:namida/core/translations/language.dart';
 import 'package:namida/core/utils.dart';
 
 class ResolvedLyricsStyle {
@@ -120,11 +119,11 @@ class LyricsPreview {
     : lyrics = Lrc(
         type: LrcTypes.enhanced,
         lyrics: [
-          _line(0, lang.lyricsPreviewLine1),
-          _line(_kLineMS, lang.lyricsPreviewLine2),
-          _line(2 * _kLineMS, lang.lyricsPreviewLine3, timed: false),
+          _line(0, 'if this night is not forever'),
+          _line(_kLineMS, 'bring me back to where we started out'),
+          _line(2 * _kLineMS, "now i'll find my way back home", timed: false),
           if (withInterlude) _line(10500, '', timed: false),
-          _line(3 * _kLineMS, lang.lyricsPreviewLine4),
+          _line(3 * _kLineMS, "and now you're gone, i'm so lost"),
         ],
       ) {
     _timer = Timer.periodic(_kStep, (timer) {
@@ -136,14 +135,13 @@ class LyricsPreview {
     List<LrcLinePart>? parts;
     if (timed && text.isNotEmpty) {
       final words = RegExp(r'\S+\s*').allMatches(text).map((match) => match[0]!).toFixedList();
-      final units = words.length > 1 ? words : text.characters.toFixedList();
-      Duration at(int i) => Duration(milliseconds: startMS + _kLineMS * i ~/ units.length);
+      Duration at(int i) => Duration(milliseconds: startMS + _kLineMS * i ~/ words.length);
       parts = [
-        for (int i = 0; i < units.length; i++)
+        for (int i = 0; i < words.length; i++)
           LrcLinePart(
             startTimestamp: at(i),
             endTimestamp: at(i + 1),
-            lyrics: units[i],
+            lyrics: words[i],
           ),
       ];
     }
@@ -155,7 +153,7 @@ class LyricsPreview {
       type: parts == null ? LrcTypes.simple : LrcTypes.enhanced,
       parts: parts,
       person: null,
-      isRTL: LrcParser.isLrcLineRTL(text),
+      isRTL: false,
     );
   }
 

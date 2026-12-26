@@ -2882,6 +2882,8 @@ class _YourYearBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = CurrentColor.inst.color;
     final bgColor = NColors.custom((colors) => Color.alphaBlend(color.withOpacityExt(0.14), colors.card));
+    final itemsLabel = isYoutube ? lang.videos : lang.tracks;
+    final artistsLabel = isYoutube ? lang.channels : lang.artists;
     return Padding(
       padding: const EdgeInsets.fromLTRB(24.0, 0.0, 24.0, 12.0),
       child: NamidaInkWell(
@@ -2906,7 +2908,7 @@ class _YourYearBanner extends StatelessWidget {
                     style: const NText(.medium, weight: FontWeight.w700),
                   ),
                   NamidaText(
-                    lang.statsSubtitle,
+                    '$itemsLabel • $artistsLabel • ${lang.discoveries} • ${lang.obsession}',
                     style: const NText(.small, size: .s11p5),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,

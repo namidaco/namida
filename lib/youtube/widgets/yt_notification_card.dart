@@ -212,6 +212,8 @@ class _YoutubeVideoCardNotificationState extends State<YoutubeVideoCardNotificat
       return moreMenuChildren;
     }
 
+    final videoTitle = widget.notification.possibleInfo?.title ?? widget.notification.shortText;
+
     return YTUtils.getVideoCardMenuItems(
       queueSource: QueueSourceYoutubeID.ytNotificationsHosted,
       downloadIndex: null,
@@ -221,7 +223,7 @@ class _YoutubeVideoCardNotificationState extends State<YoutubeVideoCardNotificat
       channelID: null,
       playlistID: widget.playlistID,
       moreMenuChildren: moreMenuChildren,
-      idsNamesLookup: {videoId: widget.notification.shortText},
+      idsNamesLookup: {videoId: videoTitle},
     );
   }
 

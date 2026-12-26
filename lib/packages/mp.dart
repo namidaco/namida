@@ -7,6 +7,7 @@ import 'package:namida/controller/wakelock_controller.dart';
 import 'package:namida/core/extensions.dart';
 import 'package:namida/core/utils.dart';
 import 'package:namida/ui/widgets/animated_widgets.dart';
+import 'package:namida/ui/widgets/vertical_swipe_detector.dart';
 
 /// Used to retain state for cases like navigating after pip mode.
 bool _wasExpanded = false;
@@ -310,13 +311,13 @@ class NamidaYTMiniplayerState extends State<NamidaYTMiniplayer> with SingleTicke
   void _onPointerDown(PointerDownEvent _) => _wasPointerCancelled = false;
   void _onPointerCancel(PointerCancelEvent _) => _wasPointerCancelled = true;
 
-  void _onDragEnd(DragEndDetails details) {
+  void _onDragEnd(double velocity) {
     if (!_isDragManagedInternally) return;
     if (_wasPointerCancelled) {
       onVerticalDragCancel();
       return;
     }
-    onVerticalDragEnd(details.velocity.pixelsPerSecond.dy);
+    onVerticalDragEnd(velocity);
   }
 
   @override
@@ -347,10 +348,10 @@ class NamidaYTMiniplayerState extends State<NamidaYTMiniplayer> with SingleTicke
                 child: ValueConditionBuilder(
                   listenable: controller,
                   condition: _isHeadingToCollapsed,
-                  builder: (context, isHeadingToCollapsed, child) => GestureDetector(
+                  builder: (context, isHeadingToCollapsed, child) => VerticalSwipeDetector(
                     onTap: isHeadingToCollapsed ? _onTapWhileCollapsed : null,
-                    onVerticalDragUpdate: _onDragUpdate,
-                    onVerticalDragEnd: _onDragEnd,
+                    onDragUpdate: _onDragUpdate,
+                    onDragEnd: _onDragEnd,
                     child: child,
                   ),
                   child: Material(

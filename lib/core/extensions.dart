@@ -92,11 +92,23 @@ extension TracksWithDatesUtilsIterable on Iterable<Selectable> {
 
 extension TracksWithDatesUtils on List<Selectable> {
   int getTotalListenCount() {
+    final listensMap = HistoryController.inst.topTracksMapListens.value;
     int total = 0;
     for (final twd in this) {
-      final e = twd.track;
-      final c = HistoryController.inst.topTracksMapListens.value[e]?.length ?? 0;
-      total += c;
+      total += listensMap[twd.track]?.length ?? 0;
+    }
+    return total;
+  }
+
+  /// for lists that can hold a track more than once (playlists).
+  int getTotalListenCountOfUniqueTracks() {
+    final listensMap = HistoryController.inst.topTracksMapListens.value;
+    final playedTracks = <Track>{};
+    int total = 0;
+    for (final twd in this) {
+      final track = twd.track;
+      final listens = listensMap[track];
+      if (listens != null && playedTracks.add(track)) total += listens.length;
     }
     return total;
   }

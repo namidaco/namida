@@ -183,7 +183,8 @@ class YoutubePlaylistController extends PlaylistManager<YoutubeID, String, SortE
         sortThis((p) => -p.value.tracks.length);
         break;
       case GroupSortType.playCount:
-        sortThis((e) => -e.value.tracks.getTotalListenCount());
+        final listensCounts = <String, int>{};
+        sortThis((e) => -(listensCounts[e.key] ??= e.value.tracks.getTotalListenCountOfUniqueVideos()));
         break;
       case GroupSortType.firstListen:
         sortThis((e) => e.value.tracks.getFirstListen() ?? DateTime(99999).millisecondsSinceEpoch);
@@ -349,7 +350,7 @@ class YoutubePlaylistController extends PlaylistManager<YoutubeID, String, SortE
     GroupSortType.creationDate => (playlist) => playlist.creationDate.dateFormatted,
     GroupSortType.modifiedDate => (playlist) => playlist.modifiedDate.dateFormatted,
     GroupSortType.numberOfTracks => (p) => p.tracks.length.toString(),
-    GroupSortType.playCount => (p) => p.tracks.getTotalListenCount().toString(),
+    GroupSortType.playCount => (p) => p.tracks.getTotalListenCountOfUniqueVideos().toString(),
     GroupSortType.firstListen => (p) => p.tracks.getFirstListen()?.dateFormattedOriginal ?? '',
     GroupSortType.latestPlayed => (p) => p.tracks.getLatestListen()?.dateFormattedOriginal ?? '',
     GroupSortType.lastPlayed => (p) => QueueController.latestPlayedForSourceManager.latestPlayedTime(QueueSourceYoutubeID.ytPlaylist(p.name))?.dateFormattedOriginal ?? '',

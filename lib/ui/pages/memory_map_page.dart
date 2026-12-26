@@ -39,7 +39,6 @@ import 'package:namida/ui/widgets/animated_widgets.dart';
 import 'package:namida/ui/widgets/artwork.dart';
 import 'package:namida/ui/widgets/custom_widgets.dart';
 import 'package:namida/ui/widgets/listens_timeline.dart';
-import 'package:namida/ui/widgets/map_overlay_box.dart';
 import 'package:namida/youtube/class/video_card_info_fetcher_wrapper.dart';
 import 'package:namida/youtube/class/youtube_id.dart';
 import 'package:namida/youtube/controller/youtube_history_controller.dart';

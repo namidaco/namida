@@ -87,12 +87,14 @@ extension YoutubeIDSUtils on List<YoutubeID> {
     await NamidaUtils.shareText(map((e) => "${YTUrlUtils.buildVideoUrl(e.id)} - ${e.dateAddedMS.dateAndClockFormattedOriginal}\n").join());
   }
 
-  int getTotalListenCount() {
+  int getTotalListenCountOfUniqueVideos() {
+    final listensMap = YoutubeHistoryController.inst.topTracksMapListens.value;
+    final playedIds = <String>{};
     int total = 0;
     for (final video in this) {
-      final e = video.id;
-      final c = YoutubeHistoryController.inst.topTracksMapListens.value[e]?.length ?? 0;
-      total += c;
+      final id = video.id;
+      final listens = listensMap[id];
+      if (listens != null && playedIds.add(id)) total += listens.length;
     }
     return total;
   }

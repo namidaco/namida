@@ -67,6 +67,7 @@ import 'package:namida/ui/dialogs/track_advanced_dialog.dart';
 import 'package:namida/ui/dialogs/track_info_dialog.dart';
 import 'package:namida/ui/dialogs/track_listens_dialog.dart';
 import 'package:namida/ui/dialogs/track_stats_dialog.dart';
+import 'package:namida/ui/dialogs/tracks_info_dialog.dart';
 import 'package:namida/ui/pages/about_page.dart';
 import 'package:namida/ui/pages/artists_map_page.dart';
 import 'package:namida/ui/pages/discover_page.dart';
@@ -79,13 +80,13 @@ import 'package:namida/ui/pages/subpages/smart_playlist_tracks_subpage.dart';
 import 'package:namida/ui/pages/subpages/your_year_page.dart';
 import 'package:namida/ui/pages/sync_manager_page.dart';
 import 'package:namida/ui/pages/wide_screen_player_page.dart';
+import 'package:namida/ui/widgets/artwork.dart';
 import 'package:namida/ui/widgets/settings/indexer_settings.dart';
 import 'package:namida/ui/widgets/settings/youtube_settings.dart';
 import 'package:namida/ui/widgets/eggs/eggs.dart';
 import 'package:namida/ui/widgets/jellyfish.dart';
 import 'package:namida/ui/widgets/settings_search_bar.dart';
 import 'package:namida/ui/widgets/stats.dart';
-import 'package:namida/ui/widgets/stats_widgets.dart';
 import 'package:namida/youtube/class/youtube_id.dart';
 import 'package:namida/youtube/functions/add_to_playlist_sheet.dart';
 import 'package:namida/youtube/functions/download_sheet.dart';
@@ -815,8 +816,23 @@ class ScreenshotsDriver {
         final albumIdentifier = _resolveAlbum(step['album'] as String?, step['track'] as String?);
         final tracks = Indexer.inst.mainMapAlbums.value[albumIdentifier] ?? allTracksInLibrary;
         final title = albumIdentifier?.album ?? lang.tracks;
-        final subtitle = tracks.length.displayTrackKeyword;
-        showTracksStatsCardDialog(tracks: tracks, title: title, subtitle: subtitle);
+        final colorScheme = CurrentColor.inst.color;
+        showTracksInfoDialog(
+          tracks: tracks,
+          title: title,
+          playlistName: null,
+          hasOwnOrder: albumIdentifier != null,
+          artwork: ArtworkWidget(
+            key: Key(tracks.pathToImage),
+            track: tracks.trackOfImage,
+            path: tracks.pathToImage,
+            thumbnailSize: kTracksInfoArtworkSize,
+            forceSquared: true,
+            borderRadius: 8.0,
+            blur: 0.0,
+          ),
+          colorScheme: colorScheme,
+        );
       case 'eggsUnlock':
         NamidaNavigator.inst.navigateDialog(
           dialog: UwuDialog(

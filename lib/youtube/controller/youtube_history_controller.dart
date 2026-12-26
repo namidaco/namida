@@ -14,6 +14,7 @@ import 'package:namida/core/extensions.dart';
 import 'package:namida/core/utils.dart';
 import 'package:namida/ui/widgets/custom_widgets.dart';
 import 'package:namida/youtube/class/youtube_id.dart';
+import 'package:namida/youtube/controller/youtube_playlist_controller.dart';
 
 class YoutubeHistoryController with HistoryManager<YoutubeID, String> {
   static YoutubeHistoryController get inst => _instance;
@@ -57,6 +58,12 @@ class YoutubeHistoryController with HistoryManager<YoutubeID, String> {
 
   @override
   String mainItemToSubItem(YoutubeID item) => item.id;
+
+  @override
+  Future<void> prepareHistoryFile() async {
+    await super.prepareHistoryFile();
+    if (settings.ytPlaylistSort.value.requiresHistory) YoutubePlaylistController.inst.sortPlaylists();
+  }
 
   @override
   Future<HistoryPrepareInfo<YoutubeID, String>> prepareAllHistoryFilesFunction(String directoryPath, {bool repairDays = false}) async {

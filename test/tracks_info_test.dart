@@ -28,7 +28,6 @@ import 'package:namida/ui/dialogs/edit_tags_dialog.dart';
 import 'package:namida/ui/dialogs/general_popup_dialog.dart';
 import 'package:namida/ui/dialogs/tracks_info_dialog.dart';
 import 'package:namida/ui/widgets/custom_widgets.dart';
-import 'package:namida/ui/widgets/stats_widgets.dart';
 
 void main() {
   late Directory root;
@@ -535,25 +534,16 @@ void main() {
     );
   }
 
-  testWidgets('the dialog has the numbers of the statistics card', (tester) async {
+  testWidgets('a track repeated in the list is counted once', (tester) async {
     final day = DateTime(2026, 2, 1, 9).millisecondsSinceEpoch;
-    final a = addTrack('card_a', durationMS: 61500, listens: [day, day + 1000, day + 2000]);
-    final b = addTrack('card_b', durationMS: 125900, listens: [day + Duration.millisecondsPerDay * 3]);
-    final tracks = [a, b, a, addTrack('card_c')];
+    final a = addTrack('repeated', durationMS: 61500, listens: [day, day + 1000, day + 2000]);
+    final b = addTrack('single', durationMS: 125900, listens: [day + Duration.millisecondsPerDay * 3]);
+    final tracks = [a, b, a, addTrack('unplayed')];
     await pumpApp(tester);
 
     final totalListens = find.text('4  ${lang.totalListens}', findRichText: true);
     final listenTime = find.text('≈ ${(61 * 3 + 125).secondsFormatted}  ${lang.totalListenTime}', findRichText: true);
     final played = find.text('2 / 3  ${lang.tracks}', findRichText: true);
-
-    showTracksStatsCardDialog(tracks: tracks, title: 'queue', subtitle: '');
-    await tester.pumpAndSettle();
-    for (final finder in [totalListens, listenTime, played]) {
-      expect(finder, findsOneWidget);
-    }
-    NamidaNavigator.inst.closeDialog();
-    await tester.pumpAndSettle();
-    expect(totalListens, findsNothing);
 
     showTracksInfoDialog(tracks: tracks, title: 'queue', playlistName: null, hasOwnOrder: false, artwork: const SizedBox(), colorScheme: Colors.blue);
     await tester.pumpAndSettle();
@@ -762,7 +752,7 @@ void main() {
 
     showGeneralPopupDialog([a, b, c], 'some queue', '', QueueSource.others(null), extractColor: false, forceSquared: true);
     await tester.pumpAndSettle();
-    expect(find.text(lang.stats), findsOneWidget);
+    expect(find.text(lang.stats), findsNothing);
     expect(find.text(lang.tracksInfo), findsNothing);
     await tester.tap(find.text('some queue'));
     await tester.pumpAndSettle();

@@ -34,6 +34,7 @@ import 'package:namida/ui/widgets/custom_widgets.dart';
 import 'package:namida/ui/widgets/queue_added_pill.dart';
 import 'package:namida/ui/widgets/settings/playback_settings.dart';
 import 'package:namida/ui/widgets/settings/youtube_settings.dart';
+import 'package:namida/ui/widgets/vertical_swipe_detector.dart';
 import 'package:namida/youtube/class/youtube_id.dart';
 import 'package:namida/youtube/controller/youtube_info_controller.dart';
 import 'package:namida/youtube/controller/yt_generators_controller.dart';
@@ -209,16 +210,16 @@ class YTMiniplayerQueueChipState extends State<YTMiniplayerQueueChip> with Ticke
                 animation: _smallBoxAnimation,
                 child: Stack(
                   children: [
-                    GestureDetector(
-                      onVerticalDragUpdate: (event) {
+                    VerticalSwipeDetector(
+                      onDragUpdate: (event) {
                         _smallBoxDrag = (_smallBoxDrag + event.delta.dy * 0.002).clampDouble(0, 1);
                         if (_smallBoxDrag > 0.0 && _smallBoxDrag < 1.0) {
                           _jump(1 - _smallBoxDrag, _smallBoxDrag);
                         }
                       },
-                      onVerticalDragEnd: (d) {
+                      onDragEnd: (velocity) {
                         final isCancelled = _wasPointerCancelled();
-                        if (!isCancelled && (1 - _smallBoxDrag > 0.4 || d.velocity.pixelsPerSecond.dy < -250)) {
+                        if (!isCancelled && (1 - _smallBoxDrag > 0.4 || velocity < -250)) {
                           _animateSmallToBig();
                         } else {
                           _animateBigToSmall();
@@ -367,9 +368,9 @@ class YTMiniplayerQueueChipState extends State<YTMiniplayerQueueChip> with Ticke
                     _updateCanScrollQueue(true);
                     YoutubeMiniplayerUiController.inst.startDimTimer();
                   },
-                  child: GestureDetector(
+                  child: VerticalSwipeDetector(
                     behavior: HitTestBehavior.translucent,
-                    onVerticalDragUpdate: (event) {
+                    onDragUpdate: (event) {
                       if (Player.inst.isModifyingQueue) return;
                       _updateCanScrollQueue(false);
                       _bigBoxDrag = (_bigBoxDrag + event.delta.dy * 0.001).clampDouble(0, 1);
@@ -377,10 +378,10 @@ class YTMiniplayerQueueChipState extends State<YTMiniplayerQueueChip> with Ticke
                         _jump(1 - _bigBoxDrag, _bigBoxDrag);
                       }
                     },
-                    onVerticalDragEnd: (d) {
+                    onDragEnd: (velocity) {
                       _updateCanScrollQueue(true);
                       final isCancelled = _wasPointerCancelled();
-                      if (!isCancelled && (_bigBoxDrag > 0.2 || d.velocity.pixelsPerSecond.dy > 250)) {
+                      if (!isCancelled && (_bigBoxDrag > 0.2 || velocity > 250)) {
                         _animateBigToSmall();
                       } else {
                         _animateSmallToBig();

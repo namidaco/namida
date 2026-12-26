@@ -93,6 +93,32 @@ void FlutterWindow::HandleNamidaCall(
   }
 }
 
+// flutter never sees its view hide with the window, it kept drawing while minimized or in tray.
+void FlutterWindow::SyncViewVisibility(HWND hwnd) {
+  if (!flutter_controller_) {
+    return;
+  }
+  const bool is_shown = IsWindowVisible(hwnd) && !IsIconic(hwnd);
+  if (is_shown) {
+    was_window_shown_ = true;
+    if (!is_view_hidden_) {
+      return;
+    }
+  } else if (!was_window_shown_) {
+    // startup draws before the window shows, screenshots mode never shows it.
+    return;
+  }
+  is_view_hidden_ = !is_shown;
+  flutter::FlutterEngine* engine = flutter_controller_->engine();
+  const HWND view = flutter_controller_->view()->GetNativeWindow();
+  engine->ProcessExternalWindowMessage(hwnd, WM_SHOWWINDOW, is_shown, 0);
+  engine->ProcessExternalWindowMessage(view, WM_SHOWWINDOW, is_shown, 0);
+  if (is_shown && GetFocus() == view) {
+    // no new focus message comes if the view kept it while hidden.
+    engine->ProcessExternalWindowMessage(view, WM_SETFOCUS, 0, 0);
+  }
+}
+
 LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
@@ -111,6 +137,15 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     case WM_FONTCHANGE:
       flutter_controller_->engine()->ReloadSystemFonts();
       break;
+    case WM_SIZE:
+    case WM_WINDOWPOSCHANGED: {
+      SyncViewVisibility(hwnd);
+      const LRESULT result =
+          Win32Window::MessageHandler(hwnd, message, wparam, lparam);
+      // the engine takes any resize as shown, even while hidden.
+      SyncViewVisibility(hwnd);
+      return result;
+    }
   }
 
   return Win32Window::MessageHandler(hwnd, message, wparam, lparam);

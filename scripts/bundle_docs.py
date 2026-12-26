@@ -22,7 +22,7 @@ DEFAULT_SITE = ROOT.parent / 'namida_docs' / 'site'
 # -- previews, the screens map and the tour (embed/) show cdn shots, like the screenshots below
 EXCLUDED_DIRS = {'okf', 'embed'}
 EXCLUDED_FILES = {
-    'assets/js/init-mermaid.js', 'assets/js/docmd-ai.js', 'assets/css/docmd-ai.css', 'assets/js/goatcounter.js',
+    'assets/js/init-mermaid.js', 'assets/js/docmd-ai.js', 'assets/js/docmd-ai-core.js', 'assets/css/docmd-ai.css', 'assets/js/goatcounter.js',
     'assets/css/docmd-theme-retro.css', 'assets/css/docmd-theme-ruby.css', 'assets/css/docmd-theme-sky.css',
     'assets/favicon.ico', 'assets/css/index.ts', 'llms.txt', 'llms-full.txt', 'llms.json', 'sitemap.xml', 'robots.txt', '.nojekyll',
     'docs-shots-previews.json', 'docs-shots-screens.json', 'assets/js/docs-shots-screens.js',

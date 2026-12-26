@@ -120,7 +120,7 @@ class VolumeSlider extends StatelessWidget {
   static const _kVerticalWidth = 42.0;
   static const _kVerticalSliderLength = 100.0;
   static const _kHorizontalHeight = 38.0;
-  static const _kHorizontalPercentageWidth = 34.0;
+  static const _kHorizontalPercentageWidth = 28.0;
 
   static IconData _getIcon(double volume) {
     if (volume <= 0) return Broken.volume_slash;
@@ -192,9 +192,11 @@ class VolumeSlider extends StatelessWidget {
                     child: slider,
                   ),
                 ),
+                const SizedBox(width: 8.0),
                 SizedBox(
                   width: MediaQuery.textScalerOf(context).scale(_kHorizontalPercentageWidth),
-                  child: Align(
+                  child: FittedBox(
+                    fit: .scaleDown,
                     alignment: Alignment.centerRight,
                     child: percentageText,
                   ),
