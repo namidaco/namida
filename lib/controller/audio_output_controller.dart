@@ -147,7 +147,7 @@ class AudioOutputController {
     if (Platform.isAndroid) {
       _androidEventsSub?.cancel();
       _androidEventsSub = AndroidAudioOutput.events.listen(_onAndroidEvent);
-      await AndroidAudioOutput.setBitPerfectEnabled(settings.player.bitPerfect.value);
+      await _applyAndroidBitPerfect();
       await AndroidAudioOutput.setUsbDirectEnabled(settings.player.usbDirect.value);
       await AndroidAudioOutput.setMonoAudio(settings.player.monoAudio.value);
       if (settings.equalizer.soundEffects.value.isNotEmpty) await _applySoundEffects();
@@ -172,10 +172,21 @@ class AudioOutputController {
   Future<void> setBitPerfect(bool enabled) async {
     settings.player.bitPerfect.save(enabled);
     if (Platform.isAndroid) {
-      await AndroidAudioOutput.setBitPerfectEnabled(enabled);
+      await _applyAndroidBitPerfect();
     } else {
       await Player.inst.applyAudioOutput();
     }
+  }
+
+  /// android only, for a device reported as [BitPerfectReasonMessage.notAllowed].
+  Future<void> allowBitPerfectOn(String deviceName) {
+    settings.player.bitPerfectAllowedDevices.update((names) => names.add(deviceName));
+    return _applyAndroidBitPerfect();
+  }
+
+  Future<void> _applyAndroidBitPerfect() {
+    final allowedDevices = settings.player.bitPerfectAllowedDevices.value.toFixedList();
+    return AndroidAudioOutput.setBitPerfectEnabled(settings.player.bitPerfect.value, allowedDevices: allowedDevices);
   }
 
   /// desktop only.

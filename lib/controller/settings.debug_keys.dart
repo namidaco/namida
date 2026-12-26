@@ -112,6 +112,7 @@ extension PlayerSettingsDebugKeys on _PlayerSettings {
     replayGainType,
     internalPlayer,
     bitPerfect,
+    bitPerfectAllowedDevices,
     exclusiveMode,
     usbDirect,
     monoAudio,

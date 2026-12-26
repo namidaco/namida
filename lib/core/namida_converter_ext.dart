@@ -3428,7 +3428,7 @@ extension AudioOutputForcedOffUtils on AudioOutputForcedOff {
     AudioOutputForcedOff.fadeOnPlayPause => lang.fadeOnPlayPause,
     AudioOutputForcedOff.crossfade => lang.crossfade,
     AudioOutputForcedOff.systemEffects => lang.systemAudioEffects,
-    AudioOutputForcedOff.systemVolume => lang.volumeKeys,
+    AudioOutputForcedOff.systemVolume => '${lang.volumeKeys} (${lang.someDacs})',
     AudioOutputForcedOff.otherSounds => lang.otherAppsSounds,
   };
 

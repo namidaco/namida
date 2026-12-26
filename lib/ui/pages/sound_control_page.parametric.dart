@@ -1796,6 +1796,32 @@ class _AudioOutputSection extends StatelessWidget {
     );
   }
 
+  void _openAllowBitPerfectDialog(String deviceName) {
+    NamidaNavigator.inst.navigateDialog(
+      dialog: CustomBlurryDialog(
+        isWarning: true,
+        normalTitleStyle: true,
+        bodyText: lang.bitPerfectVolumeWarning(device: deviceName),
+        actions: [
+          NamidaTextButton(
+            text: lang.disable,
+            onTap: () {
+              NamidaNavigator.inst.closeDialog();
+              AudioOutputController.inst.setBitPerfect(false);
+            },
+          ),
+          NamidaButton(
+            text: lang.confirm,
+            onTap: () {
+              NamidaNavigator.inst.closeDialog();
+              AudioOutputController.inst.allowBitPerfectOn(deviceName);
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
   static String _bitPerfectStatusText(BitPerfectStatusMessage? status) {
     if (!Platform.isAndroid || status == null) return lang.bitPerfectSubtitle;
     final format = _EqualizerFormat.audioFormat(status.bitDepth, status.sampleRate);
@@ -1806,6 +1832,7 @@ class _AudioOutputSection extends StatelessWidget {
       BitPerfectReasonMessage.nativeRate => _nativeRateStatusText(status.sampleRate, deviceName),
       BitPerfectReasonMessage.unsupportedAndroid || BitPerfectReasonMessage.noDevice => lang.bitPerfectNoDevice,
       BitPerfectReasonMessage.unsupportedFormat => lang.bitPerfectUnsupportedFormat,
+      BitPerfectReasonMessage.notAllowed => lang.bitPerfectTapToAllow(device: deviceName),
       BitPerfectReasonMessage.disabled => lang.bitPerfectSubtitle,
     };
   }
@@ -1871,13 +1898,14 @@ class _AudioOutputSection extends StatelessWidget {
                       final status = output.bitPerfectStatus.valueR;
                       final statusText = isEnabled ? _bitPerfectStatusText(status) : lang.bitPerfectSubtitle;
                       final isNativeRate = isEnabled && status?.reason == BitPerfectReasonMessage.nativeRate;
+                      final deviceToAllow = isEnabled && status?.reason == BitPerfectReasonMessage.notAllowed ? status?.deviceName : null;
                       return _OutputModeCard(
                         icon: Broken.flash,
                         title: lang.bitPerfect,
                         statusText: statusText,
-                        statusIcon: isNativeRate ? Broken.danger : null,
+                        statusIcon: isNativeRate || deviceToAllow != null ? Broken.danger : null,
                         isEnabled: isEnabled,
-                        onTap: () => output.setBitPerfect(!isEnabled),
+                        onTap: () => deviceToAllow == null ? output.setBitPerfect(!isEnabled) : _openAllowBitPerfectDialog(deviceToAllow),
                       );
                     },
                   ),
