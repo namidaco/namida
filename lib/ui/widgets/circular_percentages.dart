@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import 'package:namida/controller/indexer_controller.dart';
 import 'package:namida/controller/json_to_history_parser.dart';
-import 'package:namida/controller/video_controller.dart';
 import 'package:namida/core/enums.dart';
 import 'package:namida/core/extensions.dart';
 import 'package:namida/core/utils.dart';
@@ -51,23 +50,24 @@ class ParsingJsonPercentage extends _PercentageWithHeroWidget {
   }
 }
 
-class VideosExtractingPercentage extends _PercentageWithHeroWidget {
-  const VideosExtractingPercentage({super.key, super.size = 48.0, super.hero}) : super(defaultHeroTag: 'extractingvideosper');
+// -- videos info is extracted on demand now
+// class VideosExtractingPercentage extends _PercentageWithHeroWidget {
+//   const VideosExtractingPercentage({super.key, super.size = 48.0, super.hero}) : super(defaultHeroTag: 'extractingvideosper');
 
-  @override
-  Widget build(BuildContext context) {
-    return Obx(
-      (context) => VideoController.inst.videosCountExtractingTotal.valueR > 0
-          ? NamidaCircularPercentage(
-              hero: hero,
-              heroTag: defaultHeroTag,
-              percentageRx: VideoController.inst.videosExtractingProgress.percentageRx,
-              size: size,
-            )
-          : const SizedBox(),
-    );
-  }
-}
+//   @override
+//   Widget build(BuildContext context) {
+//     return Obx(
+//       (context) => VideoController.inst.videosCountExtractingTotal.valueR > 0
+//           ? NamidaCircularPercentage(
+//               hero: hero,
+//               heroTag: defaultHeroTag,
+//               percentageRx: VideoController.inst.videosExtractingProgress.percentageRx,
+//               size: size,
+//             )
+//           : const SizedBox(),
+//     );
+//   }
+// }
 
 abstract class _PercentageWithHeroWidget extends StatelessWidget {
   final bool hero;

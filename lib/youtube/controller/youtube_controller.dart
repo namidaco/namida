@@ -1112,7 +1112,7 @@ class YoutubeController {
         final videoId = videoID.videoId;
         final tempDirectoryPath = Directory.systemTemp.path;
         final tempFilePath = FileParts.joinPath(tempDirectoryPath, '${videoId}_${config.filename.key}.png');
-        final thumbnail = await YoutubeInfoController.utils.getVideoThumbnailOrSquareCover(videoId, tempFilePath: tempFilePath);
+        final thumbnail = await YoutubeInfoController.utils.getVideoThumbnailOrSquareCover(videoId, tempFilePath: tempFilePath, allowVideoFrame: false);
         final thumbnailFile = thumbnail?.file;
         isTempThumbnail = thumbnail?.isTemp ?? false;
 

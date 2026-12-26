@@ -253,10 +253,12 @@ class Indexer<T extends Track> {
     if (await File(tracksDBPath).exists() || await File(AppPaths.TRACKS_OLD).existsAndValid()) {
       isIndexing.value = true;
       // -- only block load if the track file exists..
-      await _readTrackData(completer);
+      final didLoad = await _readTrackData(completer);
       await sortMediaTracksAndSubListsAfterHistoryPrepared();
       await _sortAll();
       isIndexing.value = false;
+
+      if (!didLoad) return; // -- a re-index would clear the db
 
       if (tracksInfoList.value.isEmpty) {
         refreshLibraryAndCheckForDiff(forceReIndex: true);
@@ -2021,9 +2023,10 @@ class Indexer<T extends Track> {
     }
   }
 
-  Future<void> _readTrackData([Completer<void>? completer]) async {
+  Future<bool> _readTrackData([Completer<void>? completer]) async {
     tracksInfoList.clear(); // clearing for cases which refreshing library is required (like after changing separators)
     networkTracksCount.value = 0;
+    bool didLoad = false;
 
     final mediaSorters = <MediaType, SortChainComparables<Track>>{};
 
@@ -2046,6 +2049,13 @@ class Indexer<T extends Track> {
           ))
           .then(
             (value) async {
+              final loadError = value.loadError;
+              didLoad = loadError == null;
+              if (loadError != null) {
+                logger.error('Error reading the tracks db', e: loadError);
+                snackyy(title: lang.error, message: loadError, isError: true);
+              }
+
               allTracksMappedByPath = value.allTracksMappedByPath;
               libraryRevision++;
               externalTracksMappedByPath = value.externalTracksMappedByPath;
@@ -2088,6 +2098,7 @@ class Indexer<T extends Track> {
     ].executeAllAndSilentReportErrors();
 
     printy("All Tracks Length From File: ${tracksInfoList.length}");
+    return didLoad;
   }
 
   /// Same as [_readTrackData] but sorting happens on the spawned isolate, means everything needs to be copied instead of just tracks
@@ -2650,12 +2661,16 @@ class _IndexerIsolateExecuter {
     // final tracksInitPort = paramsList[7] as SendPort;
     // ------------------
 
+    Object? loadError;
+    bool didLoad = false;
     final tracksDBManager = await DBWrapper.openFromInfoSyncTry(
       fileInfo: tracksDbInfo,
       config: const DBConfig(
         createIfNotExist: true,
         autoDisposeTimerDuration: null, // we close manually
+        resetIfCorrupted: true,
       ),
+      onFailed: (sqlException) => loadError = sqlException,
     );
     final allTracksMappedByPath = <String, TrackExtended>{};
     final tracksInfoList = <Track>[];
@@ -2679,6 +2694,7 @@ class _IndexerIsolateExecuter {
           } catch (_) {}
         },
       );
+      didLoad = true;
 
       // -- migrating tracks json to db
       final tracksJsonFile = File(oldJsonFilePath);
@@ -2703,14 +2719,8 @@ class _IndexerIsolateExecuter {
         }
         tracksJsonFile.deleteSync();
       }
-    } catch (_) {}
-
-    if (tracksInfoList.isEmpty && allTracksMappedByPath.isEmpty) {
-      // -- in case db disk image was malformed for example,
-      // -- clear the db so that it be ready by the next time.
-      try {
-        tracksDBManager?.deleteEverything();
-      } catch (_) {}
+    } catch (e) {
+      if (!didLoad) loadError ??= e;
     }
 
     tracksDBManager?.close();
@@ -2724,6 +2734,7 @@ class _IndexerIsolateExecuter {
       externalTracksMappedByPath: externalTracksMappedByPath,
       allTracksMappedByYTID: allTracksMappedByYTID,
       networkTracksCount: networkTracksCount,
+      loadError: loadError?.toString(),
     );
 
     // --------- enable only if sorting will be done here ---------
@@ -2799,6 +2810,7 @@ class _TracksLoadResult {
   final Map<String, TrackExtended> externalTracksMappedByPath;
   final Map<String, List<Track>> allTracksMappedByYTID;
   final int networkTracksCount;
+  final String? loadError;
 
   const _TracksLoadResult({
     required this.tracksInfoList,
@@ -2807,6 +2819,7 @@ class _TracksLoadResult {
     required this.externalTracksMappedByPath,
     required this.allTracksMappedByYTID,
     required this.networkTracksCount,
+    required this.loadError,
   });
 }
 

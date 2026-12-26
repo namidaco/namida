@@ -13,6 +13,7 @@ import 'package:youtipie/class/thumbnail.dart';
 import 'package:namida/class/http_manager.dart';
 import 'package:namida/controller/ffmpeg_controller.dart';
 import 'package:namida/controller/network_proxy_controller.dart';
+import 'package:namida/controller/video_controller.dart';
 import 'package:namida/core/constants.dart';
 import 'package:namida/core/extensions.dart';
 import 'package:namida/youtube/class/download_task_base.dart';
@@ -26,17 +27,6 @@ class ThumbnailManager {
   static final _ytimgUrlRegex = RegExp(r'i\.ytimg\.com/vi.*?/');
 
   final _thumbnailDownloader = _YTThumbnailDownloadManager();
-
-  static Future<String> getPathToYTImage(String? id) async {
-    String getPath(String prefix) => "${AppDirs.YT_THUMBNAILS}$prefix$id.png";
-
-    final path = getPath('');
-    if (await File(path).exists()) {
-      return path;
-    }
-
-    return getPath('EXT_');
-  }
 
   File? imageUrlToCacheFile({
     required String? id,
@@ -127,6 +117,30 @@ class ThumbnailManager {
     return fileExists ? file : null;
   }
 
+  final _videoFrameExtractions = <String, Future<File?>>{};
+
+  /// only extracted after a 404, a downloaded thumbnail deletes it.
+  Future<File?> getCachedVideoFrame(String videoId) {
+    return _videoFrameExtractions[videoId] ??= _extractCachedVideoFrame(videoId).whenComplete(() {
+      _videoFrameExtractions.remove(videoId);
+    });
+  }
+
+  Future<File?> _extractCachedVideoFrame(String videoId) async {
+    final frameFile = File('${AppDirs.YT_THUMBNAILS}EXT_$videoId.png');
+    if (await frameFile.exists()) return frameFile;
+    if (!isThumbnailNotFound(videoId)) return null;
+
+    final cachedVideos = await VideoController.inst.getNVFromID(videoId);
+    if (cachedVideos.isEmpty) return null;
+    return await extractVideoThumbnailAndSave(
+      videoPath: cachedVideos.first.path,
+      isLocal: false,
+      idOrFileNameWithExt: videoId,
+      forceExtract: false,
+    );
+  }
+
   /// sync twin of [getYoutubeThumbnailFromCache], a widget needs the path before its first frame.
   File? getYoutubeThumbnailFromCacheSync({
     String? id,
@@ -201,11 +215,13 @@ class ThumbnailManager {
     return null;
   }
 
+  /// [allowVideoFrame] returns [getCachedVideoFrame] when there is no thumbnail.
   Future<File?> getYoutubeThumbnailAndCache({
     String? id,
     String? customUrl,
     bool isImportantInCache = true,
     String? symlinkId,
+    bool allowVideoFrame = true,
     required ThumbnailType type,
   }) async {
     if (id == null && customUrl == null) return null;
@@ -262,6 +278,8 @@ class ThumbnailManager {
       );
       if (filetemp != null && await filetemp.exists()) return filetemp;
     }
+
+    if (allowVideoFrame && id != null) return await getCachedVideoFrame(id);
 
     return null;
   }

@@ -196,6 +196,7 @@ class _YoutubeThumbnailState extends State<YoutubeThumbnail> with LoadingItemsDe
         res = await ThumbnailManager.inst.getYoutubeThumbnailAndCache(
           id: videoId,
           isImportantInCache: true,
+          allowVideoFrame: false, // -- after the archive
           type: widget.type,
         );
       } else {
@@ -216,7 +217,10 @@ class _YoutubeThumbnailState extends State<YoutubeThumbnail> with LoadingItemsDe
       res = await YoutubeInfoController.missingInfo.fetchMissingThumbnail(videoId);
     }
 
-    if (res == null && mounted) _scheduleRetry(videoId);
+    if (res == null && mounted) {
+      if (videoId != null) res = await ThumbnailManager.inst.getCachedVideoFrame(videoId);
+      if (mounted) _scheduleRetry(videoId);
+    }
 
     widget.onImageReady?.call(res);
 

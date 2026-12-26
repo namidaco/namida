@@ -296,10 +296,11 @@ class PipController {
     }
   }
 
-  static Future<ui.ImmutableBuffer?> getArtworkBuffer(Playable item) async {
+  static Future<ui.ImmutableBuffer?> getArtworkBuffer(Playable item, {bool allowVideoFrame = true}) async {
     try {
       if (item is YoutubeID) {
-        final file = await ThumbnailManager.inst.getYoutubeThumbnailFromCache(id: item.id, isTemp: null, type: ThumbnailType.video);
+        File? file = await ThumbnailManager.inst.getYoutubeThumbnailFromCache(id: item.id, isTemp: null, type: ThumbnailType.video);
+        if (file == null && allowVideoFrame) file = await ThumbnailManager.inst.getCachedVideoFrame(item.id);
         if (file == null) return null;
         return await ui.ImmutableBuffer.fromFilePath(file.path);
       }

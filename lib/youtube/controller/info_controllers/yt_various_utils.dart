@@ -264,7 +264,7 @@ class _YoutubeInfoUtils {
 
   /// a square cover saved to [tempFilePath]: the yt music one for `- Topic` channels, or cropped from a thumbnail holding
   /// a square cover between solid bars. the cached video thumbnail otherwise.
-  Future<({File file, bool isTemp})?> getVideoThumbnailOrSquareCover(String videoId, {required String tempFilePath}) async {
+  Future<({File file, bool isTemp})?> getVideoThumbnailOrSquareCover(String videoId, {required String tempFilePath, required bool allowVideoFrame}) async {
     try {
       final channelName = await getVideoChannelName(videoId);
       if (channelName != null && isTopicChannel(channelName)) {
@@ -275,6 +275,7 @@ class _YoutubeInfoUtils {
     final thumbnailFile = await ThumbnailManager.inst.getYoutubeThumbnailAndCache(
       id: videoId,
       isImportantInCache: true,
+      allowVideoFrame: allowVideoFrame,
       type: ThumbnailType.video,
     );
     if (thumbnailFile == null) return null;

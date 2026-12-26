@@ -689,7 +689,7 @@ class __ClearVideoCacheListTileState extends State<_ClearVideoCacheListTile> {
                 if (filename.length >= 11) return filename.substring(0, 11);
                 return null;
               },
-              itemToSubtitle: (item, itemSize) => "${item.resolution}p • ${item.framerate}fps - ${itemSize.fileSizeFormatted}",
+              itemToSubtitle: (item, itemSize) => "${item.toQualityText()} - ${itemSize.fileSizeFormatted}",
               confirmDialogText: cacheManager.getDeleteSizeSubtitleText,
               onDeleteFiles: (itemsToDelete) async {
                 setState(() => totalSize = -1);

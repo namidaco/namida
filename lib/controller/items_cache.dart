@@ -321,7 +321,7 @@ class _ItemsCacheCandidates {
       if (videos != null) {
         for (final v in videos) {
           final path = v.path;
-          final title = "${v.resolution}p • ${v.framerate}fps";
+          final title = v.toQualityText();
           _add(ItemCacheType.video, title, [path, '$path.metadata']);
           refs.videoIdByVideoPath[path] = videoId;
         }

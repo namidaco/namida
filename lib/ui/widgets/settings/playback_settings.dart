@@ -24,7 +24,6 @@ import 'package:namida/core/namida_converter_ext.dart';
 import 'package:namida/core/ntheme.dart';
 import 'package:namida/core/translations/language.dart';
 import 'package:namida/core/utils.dart';
-import 'package:namida/ui/widgets/circular_percentages.dart';
 import 'package:namida/ui/widgets/custom_widgets.dart';
 import 'package:namida/ui/widgets/disabled_by_pill.dart';
 import 'package:namida/ui/widgets/reorderable_active_items_list.dart';
@@ -559,10 +558,10 @@ class PlaybackSettings extends SettingSubpageProvider {
       title: lang.playbackSetting,
       subtitle: isInDialog ? null : lang.playbackSettingSubtitle,
       icon: Broken.play_cricle,
-      trailing: const SizedBox(
-        height: 48.0,
-        child: VideosExtractingPercentage(),
-      ),
+      // trailing: const SizedBox(
+      //   height: 48.0,
+      //   child: VideosExtractingPercentage(),
+      // ),
       child: isInDialog
           ? SizedBox(
               height: context.height * 0.7,

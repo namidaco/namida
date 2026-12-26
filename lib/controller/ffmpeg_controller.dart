@@ -465,7 +465,7 @@ class NamidaFFMPEG {
 
         final tempDirectoryPath = Directory.systemTemp.path;
         final tempFilePath = FileParts.joinPath(tempDirectoryPath, '$videoId.png');
-        final thumbnail = await YoutubeInfoController.utils.getVideoThumbnailOrSquareCover(videoId, tempFilePath: tempFilePath);
+        final thumbnail = await YoutubeInfoController.utils.getVideoThumbnailOrSquareCover(videoId, tempFilePath: tempFilePath, allowVideoFrame: false);
         final thumbnailFile = thumbnail?.file;
         final isTempThumbnail = thumbnail?.isTemp ?? false;
 

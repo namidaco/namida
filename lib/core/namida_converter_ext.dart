@@ -1716,13 +1716,13 @@ extension RouteUtils on NamidaRoute {
       ),
 
       // -- Videos Icon
-      _getAnimatedCrossFade(
-        child: const VideosExtractingPercentage(
-          size: 30.0,
-          hero: false,
-        ),
-        shouldShow: shouldShowProgressPercentage,
-      ),
+      // _getAnimatedCrossFade(
+      //   child: const VideosExtractingPercentage(
+      //     size: 30.0,
+      //     hero: false,
+      //   ),
+      //   shouldShow: shouldShowProgressPercentage,
+      // ),
 
       _getAnimatedCrossFade(
         child: NamidaAppBarIcon(

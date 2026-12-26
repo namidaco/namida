@@ -192,6 +192,14 @@ extension NamidaVideoUtils on NamidaVideo {
 
   int get framerate => frameratePrecise.round();
 
+  /// new cached videos only get their info once requested.
+  bool get isMissingInfo => resolution == 0;
+
+  String toQualityText() {
+    if (isMissingInfo) return path.getFilenameWOExt.splitLast('_');
+    return '${resolution}p • ${framerate}fps';
+  }
+
   // Future<String> pathToImage() async {
   //   final isLocal = ytID == null;
   //   final dir = isLocal ? AppDirs.THUMBNAILS : AppDirs.YT_THUMBNAILS;

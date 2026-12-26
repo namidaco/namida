@@ -145,7 +145,7 @@ class CollapsedSettingTiles extends StatelessWidget {
           subtitle: lang.playbackSettingSubtitle,
           icon: Broken.play_cricle,
           page: () => const PlaybackSettings(),
-          trailing: const VideosExtractingPercentage(size: 32.0),
+          // trailing: const VideosExtractingPercentage(size: 32.0),
         ),
         CustomCollapsedListTile(
           title: () => lang.customizations,

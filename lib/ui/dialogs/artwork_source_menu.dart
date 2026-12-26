@@ -195,7 +195,7 @@ class _ArtworkSourceMenuState extends State<ArtworkSourceMenu> {
   Future<void> _onYoutubeThumbnailTap(String youtubeId) async {
     final tempDirectoryPath = Directory.systemTemp.path;
     final tempFilePath = FileParts.joinPath(tempDirectoryPath, '$youtubeId.png');
-    final res = await YoutubeInfoController.utils.getVideoThumbnailOrSquareCover(youtubeId, tempFilePath: tempFilePath);
+    final res = await YoutubeInfoController.utils.getVideoThumbnailOrSquareCover(youtubeId, tempFilePath: tempFilePath, allowVideoFrame: true);
     if (res == null) {
       snackyy(title: lang.error, message: '${lang.failed}: ${lang.youtube}', isError: true);
       return;

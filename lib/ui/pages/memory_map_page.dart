@@ -1771,9 +1771,10 @@ class _VideosMemorySource extends _MemorySource {
   @override
   Future<ui.ImmutableBuffer?> loadArtwork(MemoryItem item, {required bool canFetchMissing}) async {
     final videoId = _videoIds[item.index];
-    final buffer = await PipController.getArtworkBuffer(YoutubeID(id: videoId, playlistID: null));
+    final buffer = await PipController.getArtworkBuffer(YoutubeID(id: videoId, playlistID: null), allowVideoFrame: false);
     if (buffer != null || !canFetchMissing) return buffer;
-    final file = await ThumbnailManager.inst.getLowResYoutubeVideoThumbnail(videoId);
+    var file = await ThumbnailManager.inst.getLowResYoutubeVideoThumbnail(videoId);
+    file ??= await ThumbnailManager.inst.getCachedVideoFrame(videoId);
     return file == null ? null : await ui.ImmutableBuffer.fromFilePath(file.path);
   }
 

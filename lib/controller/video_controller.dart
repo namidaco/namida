@@ -15,7 +15,6 @@ import 'package:youtipie/class/streams/video_streams_result.dart';
 import 'package:namida/base/audio_handler.dart';
 import 'package:namida/class/file_parts.dart';
 import 'package:namida/class/media_info.dart';
-import 'package:namida/class/progress_percentage.dart';
 import 'package:namida/class/search_matcher.dart';
 import 'package:namida/class/track.dart';
 import 'package:namida/class/video.dart';
@@ -179,9 +178,9 @@ class VideoController {
     );
   }
 
-  final videosCountExtractingProgress = 0.obs;
-  final videosCountExtractingTotal = 0.obs;
-  late final videosExtractingProgress = ProgressPercentage(videosCountExtractingProgress, videosCountExtractingTotal);
+  // final videosCountExtractingProgress = 0.obs;
+  // final videosCountExtractingTotal = 0.obs;
+  // late final videosExtractingProgress = ProgressPercentage(videosCountExtractingProgress, videosCountExtractingTotal);
 
   final currentBrigthnessDim = 1.0.obs;
 
@@ -234,6 +233,7 @@ class VideoController {
 
   void addYTVideoToCacheMap(String id, NamidaVideo nv) {
     if (id.isEmpty) return;
+    _videoCacheIDMap[id]?.removeWhere((element) => element.path == nv.path && (element.isMissingInfo || nv.isMissingInfo));
     _videoCacheIDMap.addNoDuplicatesForce(id, nv);
     // well, no matter what happens, sometimes the info coming has extra info
     _videoCacheIDMap[id]?.removeDuplicates((element) => "${element.height}_${element.resolution}_${element.path}");
@@ -286,6 +286,7 @@ class VideoController {
 
   Future<List<NamidaVideo>> getNVFromIDSorted(String youtubeId) async {
     if (youtubeId.isEmpty) return [];
+    await _extractMissingInfo(youtubeId);
     final videos = await _videoCacheIDMap[youtubeId]?.whereAsync((element) => File(element.path).exists()).toList() ?? [];
     videos.sortByReverseAlt(
       (e) {
@@ -296,6 +297,19 @@ class VideoController {
       (e) => e.frameratePrecise,
     );
     return videos;
+  }
+
+  Future<void> _extractMissingInfo(String id) async {
+    final videos = _videoCacheIDMap[id];
+    if (videos == null || !videos.any((e) => e.isMissingInfo)) return;
+
+    await videos.where((e) => e.isMissingInfo).toFixedList().loopConcurrent((video) async {
+      final stats = await File(video.path).stat();
+      final nv = await _extractNVFromCacheVideo(stats: stats, id: id, path: video.path);
+      final index = videos.indexOf(video);
+      if (index >= 0) videos[index] = nv;
+    });
+    unawaited(_saveCachedVideos(id));
   }
 
   Future<List<NamidaVideo>> getCurrentVideosInCache() async {
@@ -499,7 +513,7 @@ class VideoController {
     // saving video thumbnail
     final id = erabaretaVideo?.ytID;
     if (id != null) {
-      ThumbnailManager.inst.getYoutubeThumbnailAndCache(id: id, type: ThumbnailType.video);
+      ThumbnailManager.inst.getYoutubeThumbnailAndCache(id: id, type: ThumbnailType.video, allowVideoFrame: false);
     }
 
     return erabaretaVideo;
@@ -626,7 +640,7 @@ class VideoController {
     final id = videoId ?? '';
     if (cacheFile != null) {
       var video = _videoCacheIDMap[id]?.firstWhereEff((e) => e.path == cacheFile.path);
-      if (video == null) {
+      if (video == null || video.isMissingInfo) {
         video = _buildNVFromStream(id: id, stream: stream, path: cacheFile.path);
         addYTVideoToCacheMap(id, video);
       }
@@ -897,7 +911,7 @@ class VideoController {
 
   Future<void> initialize() async {
     await [
-      _fetchAndCheckCacheVideos(), // --> should think about a way to flank around scanning lots of cache videos if info not found (ex: after backup)
+      fetchAndCheckCacheVideos(),
       _fetchAndCheckLocalVideos(), // this will get paths only and disables extracting whole local videos on startup
     ].executeAllAndSilentReportErrors();
 
@@ -945,9 +959,10 @@ class VideoController {
     return _videoCacheIDMapDB.put(id, map);
   }
 
-  /// - Checks videos in cache & makes sure everything exists and valid, plus extracting info for new videos if any.
+  /// - Checks videos in cache & makes sure everything exists and valid, new videos get their info in [getNVFromIDSorted].
   /// - Detects: `deleted`, `needs-to-be-updated` & `new` files
-  Future<void> _fetchAndCheckCacheVideos() async {
+  @visibleForTesting
+  Future<void> fetchAndCheckCacheVideos() async {
     final params = _VideoControllerIsolateRequest(
       oldJsonFilePath: AppPaths.VIDEOS_CACHE_OLD,
       dbFileInfo: _videoCacheIDMapDB.fileInfo,
@@ -963,25 +978,24 @@ class VideoController {
 
     printy('videos details => cached: ${_videoCacheIDMap.length} | new/updated: ${shouldBeReExtracted.length} | removed: $removedIdsCount');
 
-    videosCountExtractingProgress.value = 0;
-    videosCountExtractingTotal.value = shouldBeReExtracted.values.fold(0, (previousValue, element) => previousValue + element.length);
+    // videosCountExtractingProgress.value = 0;
+    // videosCountExtractingTotal.value = shouldBeReExtracted.values.fold(0, (previousValue, element) => previousValue + element.length);
 
     for (final newEntry in shouldBeReExtracted.entries) {
       final newId = newEntry.key;
       for (final statAndPath in newEntry.value) {
-        videosCountExtractingProgress.value++;
-        final nv = await _extractNVFromCacheVideo(
+        // videosCountExtractingProgress.value++;
+        final nv = _getNVFromFFMPEGMap(
           stats: statAndPath.$1,
-          id: newId,
+          ytID: newId,
           path: statAndPath.$2,
         );
         _videoCacheIDMap.addForce(newId, nv);
       }
-      _saveCachedVideos(newId); // will write the map value and delete if required
     }
 
-    videosCountExtractingProgress.value = 0;
-    videosCountExtractingTotal.value = 0;
+    // videosCountExtractingProgress.value = 0;
+    // videosCountExtractingTotal.value = 0;
   }
 
   /// - Loops the currently existing files
@@ -1016,12 +1030,6 @@ class VideoController {
     required String id,
     required String path,
   }) async {
-    ThumbnailManager.inst.extractVideoThumbnailAndSave(
-      videoPath: path,
-      isLocal: false,
-      idOrFileNameWithExt: id,
-      forceExtract: false,
-    );
     final info = await NamidaFFMPEG.inst.ffmpegExtractMetadata(path);
     return _getNVFromFFMPEGMap(
       mediaInfo: info,
@@ -1137,6 +1145,7 @@ class _VideoControllerIsolateFunctions {
       config: const DBConfig(
         createIfNotExist: true,
         autoDisposeTimerDuration: null,
+        resetIfCorrupted: true,
       ),
     );
 
@@ -1173,6 +1182,7 @@ class _VideoControllerIsolateFunctions {
       config: const DBConfig(
         createIfNotExist: true,
         autoDisposeTimerDuration: null,
+        resetIfCorrupted: true,
       ),
     );
 
