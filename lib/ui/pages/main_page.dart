@@ -198,14 +198,19 @@ class MainPage extends StatelessWidget {
 
                       return AnimatedPositioned(
                         key: const Key('fab_resume_active'),
+                        left: listensNavigationButtons == null ? null : 8.0,
                         right: right,
                         bottom: bottom,
                         duration: const Duration(milliseconds: 300),
                         curve: Curves.fastEaseInToSlowEaseOut,
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
+                          mainAxisAlignment: MainAxisAlignment.end,
                           children: [
-                            ?listensNavigationButtons,
+                            if (listensNavigationButtons != null)
+                              Flexible(
+                                child: listensNavigationButtons,
+                              ),
                             AnimatedShow(
                               isHorizontal: true,
                               show: !shouldHide,

@@ -31,6 +31,7 @@ import 'package:namida/core/ntheme.dart';
 import 'package:namida/core/themes.dart';
 import 'package:namida/core/translations/language.dart';
 import 'package:namida/core/utils.dart';
+import 'package:namida/ui/pages/memory_map_page.dart';
 import 'package:namida/ui/widgets/animated_widgets.dart';
 import 'package:namida/ui/widgets/custom_widgets.dart';
 import 'package:namida/ui/widgets/inner_drawer.dart';
@@ -729,6 +730,9 @@ class NamidaNavigator {
       } else if (route == RouteType.PAGE_folders_videos) {
         final canIgoBackPls = FoldersController.videos.onBackButton();
         if (!canIgoBackPls) return;
+      } else if (route == RouteType.PAGE_memoryMap) {
+        final didZoomOut = MemoryMapPage.zoomOut();
+        if (didZoomOut) return;
       } else if (route == RouteType.SUBPAGE_playlistTracks || route == RouteType.SUBPAGE_favPlaylistTracks) {
         PlaylistController.inst.resetCanReorder();
       } else if (route == RouteType.YOUTUBE_PLAYLIST_SUBPAGE || route == RouteType.YOUTUBE_LIKED_SUBPAGE) {

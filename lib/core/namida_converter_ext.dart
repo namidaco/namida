@@ -1603,6 +1603,9 @@ extension RouteUtils on NamidaRoute {
       case RouteType.PAGE_artistsMap:
         finalWidget = getTextWidget(lang.artistsMap);
         break;
+      case RouteType.PAGE_memoryMap:
+        finalWidget = getTextWidget(lang.memoryMap);
+        break;
       case RouteType.PAGE_party:
         finalWidget = getTextWidget(lang.partyListeningParty);
         break;
@@ -3781,6 +3784,20 @@ extension PlayableBookmarkRoleL10n on PlayableBookmarkRole {
   IconData toIcon() => switch (this) {
     PlayableBookmarkRole.start => Broken.play_circle,
     PlayableBookmarkRole.end => Broken.stop_circle,
+  };
+}
+
+extension MemoryMapViewL10n on MemoryMapView {
+  String toText() => switch (this) {
+    MemoryMapView.months => lang.months,
+    MemoryMapView.weeks => lang.weeks,
+    MemoryMapView.groups => lang.playedTogether,
+  };
+
+  IconData toIcon() => switch (this) {
+    MemoryMapView.months => Broken.grid_2,
+    MemoryMapView.weeks => Broken.grid_1,
+    MemoryMapView.groups => Broken.hierarchy_3,
   };
 }
 

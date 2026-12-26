@@ -2,11 +2,14 @@ import 'package:flutter/material.dart';
 
 import 'package:history_manager/history_manager.dart';
 
+import 'package:namida/class/route.dart';
 import 'package:namida/controller/current_color.dart';
 import 'package:namida/core/extensions.dart';
 import 'package:namida/core/icon_fonts/broken_icons.dart';
 import 'package:namida/core/ntheme.dart';
+import 'package:namida/core/translations/language.dart';
 import 'package:namida/core/utils.dart';
+import 'package:namida/ui/pages/memory_map_page.dart';
 import 'package:namida/ui/widgets/animated_widgets.dart';
 import 'package:namida/ui/widgets/custom_widgets.dart';
 import 'package:namida/ui/widgets/history_days_sliver.dart';
@@ -102,7 +105,7 @@ mixin HistoryDaysRebuilderMixin<T extends StatefulWidget, E extends ItemWithDate
 
   double get yearsRowHeight => 32.0;
 
-  Widget getYearsRowWidget(BuildContext context, void Function(int year) onYearTap, {Widget? filterWidget}) {
+  Widget getYearsRowWidget(BuildContext context, void Function(int year) onYearTap, {required bool isYoutube, Widget? filterWidget}) {
     final yearsWidget = SmoothSingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Padding(
@@ -154,6 +157,13 @@ mixin HistoryDaysRebuilderMixin<T extends StatefulWidget, E extends ItemWithDate
               child: yearsWidget,
             ),
             ?filterWidget,
+            NamidaIconButton(
+              horizontalPadding: 6.0,
+              icon: Broken.map,
+              iconSize: 18.0,
+              tooltip: () => lang.memoryMap,
+              onPressed: () => MemoryMapPage(isYoutube: isYoutube).navigate(),
+            ),
             const HistoryListensGroupingButton(),
             const SizedBox(width: 4.0),
           ],

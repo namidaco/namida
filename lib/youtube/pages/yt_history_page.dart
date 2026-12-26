@@ -56,7 +56,7 @@ class _YoutubeHistoryPageState extends State<YoutubeHistoryPage> with HistoryDay
 
     final smallTextStyle = NText.small.of(context).copyWith(fontSize: 12.0);
 
-    final yearsRow = getYearsRowWidget(context, _onYearTap);
+    final yearsRow = getYearsRowWidget(context, _onYearTap, isYoutube: true);
 
     return BackgroundWrapper(
       child: Column(

@@ -6,6 +6,7 @@ import 'package:namida/core/icon_fonts/broken_icons.dart';
 import 'package:namida/core/ntheme.dart';
 import 'package:namida/core/utils.dart';
 import 'package:namida/ui/widgets/custom_widgets.dart';
+import 'package:namida/ui/widgets/listens_timeline.dart';
 
 class HistoryListensNavigationButtons extends StatefulWidget {
   final Rxn<HistoryListensNavigation> navigationRx;
@@ -59,11 +60,34 @@ class _ListensNavigationRow extends StatelessWidget {
     required this.onClose,
   });
 
+  static const _kMaxWidth = 460.0;
+
   @override
   Widget build(BuildContext context) {
     final listens = navigation.listens;
     void onTap(int listen) => onListenTap(listen, listens);
-    return Padding(
+
+    final firstDate = DateTime.fromMillisecondsSinceEpoch(listens.first);
+    final lastDate = DateTime.fromMillisecondsSinceEpoch(listens.last);
+    final hasSeveralMonths = firstDate.year != lastDate.year || firstDate.month != lastDate.month;
+    Widget? timelineWidget;
+    if (hasSeveralMonths) {
+      final axis = ListensTimelineAxis.between(DateTime(firstDate.year), DateTime(lastDate.year, DateTime.december));
+      final selectedDate = DateTime.fromMillisecondsSinceEpoch(listens[navigation.index]);
+      timelineWidget = Expanded(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8.0, 3.0, 4.0, 1.0),
+          child: ListensTimeline(
+            axis: axis,
+            listens: listens,
+            selectedMonth: axis.indexOf(selectedDate),
+            onMonthTap: (month) => onTap(axis.newestListenOf(listens, month)),
+          ),
+        ),
+      );
+    }
+    return Container(
+      constraints: const BoxConstraints(maxWidth: _kMaxWidth),
       padding: const EdgeInsets.only(right: 8.0),
       child: NamidaBlurryContainer(
         borderRadius: BorderRadius.circular(12.0.multipliedRadius),
@@ -71,6 +95,7 @@ class _ListensNavigationRow extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
+            ?timelineWidget,
             _ListenJumpButton(
               icon: Broken.arrow_up_2,
               listen: navigation.newerListen,

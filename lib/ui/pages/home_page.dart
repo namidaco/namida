@@ -46,6 +46,7 @@ import 'package:namida/core/translations/language.dart';
 import 'package:namida/core/utils.dart';
 import 'package:namida/ui/dialogs/common_dialogs.dart';
 import 'package:namida/ui/dialogs/mix_dialog.dart';
+import 'package:namida/ui/pages/memory_map_page.dart';
 import 'package:namida/ui/pages/queues_page.dart';
 import 'package:namida/ui/pages/subpages/smart_playlist_tracks_subpage.dart';
 import 'package:namida/ui/pages/subpages/your_year_page.dart';
@@ -1024,6 +1025,10 @@ class _TracksHomePageState extends _HomePageStateBase<TrackWithDate, Track, Home
           dateCustom: currentYearLostMemoriesDateRange,
         );
       },
+      trailing: _MemoryMapButton(
+        isYoutube: false,
+        focusDate: currentYearLostMemoriesDateRange?.newest,
+      ),
       thirdWidget: yearsChips,
     );
   }
@@ -1276,6 +1281,7 @@ class _YoutubeHomePageState extends _HomePageStateBase<YoutubeID, String, YTHome
     required Widget Function(BuildContext context, int index, VideoTileProperties properties) itemBuilder,
     void Function()? onTap,
     String? subtitle,
+    Widget? trailing,
     Widget? thirdWidget,
     ScrollController? controller,
     bool extraHeight = false,
@@ -1291,6 +1297,7 @@ class _YoutubeHomePageState extends _HomePageStateBase<YoutubeID, String, YTHome
           icon: element.toMainIcon(),
           title: element.toText(),
           subtitle: subtitle,
+          trailing: trailing,
           thirdWidget: thirdWidget,
           controller: controller,
           onTap: onTap,
@@ -1371,6 +1378,10 @@ class _YoutubeHomePageState extends _HomePageStateBase<YoutubeID, String, YTHome
       itemCount: _sameTimeYearAgo.length,
       controller: _lostMemoriesScrollController,
       subtitle: subtitle,
+      trailing: _MemoryMapButton(
+        isYoutube: true,
+        focusDate: currentYearLostMemoriesDateRange?.newest,
+      ),
       thirdWidget: yearsChips,
       onTap: () {
         YTUtils.onYoutubeMostPlayedPlaylistTap(
@@ -1413,6 +1424,7 @@ class _TracksList extends StatelessWidget {
   final String title;
   final HomePageItems homepageItem;
   final String? subtitle;
+  final Widget? trailing;
   final Widget? thirdWidget;
   final IconData icon;
   final List<Selectable?> listy;
@@ -1430,6 +1442,7 @@ class _TracksList extends StatelessWidget {
     required this.title,
     required this.homepageItem,
     this.subtitle,
+    this.trailing,
     this.thirdWidget,
     required this.icon,
     required this.listy,
@@ -1462,6 +1475,7 @@ class _TracksList extends StatelessWidget {
           itemExtent: 98.0 + 8.0,
           onTap: onTap,
           subtitle: subtitle,
+          trailing: trailing,
           thirdWidget: thirdWidget,
           itemBuilder: (context, index) {
             final twl = finalListWithListens[index];
@@ -2113,11 +2127,12 @@ class _HorizontalList extends StatelessWidget {
               ),
               if (onTap != null || trailing != null) ...[
                 const SizedBox(width: 8.0),
-                trailing ??
-                    const Icon(
-                      Broken.arrow_right_3,
-                      size: 20.0,
-                    ),
+                ?trailing,
+                if (onTap != null)
+                  const Icon(
+                    Broken.arrow_right_3,
+                    size: 20.0,
+                  ),
                 const SizedBox(width: 12.0),
               ],
             ],
@@ -2938,6 +2953,24 @@ class _CardPaletteExtractor {
       final callback = _pending.removeFirst();
       callback();
     }
+  }
+}
+
+class _MemoryMapButton extends StatelessWidget {
+  final bool isYoutube;
+  final DateTime? focusDate;
+
+  const _MemoryMapButton({required this.isYoutube, required this.focusDate});
+
+  @override
+  Widget build(BuildContext context) {
+    return NamidaIconButton(
+      icon: Broken.map,
+      iconSize: 20.0,
+      verticalPadding: 4.0,
+      tooltip: () => lang.memoryMap,
+      onPressed: () => MemoryMapPage(isYoutube: isYoutube, focusDate: focusDate).navigate(),
+    );
   }
 }
 

@@ -219,6 +219,7 @@ class _HistoryTracksPageState extends State<HistoryTracksPage>
     final yearsRow = getYearsRowWidget(
       context,
       _onYearTap,
+      isYoutube: false,
       filterWidget: NamidaIconButton(
         horizontalPadding: 6.0,
         icon: isSearchBoxShown ? Broken.close_circle : Broken.filter_search,

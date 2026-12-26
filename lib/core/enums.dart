@@ -863,6 +863,7 @@ enum RouteType {
   PAGE_smartPlaylists,
   PAGE_discover,
   PAGE_artistsMap(isDrawerEdgeSwipeOnly: true),
+  PAGE_memoryMap,
   PAGE_moods,
   PAGE_tags,
   PAGE_languages,
@@ -1123,6 +1124,12 @@ enum LocalVideoMatchingType {
   filename,
   titleAndArtist,
   youtubeID,
+}
+
+enum MemoryMapView {
+  months,
+  weeks,
+  groups,
 }
 
 enum HomePageItems {

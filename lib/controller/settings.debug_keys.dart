@@ -41,6 +41,7 @@ extension ExtraSettingsDebugKeys on _ExtraSettings {
     artistAlbumsExpanded,
     artistSinglesExpanded,
     artistsMapGraphLayout,
+    memoryMapView,
     homePinnedType,
     lastPlayedIndex,
     ytAddToPlaylistsTabIndex,
