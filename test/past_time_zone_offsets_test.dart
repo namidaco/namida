@@ -23,4 +23,13 @@ void main() {
     final laterMS = nowMS + 200 * Duration.millisecondsPerDay;
     expect(offsets.offsetMSOf(laterMS), DateTime.fromMillisecondsSinceEpoch(laterMS).timeZoneOffset.inMilliseconds);
   });
+
+  test('shared one is kept, and reads the same offsets', () {
+    final offsets = PastTimeZoneOffsets.getShared();
+    expect(PastTimeZoneOffsets.getShared(), same(offsets));
+    for (int month = 1; month <= 12; month++) {
+      final listenDate = DateTime(2024, month, 15, 12);
+      expect(offsets.offsetMSOf(listenDate.millisecondsSinceEpoch), listenDate.timeZoneOffset.inMilliseconds);
+    }
+  });
 }

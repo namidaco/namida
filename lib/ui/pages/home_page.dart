@@ -375,6 +375,10 @@ abstract class _HomePageStateBase<T extends ItemWithDate, E, S extends StatefulW
       final nowAgoTime = kScreenshotsMode ? ScreenshotsDriver.inst.nowAgoTime(timeNow) : timeNow;
       final nowAgo = NamidaGeneratorBase.getItemsAroundTimeOfDay(topTracksMapListens.entriesSortedByValue, nowAgoTime, count: 100, random: newRandom());
 
+      await _yieldFrame();
+      if (generation != _fillGeneration) return;
+      final memories = NamidaGeneratorBase.getItemsAroundTimeOfPastYears(topTracksMapListens.entriesSortedByValue, nowAgoTime, count: 50);
+
       final favsSample = getFavouritesSample(25);
       final topRecentListenedKeys = _topRecentListened.map((e) => e.key).toList();
 
@@ -426,6 +430,7 @@ abstract class _HomePageStateBase<T extends ItemWithDate, E, S extends StatefulW
         ?supremacyEntry,
         MapEntry(lang.topRecents, topRecentListenedKeys),
         MapEntry(lang.nowAgo, nowAgo),
+        MapEntry(lang.memories, memories),
         MapEntry(lang.lostPartners, lostPartners),
         MapEntry(lang.underrated, underrated),
         MapEntry(lang.discover, discover),

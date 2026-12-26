@@ -74,7 +74,7 @@ abstract class NamidaGeneratorBase<T extends ItemWithDate, E> {
       isMinuteInWindow[minuteOfDay] = 1;
     }
 
-    final timeZoneOffsets = PastTimeZoneOffsets(now.millisecondsSinceEpoch);
+    final timeZoneOffsets = PastTimeZoneOffsets.getShared();
     final picks = <_WeightedPick<E>>[];
     for (final e in listensEntriesSortedByCount) {
       final listens = e.value;
@@ -101,6 +101,98 @@ abstract class NamidaGeneratorBase<T extends ItemWithDate, E> {
     picks.sortByReverse((e) => e.priority);
     // -- growable, home removes invalid items from it
     return picks.take(count).map((e) => e.item).toList();
+  }
+
+  static const _kPastYearsNearDays = 15;
+  static const _kPastYearsFarDays = 30;
+  static const _kPastYearsMinItems = 25;
+  static const _kPastYearsMinDays = 2;
+  static const _kPastYearsOtherHourWeight = 0.35;
+
+  static const _kDayInWindow = 2;
+  static const _kDayNearWindow = 1;
+
+  /// the most days a listen can move by its timezone and the shift of the days start.
+  static const _kMaxShiftDays = 2;
+
+  /// a few listens that all happened around that time don't say much yet.
+  static const _kPastYearsShareExtraListens = 5;
+
+  /// items listened to in past years around the date and clock time of [now] more than in the rest of the year, best ones first.
+  static List<E> getItemsAroundTimeOfPastYears<E>(Iterable<MapEntry<E, List<int>>> listensEntriesSortedByCount, DateTime now, {required int count}) {
+    final nearItems = _scoreItemsAroundTimeOfPastYears(listensEntriesSortedByCount, now, windowDays: _kPastYearsNearDays);
+    final hasEnoughItems = nearItems.length >= _kPastYearsMinItems;
+    final items = hasEnoughItems ? nearItems : _scoreItemsAroundTimeOfPastYears(listensEntriesSortedByCount, now, windowDays: _kPastYearsFarDays);
+    items.sortByReverse((e) => e.priority);
+    // -- growable, home removes invalid items from it
+    return items.take(count).map((e) => e.item).toList();
+  }
+
+  static List<_WeightedPick<E>> _scoreItemsAroundTimeOfPastYears<E>(Iterable<MapEntry<E, List<int>>> listensEntriesSortedByCount, DateTime now, {required int windowDays}) {
+    const halfDayMS = Duration.millisecondsPerDay ~/ 2;
+    const timeWindowMS = _kTimeOfDayWindowMinutes * Duration.millisecondsPerMinute;
+    // -- days start 12 hours away from the clock time, so one night isn't split at midnight
+    final dayShiftMS = halfDayMS - now.hour * Duration.millisecondsPerHour - now.minute * Duration.millisecondsPerMinute;
+    final daysWindows = _computePastYearsDaysAround(now, windowDays);
+    final usualShare = (windowDays * 2 + 1) / 365;
+    final timeZoneOffsets = PastTimeZoneOffsets.getShared();
+    // -- imports can add one listen to several files of the same song, only the most played one gets it
+    final takenListens = <int>{};
+    final scoredItems = <_WeightedPick<E>>[];
+    for (final e in listensEntriesSortedByCount) {
+      final listens = e.value;
+      final listensCount = listens.length;
+      if (listensCount < _kTimeOfDayMinListens) break;
+
+      int listensInWindow = 0;
+      int daysCount = 0;
+      int daysAtTimeCount = 0;
+      int lastDay = -1;
+      int lastDayAtTime = -1;
+      for (final listenMSSE in listens) {
+        final utcDay = listenMSSE ~/ Duration.millisecondsPerDay;
+        if (utcDay >= daysWindows.length) break;
+        if (daysWindows[utcDay] == 0) continue;
+        final shiftedMS = listenMSSE + timeZoneOffsets.offsetMSOf(listenMSSE) + dayShiftMS;
+        final day = shiftedMS ~/ Duration.millisecondsPerDay;
+        if (daysWindows[day] != _kDayInWindow || !takenListens.add(listenMSSE)) continue;
+        listensInWindow++;
+        if (day != lastDay) {
+          lastDay = day;
+          daysCount++;
+        }
+        final distanceFromTimeMS = (shiftedMS % Duration.millisecondsPerDay - halfDayMS).abs();
+        if (distanceFromTimeMS <= timeWindowMS && day != lastDayAtTime) {
+          lastDayAtTime = day;
+          daysAtTimeCount++;
+        }
+      }
+
+      if (daysAtTimeCount == 0 || daysCount < _kPastYearsMinDays) continue;
+      final share = listensInWindow / (listensCount + _kPastYearsShareExtraListens);
+      if (share <= usualShare) continue;
+      final daysAtOtherTimesCount = daysCount - daysAtTimeCount;
+      final weightedDays = daysAtTimeCount + daysAtOtherTimesCount * _kPastYearsOtherHourWeight;
+      final score = weightedDays * (share - usualShare);
+      scoredItems.add((item: e.key, priority: score));
+    }
+    return scoredItems;
+  }
+
+  /// [_kDayInWindow] for the days since 1970 close to the date of [now] in every past year, and [_kDayNearWindow] right around them.
+  static Uint8List _computePastYearsDaysAround(DateTime now, int windowDays) {
+    int dayInYear(int year) => DateTime.utc(year, now.month, now.day).millisecondsSinceEpoch ~/ Duration.millisecondsPerDay;
+
+    final lastYear = now.year - 1;
+    final daysWindows = Uint8List(dayInYear(lastYear) + windowDays + _kMaxShiftDays * 2 + 1);
+    for (int year = lastYear; year > 1970; year--) {
+      final centerDay = dayInYear(year);
+      final firstDay = centerDay - windowDays;
+      final endDay = centerDay + windowDays + 1;
+      daysWindows.fillRange(firstDay - _kMaxShiftDays, endDay + _kMaxShiftDays, _kDayNearWindow);
+      daysWindows.fillRange(firstDay, endDay, _kDayInWindow);
+    }
+    return daysWindows;
   }
 
   Iterable<E> generateRecommendedSimilarDiscoverDateFor(E item, E Function(T current) itemToSub) {

@@ -99,4 +99,99 @@ void main() {
   test('empty history gives nothing', () {
     expect(pick({}, morning), isEmpty);
   });
+
+  group('past years', () {
+    List<String> pickPastYears(Map<String, List<int>> listensMap, DateTime now, {int count = 100}) {
+      final entries = listensMap.entries.toList()..sort((a, b) => b.value.length.compareTo(a.value.length));
+      return NamidaGeneratorBase.getItemsAroundTimeOfPastYears(entries, now, count: count);
+    }
+
+    int at(int year, int month, int day, int hour, [int minute = 0]) => DateTime(year, month, day, hour, minute).millisecondsSinceEpoch;
+
+    List<int> dailyAt(int year, int month, int firstDay, int hour, {required int days}) => [
+      for (int i = 0; i < days; i++) at(year, month, firstDay + i, hour, i),
+    ];
+
+    /// enough songs close to the date, so further days aren't needed.
+    Map<String, List<int>> fillers(int count) => {
+      for (int i = 0; i < count; i++) 'filler$i': [for (int day = 18; day < 22; day++) at(2023, 12, day, 14, i)],
+    };
+
+    final christmas = DateTime(2026, 12, 25, 14);
+
+    test('same date and hour, any past year', () {
+      final result = pickPastYears({
+        ...fillers(25),
+        'lastYear': dailyAt(2025, 12, 23, 14, days: 4),
+        'years': [at(2019, 12, 12, 15), at(2021, 12, 30, 13), at(2023, 12, 25, 12)],
+        'afterNewYear': dailyAt(2022, 1, 5, 14, days: 4),
+        'otherHour': dailyAt(2024, 12, 20, 20, days: 6),
+        'otherMonth': dailyAt(2025, 6, 20, 14, days: 6),
+        'onlyThisYear': dailyAt(2026, 12, 20, 14, days: 5),
+      }, christmas).toSet();
+      expect(result.where((e) => !e.startsWith('filler')), unorderedEquals(['lastYear', 'years', 'afterNewYear']));
+      expect(result.length, 28);
+    });
+
+    test('songs played on one day only are skipped', () {
+      final listensMap = {
+        'oneDay': [at(2024, 12, 25, 13), at(2024, 12, 25, 14), at(2024, 12, 25, 15), at(2024, 12, 25, 16)],
+        'twoDays': [at(2023, 12, 25, 13), at(2023, 12, 26, 14), at(2023, 12, 26, 15), at(2023, 12, 26, 16)],
+      };
+      expect(pickPastYears(listensMap, christmas), ['twoDays']);
+    });
+
+    test('songs played as much in the rest of the year are skipped', () {
+      final listensMap = {
+        'allYear': [
+          for (int month = 1; month <= 12; month++) ...dailyAt(2024, month, 10, 14, days: 15),
+        ],
+        'december': dailyAt(2024, 12, 15, 14, days: 5),
+      };
+      expect(pickPastYears(listensMap, christmas), ['december']);
+    });
+
+    test('best ones first, always in the same order', () {
+      final listensMap = {
+        'fewDays': dailyAt(2024, 12, 20, 14, days: 3),
+        'mostlyOtherHours': [at(2022, 12, 15, 14), ...dailyAt(2022, 12, 16, 20, days: 7)],
+        'manyDays': dailyAt(2024, 12, 15, 14, days: 8),
+        'manyDaysButAllYear': [...dailyAt(2023, 6, 1, 14, days: 25), ...dailyAt(2023, 12, 15, 14, days: 8)],
+      };
+      final expected = ['manyDays', 'mostlyOtherHours', 'fewDays', 'manyDaysButAllYear'];
+      expect(pickPastYears(listensMap, christmas), expected);
+      expect(pickPastYears(listensMap, christmas), expected);
+      expect(pickPastYears(listensMap, christmas, count: 2), expected.take(2));
+    });
+
+    test('further days are used only when there are few songs', () {
+      final further = {
+        'further': dailyAt(2025, 11, 29, 14, days: 4),
+        'tooFar': dailyAt(2025, 11, 15, 14, days: 4),
+      };
+      expect(pickPastYears({...fillers(24), ...further}, christmas), contains('further'));
+      expect(pickPastYears({...fillers(24), ...further}, christmas), isNot(contains('tooFar')));
+      expect(pickPastYears({...fillers(25), ...further}, christmas), isNot(contains('further')));
+    });
+
+    test('a listen shared by several files counts for the most played one', () {
+      final sharedListens = dailyAt(2024, 12, 20, 14, days: 5);
+      final listensMap = {
+        'copy': sharedListens,
+        'original': [at(2020, 1, 1, 1), ...sharedListens],
+      };
+      expect(pickPastYears(listensMap, christmas), ['original']);
+    });
+
+    test('works around new year, midnight and feb 29', () {
+      final listensMap = {
+        'newYearNights': [at(2023, 12, 31, 23), at(2025, 1, 1, 0, 30), at(2025, 1, 3, 1)],
+        'oneNight': [at(2023, 12, 31, 23), at(2023, 12, 31, 23, 50), at(2024, 1, 1, 0, 30)],
+        'leapDay': [at(2023, 3, 1, 9), at(2024, 2, 29, 9), at(2025, 2, 28, 9)],
+      };
+      expect(pickPastYears(listensMap, DateTime(2027, 1, 1, 0, 10)), ['newYearNights']);
+      expect(pickPastYears(listensMap, DateTime(2028, 2, 29, 9)), ['leapDay']);
+      expect(pickPastYears(listensMap, DateTime(2028, 7, 1, 9)), isEmpty);
+    });
+  });
 }

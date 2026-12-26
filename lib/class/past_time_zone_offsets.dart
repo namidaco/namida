@@ -19,6 +19,19 @@ class PastTimeZoneOffsets {
       _offsetMSPerWeek = _newUnknownList(untilMSSE ~/ _kMSPerWeek + 1),
       _offsetMSPerDay = _newUnknownList(untilMSSE ~/ Duration.millisecondsPerDay + 1);
 
+  static PastTimeZoneOffsets? _shared;
+  static (String, Duration)? _sharedZone;
+
+  /// kept until the system timezone changes, reading the offsets from the system is the slow part.
+  static PastTimeZoneOffsets getShared() {
+    final timeNow = DateTime.now();
+    final zone = (timeNow.timeZoneName, timeNow.timeZoneOffset);
+    final shared = _shared;
+    if (shared != null && zone == _sharedZone) return shared;
+    _sharedZone = zone;
+    return _shared = PastTimeZoneOffsets(timeNow.millisecondsSinceEpoch);
+  }
+
   static Int32List _newUnknownList(int length) => Int32List(length)..fillRange(0, length, _kUnknown);
 
   static int _systemOffsetMSOf(int msse) => DateTime.fromMillisecondsSinceEpoch(msse).timeZoneOffset.inMilliseconds;

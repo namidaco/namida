@@ -20,6 +20,7 @@ import 'package:namida/ui/widgets/library/track_tile.dart';
 import 'package:namida/youtube/class/youtube_id.dart';
 import 'package:namida/youtube/widgets/yt_history_video_card.dart';
 import 'package:namida/youtube/widgets/yt_thumbnail.dart';
+import 'package:namida/youtube/yt_utils.dart';
 
 /// [listensCounts] shows a listens count for each track.
 void showTracksMixDialog({
@@ -155,7 +156,7 @@ class _TracksMixDialogState extends State<_TracksMixDialog> {
       color: _color,
       itemsCount: tracks.length,
       onPlay: _play,
-      onMore: _openMenu,
+      moreButton: _MixMoreButton(onTap: _openMenu),
       thumbnail: NamidaHero(
         tag: heroTag,
         child: ArtworkWidget(
@@ -243,10 +244,12 @@ class _VideosMixDialogState extends State<_VideosMixDialog> {
     setState(() => _color = color);
   }
 
+  Iterable<YoutubeID> _toVideos() => widget.videoIds.map((id) => YoutubeID(id: id, playlistID: null));
+
   void _play() {
     Player.inst.playOrPause(
       0,
-      widget.videoIds.map((id) => YoutubeID(id: id, playlistID: null)),
+      _toVideos(),
       widget.queueSource,
       homePageItem: widget.homePageItem,
     );
@@ -264,6 +267,15 @@ class _VideosMixDialogState extends State<_VideosMixDialog> {
       color: _color,
       itemsCount: videoIds.length,
       onPlay: _play,
+      moreButton: NamidaPopupWrapper(
+        childrenDefault: () => YTUtils.getVideosMenuItems(
+          queueSource: widget.queueSource,
+          context: context,
+          videos: _toVideos().toFixedList(),
+          playlistName: '',
+        ),
+        childBuilder: (openMenu) => _MixMoreButton(onTap: openMenu),
+      ),
       thumbnail: NamidaHero(
         tag: heroTag,
         child: YoutubeThumbnail(
@@ -313,7 +325,7 @@ class _MixDialog extends StatelessWidget {
   final Color? color;
   final int itemsCount;
   final VoidCallback onPlay;
-  final VoidCallback? onMore;
+  final Widget moreButton;
   final Widget thumbnail;
   final Widget list;
 
@@ -323,21 +335,21 @@ class _MixDialog extends StatelessWidget {
     required this.color,
     required this.itemsCount,
     required this.onPlay,
-    this.onMore,
+    required this.moreButton,
     required this.thumbnail,
     required this.list,
   });
 
   static const transitionDurationMS = 250;
+  static const contentColor = Color.fromRGBO(242, 242, 242, 0.7);
+  static const contentColorAlt = Color.fromRGBO(42, 42, 42, 0.8);
+  static final buttonColor = NColors.fixed(contentColor.withOpacityExt(0.6));
 
   @override
   Widget build(BuildContext context) {
-    const contentColor = Color.fromRGBO(242, 242, 242, 0.7);
-    const contentColorAlt = Color.fromRGBO(42, 42, 42, 0.8);
     final dialogColor = color ?? NamidaNavigator.inst.inheritedColor;
     final headerTint = color?.withOpacityExt(0.4) ?? Colors.transparent;
     final headerColor = Color.alphaBlend(headerTint, const Color.fromRGBO(80, 80, 80, 0.4)).withOpacityExt(0.9);
-    final buttonColor = NColors.fixed(contentColor.withOpacityExt(0.6));
     return NamidaDialogTheme(
       data: AppThemes.inst.getAppTheme(dialogColor),
       child: Align(
@@ -405,20 +417,8 @@ class _MixDialog extends StatelessWidget {
                             ],
                           ),
                         ),
-                        if (onMore != null) ...[
-                          const SizedBox(width: 6.0),
-                          NamidaInkWell(
-                            onTap: onMore,
-                            borderRadius: 8.0,
-                            padding: const EdgeInsets.symmetric(vertical: 3.0, horizontal: 4.0),
-                            bgColor: buttonColor,
-                            child: const MoreIcon(
-                              iconSize: 20.0,
-                              iconColor: contentColorAlt,
-                              padding: 0.0,
-                            ),
-                          ),
-                        ],
+                        const SizedBox(width: 6.0),
+                        moreButton,
                       ],
                     ),
                   ),
@@ -441,6 +441,27 @@ class _MixDialog extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _MixMoreButton extends StatelessWidget {
+  final VoidCallback onTap;
+
+  const _MixMoreButton({required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return NamidaInkWell(
+      onTap: onTap,
+      borderRadius: 8.0,
+      padding: const EdgeInsets.symmetric(vertical: 3.0, horizontal: 4.0),
+      bgColor: _MixDialog.buttonColor,
+      child: const MoreIcon(
+        iconSize: 20.0,
+        iconColor: _MixDialog.contentColorAlt,
+        padding: 0.0,
       ),
     );
   }
