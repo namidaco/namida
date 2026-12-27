@@ -1,7 +1,7 @@
 name: namida
 description: A Beautiful and Feature-rich Music Player, With YouTube & Video Support Built in Flutter
 publish_to: "none"
-version: 8.9.0-beta+261219180
+version: 9.0.0-beta+261227194
 
 environment:
   sdk: ">=3.13.7 <4.0.0"
@@ -132,7 +132,7 @@ dependencies:
   namico_db_wrapper:
     git:
       url: https://github.com/namidaco/namico_db_wrapper
-  sqlite3: ^3.5.0
+  sqlite3: ^3.9.4
   flutter_native_splash: ^2.4.8
 
   # ---- Web Servers ----

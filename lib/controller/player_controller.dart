@@ -149,6 +149,14 @@ class Player {
   RxBaseCore<int> get nowPlayingPosition => _audioHandler.currentPositionMS;
   int get nowPlayingPositionR => _audioHandler.currentPositionMS.valueR;
 
+  /// [nowPlayingPosition] minus the delay of the current audio device, for visuals that follow the audio.
+  RxBaseCore<int> get heardPosition => _heardPosition;
+  final _heardPosition = 0.obs;
+
+  int toHeardPositionMS(int positionMS) => positionMS - AudioOutputController.inst.visualDelayMS.value;
+
+  void _updateHeardPosition() => _heardPosition.value = toHeardPositionMS(nowPlayingPosition.value);
+
   /// [nowPlayingPosition] is updated every ~200ms, this one is exact.
   int getExactPositionMS() => _audioHandler.currentPlayer.position.inMilliseconds;
 
@@ -312,6 +320,9 @@ class Player {
       }
     }
 
+    _audioHandler.currentPositionMS.addListener(_updateHeardPosition);
+    AudioOutputController.inst.visualDelayMS.removeListener(_updateHeardPosition);
+    AudioOutputController.inst.visualDelayMS.addListener(_updateHeardPosition);
     AudioOutputController.inst.init();
 
     _audioHandler.videoPlayerInfo.removeListener(videoInfoListener);
@@ -1098,6 +1109,12 @@ class Player {
 
   Future<void> seek(Duration position) async {
     await _audioHandler.userSeek(position);
+  }
+
+  /// for positions picked from what follows [heardPosition], ex: a lyrics line.
+  Future<void> seekToHeardPosition(Duration position) {
+    final visualDelay = Duration(milliseconds: AudioOutputController.inst.visualDelayMS.value);
+    return seek(position + visualDelay);
   }
 
   Future<void> seekToLiveEdge() => _audioHandler.userSeekToLiveEdge();

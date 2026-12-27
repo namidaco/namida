@@ -41,7 +41,8 @@ class YTLocalSearchController with PortsProvider<YTLocalSearchIsolateParams> {
 
   ScrollController? scrollController;
 
-  _LocalSearchQuery _latestQuery = (text: '', after: null, before: null);
+  static const _LocalSearchQuery _kEmptyQuery = (text: '', after: null, before: null);
+  _LocalSearchQuery _latestQuery = _kEmptyQuery;
   int _latestQueryToken = 0;
 
   final _cachedOnly = false.obs;
@@ -391,6 +392,7 @@ class YTLocalSearchController with PortsProvider<YTLocalSearchIsolateParams> {
 
   void cleanResources() {
     _cancelDisposingTimer();
+    _latestQuery = _kEmptyQuery;
     searchResults.value = const [];
     _disposingTimer = Timer(const Duration(minutes: 1), () {
       fillingCompleter?.completeIfWasnt();

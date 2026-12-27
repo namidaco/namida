@@ -1114,12 +1114,12 @@ class _AnimatingThumnailWidgetState extends State<_AnimatingThumnailWidget> {
                     builder: (context, lrcAdditionalScale) {
                       final additionalScaleLRC = 0.02 * lrcAdditionalScale;
                       return ObxOSelect(
-                        rx: Player.inst.nowPlayingPosition,
-                        selector: (nowPlayingPosition) => MiniPlayerController.inst.animation.value == 0
-                            ? WaveformController.inst.getCurrentAnimatingScaleMinimized(nowPlayingPosition)
+                        rx: Player.inst.heardPosition,
+                        selector: (heardPosition) => MiniPlayerController.inst.animation.value == 0
+                            ? WaveformController.inst.getCurrentAnimatingScaleMinimized(heardPosition)
                             : shoulShowLyricsView
-                            ? WaveformController.inst.getCurrentAnimatingScaleLyrics(nowPlayingPosition)
-                            : WaveformController.inst.getCurrentAnimatingScale(nowPlayingPosition),
+                            ? WaveformController.inst.getCurrentAnimatingScaleLyrics(heardPosition)
+                            : WaveformController.inst.getCurrentAnimatingScale(heardPosition),
                         builder: (context, animatingScale) {
                           final finalScale = additionalScaleLRC + additionalScaleVideo + animatingScale;
                           return _AnimatedScaleWithinWidth(

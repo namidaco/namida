@@ -58,6 +58,11 @@ class NamidaAppChannels private constructor(private val context: Context) {
     when (call.method) {
       "sdk" -> result.success(Build.VERSION.SDK_INT)
       "hasActivity" -> result.success(false)
+      "setPipState" -> {
+        // -- the next activity applies it
+        NamidaMainActivity.storePipState(call)
+        result.success(null)
+      }
       "consumeExitReports" -> {
         CoroutineScope(Dispatchers.IO).launch {
           val reports = try {

@@ -84,7 +84,7 @@ class _LyricsKaraokeTextState extends State<LyricsKaraokeText> with TickerProvid
 
   /// unbounded; the playback position in microseconds, ticking linearly towards the line end between position updates.
   late final AnimationController _clock;
-  late final _position = widget.previewPosition ?? Player.inst.nowPlayingPosition;
+  late final _position = widget.previewPosition ?? Player.inst.heardPosition;
 
   AnimationController? _untimedReveal;
 

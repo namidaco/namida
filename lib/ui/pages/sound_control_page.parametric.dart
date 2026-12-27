@@ -927,7 +927,7 @@ class _EqualizerPresetsRow extends StatelessWidget {
   List<NamidaPopupItem> _getPresetMenuItems(EqualizerPreset preset) {
     final output = AudioOutputController.inst;
     final routed = output.getRoutedDevice();
-    final deviceKey = output.keyForDevicePreset(routed);
+    final deviceKey = output.keyForDevice(routed);
     final deviceName = routed?.name ?? lang.systemDefault;
     final devicePresets = settings.equalizer.devicePresets.value;
     final isDevicePreset = devicePresets[deviceKey]?.presetName == preset.name;
@@ -1001,7 +1001,7 @@ class _EqualizerPresetsRow extends StatelessWidget {
             final presets = _userPresetsFirst(settings.equalizer.eqPresets.valueR);
             final devicePresets = settings.equalizer.devicePresets.valueR;
             final routedDevice = AudioOutputController.inst.devices.valueR.firstWhereEff((d) => d.isRouted);
-            final routedKey = AudioOutputController.inst.keyForDevicePreset(routedDevice);
+            final routedKey = AudioOutputController.inst.keyForDevice(routedDevice);
             final currentColor = CurrentColor.inst.color;
             final activeColor = NColors.custom((colors) => Color.alphaBlend(currentColor.withOpacityExt(0.9), colors.scaffold));
             const inactiveColor = NColors(.secondary, opacity: 0.15);

@@ -3098,7 +3098,7 @@ class _NamidaPartyContainerState extends State<NamidaPartyContainer> {
     final height = widget.height;
     if (!settings.enablePartyModeColorSwap.value) {
       return ObxOSelect(
-        rx: Player.inst.nowPlayingPosition,
+        rx: Player.inst.heardPosition,
         selector: WaveformController.inst.getCurrentAnimatingScale,
         builder: (context, finalScale) {
           return AnimatedSizedBox(
@@ -3183,7 +3183,7 @@ class _PartyPaletteBox extends StatelessWidget {
         final colorIndex = (start + ((index - rotation) % count)) % palette.length;
         final color = palette[colorIndex];
         return ObxOSelect(
-          rx: Player.inst.nowPlayingPosition,
+          rx: Player.inst.heardPosition,
           selector: WaveformController.inst.getCurrentAnimatingScale,
           builder: (context, finalScale) {
             return AnimatedSizedBox(
@@ -5940,7 +5940,7 @@ class HistoryJumpToDayIcon<T extends ItemWithDate, E> extends StatelessWidget {
 class HistoryListensGroupingButton extends StatelessWidget {
   const HistoryListensGroupingButton({super.key});
 
-  static Iterable<NamidaPopupItem> getPopupChildren() {
+  static Iterable<NamidaPopupItem> _getPopupChildren() {
     return HistoryItemsGrouping.values.map(
       (e) => NamidaPopupItem(
         icon: e.toIcon(),
@@ -5962,7 +5962,7 @@ class HistoryListensGroupingButton extends StatelessWidget {
         ),
         const NamidaContainerDivider(),
       ],
-      childrenDefault: getPopupChildren,
+      childrenDefault: _getPopupChildren,
       childBuilder: (openMenu) => ObxO(
         rx: settings.historyListensGrouping,
         builder: (context, grouping) => NamidaIconButton(

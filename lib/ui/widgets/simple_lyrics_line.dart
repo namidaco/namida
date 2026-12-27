@@ -162,7 +162,7 @@ class _SimpleLyricsLineWidgetState extends State<SimpleLyricsLineWidget> {
 
   late final _preview = widget.preview ? LyricsPreview() : null;
   late final Rxn<Lrc> _source = widget.customSourceRx ?? Lyrics.inst.currentLyricsLRC;
-  late final _position = _preview?.positionMS ?? Player.inst.nowPlayingPosition;
+  late final _position = _preview?.positionMS ?? Player.inst.heardPosition;
 
   _LyricsRows? _rows;
   late LyricsEffects? _karaokeEffects = _getKaraokeEffects();
@@ -288,7 +288,6 @@ class _SimpleLyricsLineWidgetState extends State<SimpleLyricsLineWidget> {
     final uiInfo = lrc.forUiDisplay(
       stretchMultiplier,
       durationDifferenceToInsertEmptyLine: const Duration(seconds: 1),
-      extraOffsetDuration: widget.preview ? Duration.zero : Duration(milliseconds: settings.visualDelayMS.value),
       romanizer: romanizer,
     );
     _lines = uiInfo.uiLyricsLines;

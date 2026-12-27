@@ -556,7 +556,7 @@ abstract class _EffectsPulse {
     double hit = 0.0;
     if (Player.inst.isPlaying.value) {
       final spectrum = SpectrumController.inst;
-      final positionMS = spectrum.positionMS();
+      final positionMS = spectrum.heardPositionMS();
       loudness = WaveformController.inst.getCurrentLevel(positionMS);
       if (spectrum.hasSpectrum) {
         hit = spectrum.sample(positionMS, bands);

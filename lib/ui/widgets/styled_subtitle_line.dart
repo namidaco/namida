@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import 'package:namida/class/subtitle_cue.dart';
 import 'package:namida/controller/player_controller.dart';
-import 'package:namida/controller/settings_controller.dart';
 import 'package:namida/controller/subtitles_controller.dart';
 import 'package:namida/core/extensions.dart';
 import 'package:namida/core/utils.dart';
@@ -32,13 +31,13 @@ class _StyledSubtitleLineWidgetState extends State<StyledSubtitleLineWidget> {
     super.initState();
     _fillGroups();
     Subtitles.inst.currentStyledSubtitle.addListener(_fillGroups);
-    Player.inst.nowPlayingPosition.addListener(_updateGroup);
+    Player.inst.heardPosition.addListener(_updateGroup);
   }
 
   @override
   void dispose() {
     Subtitles.inst.currentStyledSubtitle.removeListener(_fillGroups);
-    Player.inst.nowPlayingPosition.removeListener(_updateGroup);
+    Player.inst.heardPosition.removeListener(_updateGroup);
     _currentGroup.close();
     super.dispose();
   }
@@ -54,7 +53,7 @@ class _StyledSubtitleLineWidgetState extends State<StyledSubtitleLineWidget> {
     final groups = _groups;
     if (groups.isEmpty) return;
 
-    final position = Player.inst.nowPlayingPosition.value - settings.visualDelayMS.value;
+    final position = Player.inst.heardPosition.value;
 
     // -- incremental scan, the index only advances by a few steps normally
     int idx = _lastScanIndex;

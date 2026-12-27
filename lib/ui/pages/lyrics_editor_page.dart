@@ -301,10 +301,10 @@ class _LyricsEditorPageState extends State<LyricsEditorPage> with SingleTickerPr
     _updatePosition(Player.inst.nowPlayingPosition.value);
   }
 
-  /// while playing, what is heard runs [settings.visualDelayMS] behind the player (bluetooth), same as the lyrics view.
+  /// while playing, what is heard runs behind the player (bluetooth), same as the lyrics view.
   int _toHeardPositionMS(int playerPositionMS) {
     if (!_isPlayingItem()) return playerPositionMS;
-    return playerPositionMS - settings.visualDelayMS.value;
+    return Player.inst.toHeardPositionMS(playerPositionMS);
   }
 
   /// the play line end is checked against the player position, the delayed audio is still on its way when pausing.

@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import 'package:flutter_scrollbar_modified/flutter_scrollbar_modified.dart';
-import 'package:history_manager/history_manager.dart';
 import 'package:modern_titlebar_buttons/modern_titlebar_buttons.dart' as mtb;
 
 import 'package:namida/base/setting_subpage_provider.dart';
@@ -120,6 +119,12 @@ class ExtrasSettings extends SettingSubpageProvider {
         valueToIcon: (e) => e.toIcon(),
         icon: Broken.safe_home,
         title: () => lang.floatingActionButton,
+      ),
+      SettingToggle(
+        settings.resumeUIEnabled,
+        icon: Broken.play_circle,
+        title: () => lang.showLastPlayedInLists,
+        aliases: () => ['Resume UI', lang.resume, lang.lastPlayed],
       ),
     ],
     [
@@ -723,53 +728,6 @@ class _ExtrasFlagsOptions extends StatelessWidget {
               ],
               divider,
               ObxO(
-                rx: settings.visualDelayMS,
-                builder: (context, visualDelayMS) => CustomListTile(
-                  icon: Broken.clock,
-                  title: 'visual_to_audio_delay'.toUpperCase(),
-                  subtitle: 'delay certain ui animations (ex. lyrics) to match with bluetooth audio delay',
-                  trailing: NamidaWheelSlider(
-                    initValue: visualDelayMS ~/ 10,
-                    max: 200,
-                    onValueChanged: (val) {
-                      final ms = val * 10;
-                      settings.visualDelayMS.save(ms);
-                    },
-                    text: '$visualDelayMS ms',
-                  ),
-                ),
-              ),
-              ObxO(
-                rx: settings.resumeUIEnabled,
-                builder: (context, resumeUIEnabled) => CustomSwitchListTile(
-                  icon: Broken.play_circle,
-                  value: resumeUIEnabled,
-                  onChanged: (isTrue) => settings.resumeUIEnabled.save(!isTrue),
-                  title: 'resume_ui'.toUpperCase(),
-                  subtitle: 'shows the resume button & highlights the last played item in pages like albums & playlists',
-                ),
-              ),
-              NamidaPopupWrapper(
-                childrenDefault: HistoryListensGroupingButton.getPopupChildren,
-                childBuilder: (openMenu) => ObxO(
-                  rx: settings.historyListensGrouping,
-                  builder: (context, grouping) => CustomListTile(
-                    icon: Broken.layer,
-                    title: 'group_history_listens'.toUpperCase(),
-                    subtitle: grouping.toSubtitle(),
-                    trailing: NamidaPopupWrapper(
-                      childrenDefault: HistoryListensGroupingButton.getPopupChildren,
-                      child: NamidaText(
-                        grouping.toText(),
-                        style: NText.medium,
-                        textAlign: TextAlign.end,
-                      ),
-                    ),
-                    onTap: openMenu,
-                  ),
-                ),
-              ),
-              ObxO(
                 rx: settings.extra.recentSearchesEnabled,
                 builder: (context, recentSearchesEnabled) => CustomSwitchListTile(
                   icon: Broken.search_status,
@@ -816,26 +774,6 @@ class _ExtrasFlagsOptions extends StatelessWidget {
                   onChanged: (isTrue) => settings.keepVideoFrameOnSwitch.save(!isTrue),
                   title: 'keep_video_frame_on_switch'.toUpperCase(),
                   subtitle: 'Keep the last video frame while switching to an item whose video is already downloaded, instead of flashing the artwork in between.',
-                ),
-              ),
-              ObxO(
-                rx: settings.askBeforeReplacingQueue,
-                builder: (context, askBeforeReplacingQueue) => CustomSwitchListTile(
-                  icon: Broken.row_vertical,
-                  value: askBeforeReplacingQueue,
-                  onChanged: (isTrue) => settings.askBeforeReplacingQueue.save(!isTrue),
-                  title: 'ask_before_replacing_queue'.toUpperCase(),
-                  subtitle: 'when playing something else while manually queued items are still pending',
-                ),
-              ),
-              ObxO(
-                rx: settings.askBeforeAddingQueueDuplicates,
-                builder: (context, askBeforeAddingQueueDuplicates) => CustomSwitchListTile(
-                  icon: Broken.copy,
-                  value: askBeforeAddingQueueDuplicates,
-                  onChanged: (isTrue) => settings.askBeforeAddingQueueDuplicates.save(!isTrue),
-                  title: 'ask_before_adding_queue_duplicates'.toUpperCase(),
-                  subtitle: 'what to do when a track or video is already in the queue.',
                 ),
               ),
               NamidaPopupWrapper(
@@ -2617,13 +2555,5 @@ extension _ScrollbarTrackModeDisplay on ScrollbarTrackMode {
     ScrollbarTrackMode.dragAnywhere => Broken.arrow_swap,
     ScrollbarTrackMode.jumpToTouch => Broken.finger_cricle,
     ScrollbarTrackMode.instantJump => Broken.flash_circle,
-  };
-}
-
-extension _HistoryItemsGroupingDisplay on HistoryItemsGrouping {
-  String toSubtitle() => switch (this) {
-    HistoryItemsGrouping.none => 'every listen shows as its own item.',
-    HistoryItemsGrouping.successive => 'successive listens of the same track show as 1 item.',
-    HistoryItemsGrouping.sameDay => 'show only latest listen per track in a day.',
   };
 }

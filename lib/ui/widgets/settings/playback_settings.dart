@@ -281,6 +281,14 @@ class PlaybackSettings extends SettingSubpageProvider {
           ),
         ],
       ),
+      SettingCustom(
+        title: () => lang.visualToAudioDelay,
+        aliases: () => ['Bluetooth', _VisualDelayTile._getDelayedVisualsText()],
+        keys: [settings.visualDelaysMS],
+        tile: (args) => _VisualDelayTile(
+          bgColor: args.bgColor,
+        ),
+      ),
     ],
     [
       autoPlayOnNextPrev,
@@ -389,6 +397,22 @@ class PlaybackSettings extends SettingSubpageProvider {
       ),
     ],
     [
+      SettingExpansion(
+        icon: Broken.driver,
+        title: () => lang.queue,
+        children: [
+          SettingToggle(
+            settings.askBeforeReplacingQueue,
+            icon: Broken.row_vertical,
+            title: () => lang.askBeforeReplacingQueue,
+          ),
+          SettingToggle(
+            settings.askBeforeAddingQueueDuplicates,
+            icon: Broken.copy,
+            title: () => lang.askBeforeAddingDuplicates,
+          ),
+        ],
+      ),
       jumpToFirstTrackAfterFinishing,
       previousButtonReplays,
       SettingToggle(
@@ -1022,6 +1046,47 @@ class _ResumeThresholdTile extends StatelessWidget {
             initValue: minutes,
             onValueChanged: setting.save,
             text: valueText,
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _VisualDelayTile extends StatelessWidget {
+  final Color? bgColor;
+
+  const _VisualDelayTile({required this.bgColor});
+
+  static String _getDelayedVisualsText() => [
+    lang.lyrics,
+    lang.subtitles,
+    lang.visualizer,
+    lang.effects,
+    lang.artwork,
+    if (NamidaFeaturesVisibility.mediaWaveHaptic) lang.hapticFeedback,
+  ].join(', ');
+
+  @override
+  Widget build(BuildContext context) {
+    final output = AudioOutputController.inst;
+    final delayedVisualsText = _getDelayedVisualsText();
+    return Obx(
+      (context) {
+        final routedDevice = output.devices.valueR.firstWhereEff((d) => d.isRouted);
+        final deviceName = routedDevice?.name ?? lang.systemDefault;
+        final delayMS = output.visualDelayMS.valueR;
+        return CustomListTile(
+          bgColor: bgColor,
+          icon: Broken.clock,
+          title: lang.visualToAudioDelay,
+          subtitle: '$deviceName\n$delayedVisualsText',
+          trailing: NamidaWheelSlider(
+            initValue: delayMS,
+            max: 2000,
+            stepper: 10,
+            onValueChanged: output.setVisualDelay,
+            text: '${delayMS}ms',
           ),
         );
       },

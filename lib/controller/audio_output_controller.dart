@@ -144,6 +144,12 @@ class AudioOutputController {
   }
 
   Future<void> init() async {
+    devices.removeListener(_updateVisualDelay);
+    devices.addListener(_updateVisualDelay);
+    settings.visualDelaysMS.removeListener(_updateVisualDelay);
+    settings.visualDelaysMS.addListener(_updateVisualDelay);
+    _updateVisualDelay();
+
     if (Platform.isAndroid) {
       _androidEventsSub?.cancel();
       _androidEventsSub = AndroidAudioOutput.events.listen(_onAndroidEvent);
@@ -240,6 +246,26 @@ class AudioOutputController {
     ].execute();
   }
 
+  /// how late the current device plays, see [Player.heardPosition].
+  RxBaseCore<int> get visualDelayMS => _visualDelayMS;
+  final _visualDelayMS = 0.obs;
+
+  void setVisualDelay(int delayMS) {
+    final deviceKey = keyForDevice(getRoutedDevice());
+    settings.visualDelaysMS.update((delays) {
+      if (delayMS == 0) {
+        delays.remove(deviceKey);
+      } else {
+        delays[deviceKey] = delayMS;
+      }
+    });
+  }
+
+  void _updateVisualDelay() {
+    final deviceKey = keyForDevice(getRoutedDevice());
+    _visualDelayMS.value = settings.visualDelaysMS.value[deviceKey] ?? 0;
+  }
+
   void setDevicePreset(String deviceKey, EqualizerDeviceLink? link) {
     settings.equalizer.devicePresets.update((map) {
       if (link == null) {
@@ -248,13 +274,13 @@ class AudioOutputController {
         map[deviceKey] = link;
       }
     });
-    final routedKey = keyForDevicePreset(getRoutedDevice());
+    final routedKey = keyForDevice(getRoutedDevice());
     if (deviceKey != routedKey) return;
     _presetAppliedForDeviceKey = null;
     _applyDevicePreset();
   }
 
-  String keyForDevicePreset(AudioOutputDevice? device) => device?.key ?? _kSystemDefaultKey;
+  String keyForDevice(AudioOutputDevice? device) => device?.key ?? _kSystemDefaultKey;
 
   String getLinkedDeviceName(String deviceKey, EqualizerDeviceLink link) {
     if (deviceKey == _kSystemDefaultKey) return lang.systemDefault;
@@ -289,7 +315,7 @@ class AudioOutputController {
 
   void _applyDevicePreset() {
     final routedDevice = getRoutedDevice();
-    final deviceKey = keyForDevicePreset(routedDevice);
+    final deviceKey = keyForDevice(routedDevice);
     if (deviceKey == _presetAppliedForDeviceKey) return;
     _presetAppliedForDeviceKey = deviceKey;
     final eqSettings = settings.equalizer;

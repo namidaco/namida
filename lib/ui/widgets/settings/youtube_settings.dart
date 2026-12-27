@@ -50,6 +50,22 @@ class YoutubeSettings extends SettingSubpageProvider {
     onChanged: (_) => Player.inst.tryAddingMixPlaylist(),
   );
 
+  static final _dataSaverMode = SettingChoice(
+    settings.youtube.dataSaverMode,
+    values: DataSaverMode.values,
+    valueToText: (e) => e.toText(),
+    icon: Broken.wifi_square,
+    title: () => lang.dataSaverMode,
+  );
+
+  static final _dataSaverModeMobile = SettingChoice(
+    settings.youtube.dataSaverModeMobile,
+    values: DataSaverMode.values,
+    valueToText: (e) => e.toText(),
+    icon: Broken.chart_1,
+    title: () => '${lang.dataSaverMode} (${lang.mobile})',
+  );
+
   static final _sections = <List<SettingEntry>>[
     [
       SettingCustom(
@@ -92,6 +108,34 @@ class YoutubeSettings extends SettingSubpageProvider {
           title: lang.returnYoutubeDislike,
           onTap: _openReturnYoutubeDislikePage,
         ),
+      ),
+    ],
+    [
+      SettingToggle(
+        settings.youtube.markVideoWatched,
+        leading: const StackedIcon(
+          baseIcon: Broken.video,
+          secondaryIcon: Broken.tick_circle,
+          secondaryIconSize: 12.0,
+        ),
+        title: () => lang.markVideosAsWatched,
+      ),
+      SettingToggle(
+        settings.youtube.linkLikeButtonWithFavourites,
+        leading: const StackedIcon(
+          baseIcon: Broken.like_1,
+          secondaryIcon: Broken.heart,
+          secondaryIconSize: 12.0,
+        ),
+        title: () => lang.linkLikeButtonWithFavourites,
+      ),
+      SettingExpansion(
+        icon: Broken.blur,
+        title: () => lang.dataSaver,
+        children: [
+          _dataSaverMode,
+          _dataSaverModeMobile,
+        ],
       ),
     ],
     [
@@ -389,44 +433,8 @@ class YoutubeSettings extends SettingSubpageProvider {
                   padding: EdgeInsets.zero,
                   shrinkWrap: true,
                   children: [
-                    NamidaPopupWrapper(
-                      childrenDefault: _YTFlagsOptions._dataSaverChildren,
-                      childBuilder: (openMenu) => CustomListTile(
-                        icon: Broken.wifi_square,
-                        title: lang.dataSaverMode,
-                        trailing: NamidaPopupWrapper(
-                          childrenDefault: _YTFlagsOptions._dataSaverChildren,
-                          child: ObxO(
-                            rx: settings.youtube.dataSaverMode,
-                            builder: (context, dataSaverMode) => NamidaText(
-                              dataSaverMode.toText(),
-                              style: NText.medium,
-                              color: const NColors(.onSurface, opacity: 0.78),
-                            ),
-                          ),
-                        ),
-                        onTap: openMenu,
-                      ),
-                    ),
-                    NamidaPopupWrapper(
-                      childrenDefault: _YTFlagsOptions._dataSaverMobileChildren,
-                      childBuilder: (openMenu) => CustomListTile(
-                        icon: Broken.chart_1,
-                        title: '${lang.dataSaverMode} (${lang.mobile})',
-                        trailing: NamidaPopupWrapper(
-                          childrenDefault: _YTFlagsOptions._dataSaverMobileChildren,
-                          child: ObxO(
-                            rx: settings.youtube.dataSaverModeMobile,
-                            builder: (context, dataSaverModeMobile) => NamidaText(
-                              dataSaverModeMobile.toText(),
-                              style: NText.medium,
-                              color: const NColors(.onSurface, opacity: 0.78),
-                            ),
-                          ),
-                        ),
-                        onTap: openMenu,
-                      ),
-                    ),
+                    SettingEntryTile(entry: _dataSaverMode),
+                    SettingEntryTile(entry: _dataSaverModeMobile),
                   ],
                 ),
               ),
@@ -820,34 +828,6 @@ class _YTFlagsOptions extends StatelessWidget {
     ),
   ];
 
-  static Iterable<NamidaPopupItem> _dataSaverChildren([void Function()? onSave]) {
-    return DataSaverMode.values.map(
-      (e) => NamidaPopupItem(
-        icon: Broken.cd,
-        title: e.toText(),
-        selected: e == settings.youtube.dataSaverMode.value,
-        onTap: () {
-          settings.youtube.dataSaverMode.save(e);
-          onSave?.call();
-        },
-      ),
-    );
-  }
-
-  static List<NamidaPopupItem> _dataSaverMobileChildren([void Function()? onSave]) => [
-    ...DataSaverMode.values.map(
-      (e) => NamidaPopupItem(
-        icon: Broken.cd,
-        title: e.toText(),
-        selected: e == settings.youtube.dataSaverModeMobile.value,
-        onTap: () {
-          settings.youtube.dataSaverModeMobile.save(e);
-          onSave?.call();
-        },
-      ),
-    ),
-  ];
-
   @override
   Widget build(BuildContext context) {
     return SizedBox(
@@ -861,19 +841,6 @@ class _YTFlagsOptions extends StatelessWidget {
             padding: EdgeInsets.zero,
             shrinkWrap: true,
             children: [
-              ObxO(
-                rx: settings.youtube.markVideoWatched,
-                builder: (context, markVideoWatched) => CustomSwitchListTile(
-                  leading: const StackedIcon(
-                    baseIcon: Broken.video,
-                    secondaryIcon: Broken.tick_circle,
-                    secondaryIconSize: 12.0,
-                  ),
-                  value: markVideoWatched,
-                  onChanged: (isTrue) => settings.youtube.markVideoWatched.save(!isTrue),
-                  title: 'mark_video_watched'.toUpperCase(),
-                ),
-              ),
               ObxO(
                 rx: settings.youtube.fallbackExtractInfoDescription,
                 builder: (context, fallbackExtractInfoDescription) => CustomSwitchListTile(
@@ -1029,20 +996,6 @@ class _YTFlagsOptions extends StatelessWidget {
                   onChanged: (isTrue) => settings.youtube.preferLikeButtonOverFavourite.save(!isTrue),
                   title: 'prefer_like_button_over_favourite'.toUpperCase(),
                   subtitle: 'show like instead of heart in notification, widgets, etc. when signed in',
-                ),
-              ),
-              ObxO(
-                rx: settings.youtube.linkLikeButtonWithFavourites,
-                builder: (context, linkLikeButtonWithFavourites) => CustomSwitchListTile(
-                  leading: const StackedIcon(
-                    baseIcon: Broken.like_1,
-                    secondaryIcon: Broken.heart,
-                    secondaryIconSize: 12.0,
-                  ),
-                  value: linkLikeButtonWithFavourites,
-                  onChanged: (isTrue) => settings.youtube.linkLikeButtonWithFavourites.save(!isTrue),
-                  title: 'link_like_button_with_favourites'.toUpperCase(),
-                  subtitle: 'liking adds to local favourites, unliking/disliking removes',
                 ),
               ),
               // YoutubeSettings.getNotificationsExtractorFlagWidget(),

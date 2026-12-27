@@ -361,7 +361,10 @@ class _SettingsController extends _SettingsKeysWriter {
 
   late final customEQPackage = _key<String?>('customEQPackage', null, sync: false);
   late final stretchLyricsDuration = _key('stretchLyricsDuration', true);
-  late final visualDelayMS = _key('visualDelayMS', 0);
+
+  /// [AudioOutputDevice.key] -> delay, see [AudioOutputController.visualDelayMS].
+  late final visualDelaysMS = _keyMap<String, int>('visualDelayMS_v2', const {}, sync: false);
+
   late final lyricsEditorLatencyMS = _key('lyricsEditorLatencyMS', 0, sync: false);
   late final lyricsEditorFontScale = _key('lyricsEditorFontScale', 1.0, sync: false);
   late final timeCapsuleYears = _key('timeCapsuleYears', 0);
@@ -651,6 +654,7 @@ class _SettingsController extends _SettingsKeysWriter {
 
   @override
   void _migrateKeys() {
+    _dropKey('visualDelayMS');
     _migrateKey('enablePip', 'pipContents', (json) => json == false ? const <String>[] : null);
     for (final name in const ['albumSort', 'artistSort', 'genreSort', 'playlistSort']) {
       final listName = '${name}s';

@@ -128,13 +128,13 @@ class WaveformController {
   void _ensureHapticListener() {
     if (_hapticListenerAdded) return;
     _hapticListenerAdded = true;
-    Player.inst.nowPlayingPosition.addListener(_onPositionChangedHaptic);
+    Player.inst.heardPosition.addListener(_onPositionChangedHaptic);
   }
 
   void _onPositionChangedHaptic() {
     if (_currentScaleMaxIndex < 0) return;
     if (!settings.mediaWaveHaptic.value) return;
-    _vibrateHaptic(getCurrentAnimatingScale(Player.inst.nowPlayingPosition.value));
+    _vibrateHaptic(getCurrentAnimatingScale(Player.inst.heardPosition.value));
   }
 
   void _vibrateHaptic(double scale) {

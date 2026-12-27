@@ -5,6 +5,7 @@ import 'package:audio_service/audio_service.dart';
 import 'package:lrc/lrc.dart';
 
 import 'package:namida/base/audio_handler.dart';
+import 'package:namida/controller/audio_output_controller.dart';
 import 'package:namida/controller/home_widget_controller.dart';
 import 'package:namida/controller/lyrics_controller.dart';
 import 'package:namida/controller/now_playing_broadcaster.dart';
@@ -62,13 +63,13 @@ class LyricsIntegrations {
 
   LyricsIntegrations._() {
     Lyrics.inst.currentLyricsLRC.addListener(_onLyricsChanged);
-    settings.visualDelayMS.addListener(_onLyricsChanged);
+    AudioOutputController.inst.visualDelayMS.addListener(_onLyricsChanged);
     Player.inst.currentItem.addListener(_onCurrentItemChanged);
   }
 
   void _dispose() {
     Lyrics.inst.currentLyricsLRC.removeListener(_onLyricsChanged);
-    settings.visualDelayMS.removeListener(_onLyricsChanged);
+    AudioOutputController.inst.visualDelayMS.removeListener(_onLyricsChanged);
     Player.inst.currentItem.removeListener(_onCurrentItemChanged);
     for (final sink in _lineSinks) {
       sink.dispose();
@@ -244,7 +245,7 @@ class LyricsIntegrations {
 
   void _loadPrimaryLines(Lrc lrc) {
     final stretchMultiplier = Lyrics.inst.getStretchMultiplier(lrc);
-    final visualDelay = Duration(milliseconds: settings.visualDelayMS.value);
+    final visualDelay = Duration(milliseconds: AudioOutputController.inst.visualDelayMS.value);
     final info = lrc.forUiDisplay(stretchMultiplier, extraOffsetDuration: visualDelay);
     final uiLines = info.uiLyricsLines;
     final lineResolver = info.lineResolver;

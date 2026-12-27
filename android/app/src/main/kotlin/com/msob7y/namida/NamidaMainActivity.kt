@@ -29,6 +29,7 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.android.FlutterView
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.FlutterEngineCache
+import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.util.ViewUtils
 import java.io.File
@@ -41,6 +42,15 @@ class NamidaMainActivity : FlutterActivity() {
     private var pipIsPlaying = false
     private var pipSourceRect: Rect? = null
     private const val SPLASH_EXIT_DURATION_MS = 300L
+
+    fun storePipState(call: MethodCall) {
+      val width = call.argument<Int?>("width")
+      val height = call.argument<Int?>("height")
+      pipAspectRatio = if (width != null && height != null) Rational(width, height) else null
+      pipIsPlaying = call.argument<Boolean>("isPlaying") == true
+      val sourceRect = call.argument<List<Int>?>("sourceRect")
+      pipSourceRect = if (sourceRect != null) Rect(sourceRect[0], sourceRect[1], sourceRect[2], sourceRect[3]) else null
+    }
   }
 
 
@@ -149,12 +159,7 @@ class NamidaMainActivity : FlutterActivity() {
         }
 
         "setPipState" -> {
-          val width = call.argument<Int?>("width")
-          val height = call.argument<Int?>("height")
-          pipAspectRatio = if (width != null && height != null) Rational(width, height) else null
-          pipIsPlaying = call.argument<Boolean>("isPlaying") == true
-          val sourceRect = call.argument<List<Int>?>("sourceRect")
-          pipSourceRect = if (sourceRect != null) Rect(sourceRect[0], sourceRect[1], sourceRect[2], sourceRect[3]) else null
+          storePipState(call)
           if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) applyPipParams()
           result.success(null)
         }

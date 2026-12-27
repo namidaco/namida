@@ -14,6 +14,7 @@ import 'package:namida/controller/indexer_controller.dart';
 import 'package:namida/controller/lyrics_search_utils/lrc_search_utils_selectable.dart';
 import 'package:namida/controller/navigator_controller.dart';
 import 'package:namida/controller/rhythm_controller.dart';
+import 'package:namida/controller/scroll_search_controller.dart';
 import 'package:namida/controller/settings_controller.dart';
 import 'package:namida/controller/smart_playlists/smart_playlists_controller.dart';
 import 'package:namida/controller/tagger_controller.dart';
@@ -40,6 +41,7 @@ import 'package:namida/ui/widgets/reorderable_active_items_list.dart';
 import 'package:namida/ui/widgets/network_artwork.dart';
 import 'package:namida/ui/widgets/text_suggestions.dart';
 import 'package:namida/youtube/controller/youtube_controller.dart';
+import 'package:namida/youtube/controller/youtube_local_search_controller.dart';
 import 'package:namida/youtube/pages/yt_search_results_page.dart';
 
 final _editingInProgress = <String, bool>{}.obs;
@@ -221,6 +223,8 @@ Future<void> showSetYTLinkCommentDialog(Track singleTrackPre, Color colorScheme,
       ytSearchController.dispose();
       canEditComment.close();
       isDetectingOffset.close();
+      final isMainSearchOpen = ScrollSearchController.inst.isGlobalSearchMenuShown.value;
+      if (!isMainSearchOpen) YTLocalSearchController.inst.cleanResources();
     },
     colorScheme: colorScheme,
     dialogBuilder: (theme) => Form(

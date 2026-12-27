@@ -44,7 +44,7 @@ class SpectrumController {
     if (_listenersCount == 1) {
       _clock.start();
       _onPositionChanged();
-      Player.inst.nowPlayingPosition.addListener(_onPositionChanged);
+      Player.inst.heardPosition.addListener(_onPositionChanged);
     }
     if (isSpectrumNeeded) {
       _spectrumListenersCount++;
@@ -56,7 +56,7 @@ class SpectrumController {
     if (isSpectrumNeeded) _spectrumListenersCount--;
     _listenersCount--;
     if (_listenersCount == 0) {
-      Player.inst.nowPlayingPosition.removeListener(_onPositionChanged);
+      Player.inst.heardPosition.removeListener(_onPositionChanged);
       _clock.stop();
     }
   }
@@ -73,11 +73,11 @@ class SpectrumController {
   }
 
   void _onPositionChanged() {
-    _reportedPositionMS = Player.inst.nowPlayingPosition.value;
+    _reportedPositionMS = Player.inst.heardPosition.value;
     _reportedAtUS = _clock.elapsedMicroseconds;
   }
 
-  double positionMS() {
+  double heardPositionMS() {
     final reported = _reportedPositionMS.toDouble();
     if (!Player.inst.isPlaying.value) return reported;
     final sinceReportMS = (_clock.elapsedMicroseconds - _reportedAtUS) / 1000;

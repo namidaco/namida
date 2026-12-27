@@ -133,7 +133,7 @@ class LyricsLRCParsedViewState extends State<LyricsLRCParsedView> with SingleTic
 
   _LyricsListState? _list;
   late final _preview = widget.preview ? LyricsPreview(withInterlude: true) : null;
-  late final _position = _preview?.positionMS ?? Player.inst.nowPlayingPosition;
+  late final _position = _preview?.positionMS ?? Player.inst.heardPosition;
 
   late final double _paddingVertical = widget.verticalPadding ?? (widget.isFullScreenView ? 32 * 12.0 : 12 * 12.0);
   int? _currentIndex;
@@ -239,7 +239,6 @@ class LyricsLRCParsedViewState extends State<LyricsLRCParsedView> with SingleTic
     final uiInfo = lrc.forUiDisplay(
       stretchMultiplier,
       durationDifferenceToInsertEmptyLine: const Duration(seconds: 1),
-      extraOffsetDuration: widget.preview ? Duration.zero : Duration(milliseconds: settings.visualDelayMS.value),
       romanizer: widget.preview ? null : Romanizer.inst.lyricsRomanizer(lrc),
       withUntimedLines: true,
     );
@@ -378,7 +377,7 @@ class LyricsLRCParsedViewState extends State<LyricsLRCParsedView> with SingleTic
   void _seekToLine(Duration timestamp) {
     _canAnimateScroll.value = true;
     _currentIndex = null; // reset so that tapping the current line still animates to it
-    Player.inst.seek(timestamp); //  should auto scroll bcz position changes
+    Player.inst.seekToHeardPosition(timestamp); //  should auto scroll bcz position changes
   }
 
   void _copyLine(String text) {
@@ -478,7 +477,7 @@ class LyricsLRCParsedViewState extends State<LyricsLRCParsedView> with SingleTic
     _scrollTimer = Timer(const Duration(seconds: 3), () {
       if (Player.inst.playWhenReady.value) {
         _canAnimateScroll.value = true;
-        _updateHighlightedLine(Player.inst.nowPlayingPosition.value, forceAnimate: true, force: true);
+        _updateHighlightedLine(Player.inst.heardPosition.value, forceAnimate: true, force: true);
       }
       if (_updateOpacityForEmptyLines && currentLRC != null && _checkIfTextEmpty(_currentLine)) {
         _updateIsCurrentLineEmpty(true);
@@ -1202,7 +1201,7 @@ class LyricsLRCParsedViewState extends State<LyricsLRCParsedView> with SingleTic
                       child: NamidaInkWell(
                         borderRadius: 10.0,
                         onTap: () {
-                          _updateHighlightedLine(Player.inst.nowPlayingPosition.value, forceAnimate: true, force: true);
+                          _updateHighlightedLine(Player.inst.heardPosition.value, forceAnimate: true, force: true);
                           _canAnimateScroll.value = true;
                         },
                         padding: const EdgeInsets.symmetric(vertical: 8.0),
@@ -1869,7 +1868,7 @@ class _LyricsInterludeDots extends StatefulWidget {
 }
 
 class _LyricsInterludeDotsState extends State<_LyricsInterludeDots> with SingleTickerProviderStateMixin {
-  late final _position = widget.previewPosition ?? Player.inst.nowPlayingPosition;
+  late final _position = widget.previewPosition ?? Player.inst.heardPosition;
   static const _resyncToleranceMicros = 250 * 1000;
 
   late final _progress = AnimationController.unbounded(vsync: this);

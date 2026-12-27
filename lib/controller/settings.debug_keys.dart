@@ -372,7 +372,7 @@ extension SettingsControllerDebugKeys on _SettingsController {
     tagFieldsToEdit,
     customEQPackage,
     stretchLyricsDuration,
-    visualDelayMS,
+    visualDelaysMS,
     lyricsEditorLatencyMS,
     lyricsEditorFontScale,
     timeCapsuleYears,

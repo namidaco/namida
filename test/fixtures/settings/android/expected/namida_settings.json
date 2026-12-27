@@ -293,7 +293,7 @@
     "lyrics"
   ],
   "stretchLyricsDuration": true,
-  "visualDelayMS": 0,
+  "visualDelayMS_v2": {},
   "timeCapsuleYears": null,
   "playlistAddTracksAtBeginning": false,
   "playlistAddTracksAtBeginningYT": false,
