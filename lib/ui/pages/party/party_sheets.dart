@@ -307,6 +307,7 @@ class _HostSettingsSheet extends StatelessWidget {
                   ),
                   _PublicRoomTile(
                     value: opts.isPublic,
+                    canBePublic: opts.canBePublic,
                     isLan: controller.isLanParty,
                     onChanged: (isTrue) => controller.setRoomOpts(isPublic: !isTrue),
                   ),

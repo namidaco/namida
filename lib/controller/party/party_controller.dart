@@ -320,21 +320,42 @@ class PartyController implements PartyConnectionListener, PartyHostDelegate, Par
       final relayServer = server ?? defaultServer;
       final name = await SyncUtils.currentDeviceName;
       final deviceId = await SyncUtils.currentDeviceId;
-      final Map<String, dynamic> response;
-      try {
-        response = await _postJson(relayServer.resolve('/v1/rooms'), {
+      final isNamidaServer = relayServer == defaultServer;
+
+      Future<Map<String, dynamic>> postRoom(Map<String, dynamic>? auth) {
+        return _postJson(relayServer.resolve('/v1/rooms'), {
           'pv': kPartyVersion,
           'name': _displayName(name),
           'did': deviceId,
-          'auth': serverPassword != null ? {'kind': 'password', 'password': serverPassword} : await _membershipProof(),
+          'auth': auth,
           'opts': {'approval': approval, 'password': password, 'public': isPublic},
         });
+      }
+
+      Map<String, dynamic> response;
+      try {
+        final auth = serverPassword != null ? {'kind': 'password', 'password': serverPassword} : await _membershipProof(canBeFree: isNamidaServer);
+        response = await postRoom(auth);
+        final isCouponRefused = auth?['kind'] == 'supabase' && response['error'] == 'membership_invalid';
+        if (isCouponRefused && isNamidaServer) {
+          final patreonProof = await _patreonProof();
+          if (patreonProof != null) response = await postRoom(patreonProof);
+        }
       } catch (e, st) {
         logger.error('party create failed', e: e, st: st);
         return 'unreachable';
       }
       final error = response['error'];
-      if (error != null) return error.toString();
+      if (error != null) {
+        // -- the relay can change its limits anytime
+        _serverInfoCache.remove(relayServer.toString());
+        final isRefused = error == 'membership_required' || error == 'membership_invalid';
+        if (isRefused && isNamidaServer) {
+          final access = await createAccess(relayServer);
+          if (access?.freeRoomLimits != null) return kFreeRoomSignInError;
+        }
+        return error.toString();
+      }
       final code = response['code'];
       final token = response['token'];
       if (code is! String || token is! String) return 'unreachable';
@@ -584,7 +605,8 @@ class PartyController implements PartyConnectionListener, PartyHostDelegate, Par
 
   static String _cappedText(String text, int maxLength) => text.length > maxLength ? text.substring(0, maxLength) : text;
 
-  Future<Map<String, dynamic>?> _membershipProof() async {
+  /// [canBeFree] allows a patreon login without a membership.
+  Future<Map<String, dynamic>?> _membershipProof({required bool canBeFree}) async {
     final membership = YoutubeAccountController.membership;
     final patreonMS = membership.userMembershipTypePatreon.value;
     final hasPatreon = patreonMS != null && patreonMS.index >= MembershipType.cutie.index;
@@ -595,7 +617,8 @@ class PartyController implements PartyConnectionListener, PartyHostDelegate, Par
     }
     final couponProof = await _couponProof();
     if (couponProof != null) return couponProof;
-    return hasPatreon && !isPatreonHighest ? await _patreonProof() : null;
+    final canUsePatreon = hasPatreon || canBeFree;
+    return canUsePatreon && !isPatreonHighest ? await _patreonProof() : null;
   }
 
   static Future<Map<String, dynamic>?> _patreonProof() async {
@@ -670,16 +693,23 @@ class PartyController implements PartyConnectionListener, PartyHostDelegate, Par
     return info == null ? null : info['directory'] == true;
   }
 
-  /// whether creating a room on [server] needs a membership, null when it could not be reached.
-  static Future<bool?> requiresMembership(Uri server) async {
+  /// null when [server] could not be reached.
+  static Future<PartyCreateAccess?> createAccess(Uri server) async {
     final info = await serverInfo(server);
-    return info == null ? null : info['membership'] == true;
+    return info == null ? null : PartyCreateAccess.fromInfo(info);
   }
 
   /// the room slots are full, not a membership problem, it is fixed by closing a room.
   static const kRoomsLimitError = 'rooms_limit';
 
-  static bool isMembershipError(String code) => code == 'membership_required' || code == 'membership_invalid';
+  /// a free room is possible, but there is no valid patreon login.
+  static const kFreeRoomSignInError = 'free_room_sign_in';
+
+  /// errors that signing in or a higher membership fixes.
+  static bool isMembershipError(String code) => switch (code) {
+    'membership_required' || 'membership_invalid' || 'free_rooms_full' || kFreeRoomSignInError => true,
+    _ => false,
+  };
 
   /// null when the listing could not be fetched.
   static Future<PartyRoomsPage?> listRooms({Uri? server, String? after, int limit = 25}) {
@@ -941,7 +971,7 @@ class PartyController implements PartyConnectionListener, PartyHostDelegate, Par
     _rememberCurrentRoom();
     _ensureBinder();
     if (isHost) {
-      if (_pendingPublic && _opts?.isPublic != true) {
+      if (_pendingPublic && !welcome.opts.isPublic && welcome.opts.canBePublic) {
         _connection?.setOpts(isPublic: true);
       } else {
         _pushSummary(force: true);
@@ -1237,6 +1267,8 @@ class PartyController implements PartyConnectionListener, PartyHostDelegate, Par
       'locked' => lang.partyLocked,
       'host_offline' => lang.partyHostOffline,
       'membership_required' || 'membership_invalid' => lang.partyMembershipRequired(name: MembershipType.cutie.name),
+      kFreeRoomSignInError => lang.membershipSignInToPatreonAccount,
+      'free_rooms_full' => lang.membershipFreeLimited(name: MembershipType.cutie.name),
       'rooms_limit' => lang.partyRoomsLimit,
       'unreachable' || 'upstream' || 'timeout' => lang.partyUnreachable,
       _ => code,

@@ -156,7 +156,7 @@ class YoutubeAccountController {
         if (patreonSupportTier != null) {
           membership._assignPatreonTier(patreonSupportTier);
         } else {
-          _pendingRequests['patreon'] = () async => await membership.checkPatreon(showError: false);
+          _pendingRequests['patreon'] = () async => await membership.checkPatreon();
         }
       }(),
       () async {
@@ -420,19 +420,13 @@ class _CurrentMembership {
       return false;
     }
 
-    if (tier.ammountUSD == null) {
-      YoutubeAccountController._showError(lang.membershipNoSubscriptionsFoundForUser);
-      // -- do not return, assign info
-    }
-
     _assignPatreonTier(tier);
     return true;
   }
 
-  Future<void> checkPatreon({bool showError = true}) async {
+  Future<void> checkPatreon() async {
     final tier = await NamicoSubscriptionManager.patreon.refreshUserSupportTier();
     if (tier == null) return;
-    if (showError && tier.ammountUSD == null) YoutubeAccountController._showError(lang.membershipNoSubscriptionsFoundForUser);
     _assignPatreonTier(tier);
   }
 

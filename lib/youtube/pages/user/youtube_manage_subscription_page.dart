@@ -42,7 +42,7 @@ class _YoutubeManageSubscriptionPageState extends State<YoutubeManageSubscriptio
     final tier = YoutubeAccountController.membership.userPatreonTier.value;
     final lastChecked = tier?.lastChecked;
     if (lastChecked != null && DateTime.now().difference(lastChecked) < const Duration(days: 1)) return;
-    YoutubeAccountController.membership.checkPatreon(showError: false).catchError((_) {});
+    YoutubeAccountController.membership.checkPatreon().catchError((_) {});
   }
 
   @override
@@ -63,9 +63,26 @@ class _YoutubeManageSubscriptionPageState extends State<YoutubeManageSubscriptio
     snackyy(message: exception.toString(), isError: true, displayDuration: SnackDisplayDuration.long);
   }
 
+  void _showFreeUsageSnack() {
+    snackyy(
+      icon: Broken.money_3,
+      title: lang.membershipNoSubscriptionsFoundForUser,
+      message: lang.membershipFreeLimited(name: MembershipType.cutie.name),
+      top: false,
+      displayDuration: SnackDisplayDuration.veryLong,
+      button: SnackbarButton(
+        text: 'Patreon',
+        function: () => NamidaLinkUtils.openLink(AppSocial.DONATE_PATREON),
+      ),
+    );
+  }
+
   void _showMembershipChangeSnack(MembershipType? oldMS) {
     final newMS = YoutubeAccountController.membership.userMembershipTypeGlobal.value;
-    if (newMS == null) {
+    final isSignedInToPatreon = YoutubeAccountController.membership.userPatreonTier.value != null;
+    if (isSignedInToPatreon && !_hasMembership(newMS)) {
+      _showFreeUsageSnack();
+    } else if (newMS == null) {
       if (oldMS != null) snackyy(message: lang.membershipUnknown, isError: true, top: false);
     } else if (oldMS == newMS) {
       final name = YoutubeAccountController.membership.getUsernameGlobal;
@@ -198,9 +215,7 @@ class _YoutubeManageSubscriptionPageState extends State<YoutubeManageSubscriptio
 
   Future<void> _refreshPatreon() async {
     await _onPossibleMemebershipChange(
-      () => YoutubeAccountController.membership.checkPatreon(
-        showError: true,
-      ),
+      YoutubeAccountController.membership.checkPatreon,
     );
   }
 

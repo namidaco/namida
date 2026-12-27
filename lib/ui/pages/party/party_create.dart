@@ -54,7 +54,7 @@ class _CreateSheetState extends State<_CreateSheet> {
   /// what the room is called when no name is typed.
   final _fallbackRoomName = SyncUtils.currentDeviceName;
 
-  late final Future<bool?> _requiresMembership = PartyController.requiresMembership(PartyController.defaultServer);
+  late final _namidaAccess = PartyController.createAccess(PartyController.defaultServer);
 
   @override
   void dispose() {
@@ -68,6 +68,16 @@ class _CreateSheetState extends State<_CreateSheet> {
   void _onServerTypeTap(_PartyServerType type) {
     settings.party.hostOnThisDevice.save(type == .thisDevice);
     setState(() => _serverType = type);
+  }
+
+  void _onPublicChanged(bool isTrue) {
+    settings.party.createPublic.save(!isTrue);
+    setState(() => _isPublic = !isTrue);
+  }
+
+  void _onSharePlayingChanged(bool isTrue) {
+    settings.party.sharePlaying.save(!isTrue);
+    setState(() => _sharePlaying = !isTrue);
   }
 
   void _saveName() {
@@ -193,7 +203,7 @@ class _CreateSheetState extends State<_CreateSheet> {
             ),
             switch (_serverType) {
               .namida => _MembershipTile(
-                requiresMembership: _requiresMembership,
+                access: _namidaAccess,
                 onTap: _openMembership,
               ),
               .thisDevice => _FieldPadding(
@@ -217,24 +227,26 @@ class _CreateSheetState extends State<_CreateSheet> {
                 setState(() => _seedQueue = !isTrue);
               },
             ),
-            _PublicRoomTile(
-              value: _isPublic,
-              isLan: _serverType == .thisDevice,
-              onChanged: (isTrue) {
-                settings.party.createPublic.save(!isTrue);
-                setState(() => _isPublic = !isTrue);
-              },
-            ),
-            if (_isPublic)
-              CustomSwitchListTile(
-                icon: Broken.musicnote,
-                title: lang.partySharePlaying,
-                subtitle: lang.partySharePlayingSubtitle,
-                value: _sharePlaying,
-                onChanged: (isTrue) {
-                  settings.party.sharePlaying.save(!isTrue);
-                  setState(() => _sharePlaying = !isTrue);
-                },
+            if (_serverType == .namida)
+              _NamidaAccessBuilder(
+                access: _namidaAccess,
+                builder: (context, access, hasMembership) => _PublicRoomOptions(
+                  isPublic: _isPublic,
+                  canBePublic: access == null || !access.needsMembership || hasMembership,
+                  isLan: false,
+                  sharePlaying: _sharePlaying,
+                  onPublicChanged: _onPublicChanged,
+                  onSharePlayingChanged: _onSharePlayingChanged,
+                ),
+              )
+            else
+              _PublicRoomOptions(
+                isPublic: _isPublic,
+                canBePublic: true,
+                isLan: _serverType == .thisDevice,
+                sharePlaying: _sharePlaying,
+                onPublicChanged: _onPublicChanged,
+                onSharePlayingChanged: _onSharePlayingChanged,
               ),
             NamidaExpansionTile(
               icon: Broken.lock_1,
@@ -294,26 +306,68 @@ class _CustomServerFields extends StatelessWidget {
   }
 }
 
-/// only shown for servers that gate room creation, tapping it manages the membership.
-class _MembershipTile extends StatelessWidget {
-  final Future<bool?> requiresMembership;
-  final VoidCallback onTap;
+class _NamidaAccessBuilder extends StatelessWidget {
+  final Future<PartyCreateAccess?> access;
+  final Widget Function(BuildContext context, PartyCreateAccess? access, bool hasMembership) builder;
 
-  const _MembershipTile({
-    required this.requiresMembership,
-    required this.onTap,
+  const _NamidaAccessBuilder({
+    required this.access,
+    required this.builder,
   });
 
   @override
   Widget build(BuildContext context) {
     return FutureBuilder(
-      future: requiresMembership,
-      builder: (context, snapshot) {
-        if (snapshot.data != true) return const SizedBox();
+      future: access,
+      builder: (context, snapshot) => ObxO(
+        rx: YoutubeAccountController.membership.userMembershipTypeGlobal,
+        builder: (context, userMembershipType) {
+          final hasMembership = userMembershipType != null && userMembershipType.index >= MembershipType.cutie.index;
+          return builder(context, snapshot.data, hasMembership);
+        },
+      ),
+    );
+  }
+}
+
+/// only shown for servers that gate room creation, tapping it manages the membership.
+class _MembershipTile extends StatelessWidget {
+  final Future<PartyCreateAccess?> access;
+  final VoidCallback onTap;
+
+  const _MembershipTile({
+    required this.access,
+    required this.onTap,
+  });
+
+  static String _limitsText(PartyFreeRoomLimits limits) {
+    final limitsText = '${lang.partyMembers}: ${limits.maxMembers}, ${lang.hours}: ${limits.lifetimeHours}';
+    final upgradeText = lang.membershipFreeLimited(name: MembershipType.cutie.name);
+    return '$limitsText\n$upgradeText';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _NamidaAccessBuilder(
+      access: access,
+      builder: (context, access, hasMembership) {
+        if (access == null || !access.needsMembership) return const SizedBox();
+        final freeRoomLimits = access.freeRoomLimits;
         return ObxO(
-          rx: YoutubeAccountController.membership.userMembershipTypeGlobal,
-          builder: (context, userMembershipType) {
-            final hasMembership = userMembershipType != null && userMembershipType.index >= MembershipType.cutie.index;
+          rx: YoutubeAccountController.membership.userPatreonTier,
+          builder: (context, userPatreonTier) {
+            final String title;
+            final String? subtitle;
+            if (hasMembership) {
+              title = lang.membershipManage;
+              subtitle = null;
+            } else if (freeRoomLimits == null) {
+              title = lang.partyMembershipRequired(name: MembershipType.cutie.name);
+              subtitle = lang.signingInAllowsBasicUsageSubtitle;
+            } else {
+              title = userPatreonTier == null ? lang.membershipSignInToPatreonAccount : lang.membershipManage;
+              subtitle = _limitsText(freeRoomLimits);
+            }
             return Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 4.0),
               child: NBuilder(
@@ -327,8 +381,8 @@ class _MembershipTile extends StatelessWidget {
                     dense: true,
                     titleStyle: NText.small.of(context),
                     onTap: onTap,
-                    title: hasMembership ? lang.membershipManage : lang.partyMembershipRequired(name: MembershipType.cutie.name),
-                    subtitle: hasMembership ? null : lang.signingInAllowsBasicUsageSubtitle,
+                    title: title,
+                    subtitle: subtitle,
                     icon: Broken.money_3,
                     bgColor: bgColor,
                     trailingRaw: const Padding(
@@ -346,20 +400,69 @@ class _MembershipTile extends StatelessWidget {
   }
 }
 
+class _PublicRoomOptions extends StatelessWidget {
+  final bool isPublic;
+  final bool canBePublic;
+  final bool isLan;
+  final bool sharePlaying;
+  final void Function(bool isTrue) onPublicChanged;
+  final void Function(bool isTrue) onSharePlayingChanged;
+
+  const _PublicRoomOptions({
+    required this.isPublic,
+    required this.canBePublic,
+    required this.isLan,
+    required this.sharePlaying,
+    required this.onPublicChanged,
+    required this.onSharePlayingChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        _PublicRoomTile(
+          value: isPublic,
+          canBePublic: canBePublic,
+          isLan: isLan,
+          onChanged: onPublicChanged,
+        ),
+        if (isPublic && canBePublic)
+          CustomSwitchListTile(
+            icon: Broken.musicnote,
+            title: lang.partySharePlaying,
+            subtitle: lang.partySharePlayingSubtitle,
+            value: sharePlaying,
+            onChanged: onSharePlayingChanged,
+          ),
+      ],
+    );
+  }
+}
+
 class _PublicRoomTile extends StatelessWidget {
   final bool value;
+  final bool canBePublic;
   final bool isLan;
   final void Function(bool isTrue) onChanged;
 
   const _PublicRoomTile({
     required this.value,
+    required this.canBePublic,
     required this.isLan,
     required this.onChanged,
   });
 
   @override
   Widget build(BuildContext context) {
-    final subtitle = isLan ? '${lang.partyPublicRoomSubtitle}\n${lang.performanceNote}' : lang.partyPublicRoomSubtitle;
+    final String subtitle;
+    if (!canBePublic) {
+      subtitle = lang.membershipFreeLimited(name: MembershipType.cutie.name);
+    } else if (isLan) {
+      subtitle = '${lang.partyPublicRoomSubtitle}\n${lang.performanceNote}';
+    } else {
+      subtitle = lang.partyPublicRoomSubtitle;
+    }
     final warningWidget = isLan
         ? NIcon(
             Broken.danger,
@@ -371,7 +474,8 @@ class _PublicRoomTile extends StatelessWidget {
       icon: Broken.global,
       title: lang.partyPublicRoom,
       subtitle: subtitle,
-      value: value,
+      enabled: canBePublic,
+      value: value && canBePublic,
       onChanged: onChanged,
       trailingBeforeSwitch: warningWidget,
     );

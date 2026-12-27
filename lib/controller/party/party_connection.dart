@@ -24,8 +24,15 @@ class PartyRoomOpts {
   final bool hasPassword;
   final bool locked;
   final bool isPublic;
+  final bool canBePublic;
 
-  const PartyRoomOpts({required this.approval, required this.hasPassword, required this.locked, required this.isPublic});
+  const PartyRoomOpts({
+    required this.approval,
+    required this.hasPassword,
+    required this.locked,
+    required this.isPublic,
+    required this.canBePublic,
+  });
 
   factory PartyRoomOpts.fromMap(Map map) {
     return PartyRoomOpts(
@@ -33,6 +40,47 @@ class PartyRoomOpts {
       hasPassword: map['password'] == true,
       locked: map['locked'] == true,
       isPublic: map['public'] == true,
+      canBePublic: map['canBePublic'] != false,
+    );
+  }
+}
+
+/// who can create rooms on a relay, from `GET /v1/info`.
+class PartyCreateAccess {
+  final bool needsMembership;
+
+  /// null when the relay has no free rooms.
+  final PartyFreeRoomLimits? freeRoomLimits;
+
+  const PartyCreateAccess({
+    required this.needsMembership,
+    required this.freeRoomLimits,
+  });
+
+  factory PartyCreateAccess.fromInfo(Map<String, dynamic> info) {
+    final free = info['free'];
+    return PartyCreateAccess(
+      needsMembership: info['membership'] == true,
+      freeRoomLimits: free is Map ? PartyFreeRoomLimits.fromMap(free) : null,
+    );
+  }
+}
+
+class PartyFreeRoomLimits {
+  final int maxMembers;
+  final num lifetimeHours;
+
+  const PartyFreeRoomLimits({
+    required this.maxMembers,
+    required this.lifetimeHours,
+  });
+
+  factory PartyFreeRoomLimits.fromMap(Map map) {
+    final lifetimeMS = map['lifetime'] as int;
+    final isWholeHours = lifetimeMS % Duration.millisecondsPerHour == 0;
+    return PartyFreeRoomLimits(
+      maxMembers: map['max'] as int,
+      lifetimeHours: isWholeHours ? lifetimeMS ~/ Duration.millisecondsPerHour : lifetimeMS / Duration.millisecondsPerHour,
     );
   }
 }
