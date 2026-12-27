@@ -1,75 +1,497 @@
 part of '../party_page.dart';
 
-class _PartyInfoSections extends StatelessWidget {
-  const _PartyInfoSections();
+class _RoomCard extends StatelessWidget {
+  const _RoomCard();
 
   @override
   Widget build(BuildContext context) {
-    final double horizontalMargin = Dimensions.inst.showSubpageInfoAtSideContext(context) ? 0.0 : Dimensions.inst.getSettingsHorizontalMargin(context);
-    return Stack(
-      children: [
-        SuperSmoothListView(
-          padding: kBottomPaddingInsets.add(EdgeInsets.symmetric(horizontal: horizontalMargin)),
-          children: const [
-            _HeaderCard(),
-            _JoinRequestsCard(),
-            _ReactionsCard(),
-            _MembersCard(),
-            _PartyHistoryLive(),
-            _HostSettingsCard(),
-          ],
-        ),
-        const Positioned.fill(
-          child: _ReactionOverlay(),
-        ),
-      ],
-    );
-  }
-}
-
-class _SectionTitle extends StatelessWidget {
-  final String title;
-  final String? countText;
-
-  const _SectionTitle({
-    required this.title,
-    this.countText,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final countText = this.countText;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
-      child: Row(
+    return NContainer(
+      margin: const EdgeInsets.fromLTRB(12.0, 8.0, 12.0, 4.0),
+      padding: const EdgeInsets.symmetric(vertical: 8.0),
+      decoration: (colors) => BoxDecoration(
+        color: colors.card.withOpacityExt(0.6),
+        borderRadius: BorderRadius.circular(20.0.multipliedRadius),
+      ),
+      child: const Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          if (countText != null) ...[
-            NDecoratedBox(
-              decoration: (colors) => BoxDecoration(
-                borderRadius: BorderRadius.circular(6.0.multipliedRadius),
-                color: colors.secondaryContainer.withOpacityExt(0.4),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6.0, vertical: 2.0),
-                child: NamidaText(
-                  countText,
-                  style: const NText(.small, weight: FontWeight.w600),
-                  color: NColors.primary,
-                ),
-              ),
-            ),
-            const SizedBox(width: 6.0),
-          ],
-          Expanded(
-            child: NamidaText(
-              title,
-              style: NText.medium,
+          _RoomHeader(),
+          _HiddenWhileTyping(
+            child: Column(
+              children: [
+                _MembersRow(),
+                SizedBox(height: 4.0),
+                _InviteRow(),
+              ],
             ),
           ),
         ],
       ),
     );
   }
+}
+
+/// leaves the space to the chat while the keyboard is open.
+class _HiddenWhileTyping extends StatelessWidget {
+  final Widget child;
+
+  const _HiddenWhileTyping({required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final isKeyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0.0;
+    return AnimatedShow(
+      show: !isKeyboardOpen,
+      child: child,
+    );
+  }
+}
+
+class _RoomHeader extends StatelessWidget {
+  const _RoomHeader();
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = PartyController.inst;
+    return ObxO(
+      rx: controller.infoTick,
+      builder: (context, _) {
+        final roomName = controller.state.roomName;
+        return _PartyInfoRow(
+          icon: Broken.people,
+          title: roomName.isEmpty ? lang.partyListeningParty : roomName,
+          subtitle: _PartyStatus(
+            isHostOnline: controller.hostOnline,
+          ),
+          actions: [
+            ObxO(
+              rx: controller.isListening,
+              builder: (context, isListening) => _ListeningAction(
+                isListening: isListening,
+                onChanged: controller.setListening,
+              ),
+            ),
+            if (controller.isHost)
+              _PartyAction(
+                icon: Broken.setting_4,
+                tooltip: () => lang.partyHostSettings,
+                onTap: _HostSettingsSheet.show,
+              ),
+            _PartyAction(
+              icon: Broken.logout,
+              color: Colors.red,
+              tooltip: () => lang.partyLeave,
+              onTap: _onPartyLeaveTap,
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// a tile with several actions at its end.
+class _PartyInfoRow extends StatelessWidget {
+  final IconData? icon;
+  final String title;
+  final TextStyle? titleStyle;
+  final Widget? subtitle;
+  final VoidCallback? onTap;
+  final List<Widget> actions;
+
+  const _PartyInfoRow({
+    this.icon,
+    required this.title,
+    this.titleStyle,
+    this.subtitle,
+    this.onTap,
+    required this.actions,
+  });
+
+  static const _kMinHeight = 48.0;
+
+  @override
+  Widget build(BuildContext context) {
+    return NamidaInkWell(
+      borderRadius: 14.0,
+      margin: const EdgeInsets.symmetric(horizontal: 4.0),
+      padding: const EdgeInsets.only(left: 12.0, right: 4.0),
+      onTap: onTap,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: _kMinHeight),
+        child: Row(
+          children: [
+            if (icon != null) ...[
+              NIcon(
+                icon,
+                color: NColors.defaultIcon(),
+              ),
+              const SizedBox(width: 12.0),
+            ],
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: titleStyle ?? NText.large.of(context),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  ?subtitle,
+                ],
+              ),
+            ),
+            ...actions,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PartyAction extends StatelessWidget {
+  final IconData icon;
+  final Color? color;
+  final String Function() tooltip;
+  final VoidCallback onTap;
+
+  const _PartyAction({
+    required this.icon,
+    this.color,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return NamidaTooltip(
+      message: tooltip,
+      child: NamidaInkWell(
+        borderRadius: 12.0,
+        padding: const EdgeInsets.all(8.0),
+        onTap: onTap,
+        child: NIcon(
+          icon,
+          size: 22.0,
+          color: NColors.defaultIcon(mainColor: color),
+        ),
+      ),
+    );
+  }
+}
+
+class _ListeningAction extends StatelessWidget {
+  final bool isListening;
+  final void Function(bool isListening) onChanged;
+
+  const _ListeningAction({
+    required this.isListening,
+    required this.onChanged,
+  });
+
+  static IconData _getIcon(bool isListening) => isListening ? Broken.volume_high : Broken.volume_slash;
+
+  void _onTap() {
+    final isListening = !this.isListening;
+    onChanged(isListening);
+    NamidaToggleCard.showStateSnackbar(
+      icon: _getIcon(isListening),
+      title: lang.partyListenOnThisDevice,
+      value: isListening,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _PartyAction(
+      icon: _getIcon(isListening),
+      tooltip: () => lang.partyListenOnThisDevice,
+      onTap: _onTap,
+    );
+  }
+}
+
+class _MembersRow extends StatelessWidget {
+  const _MembersRow();
+
+  static const _kChipHeight = 30.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = PartyController.inst;
+    final chipHeight = MediaQuery.textScalerOf(context).scale(_kChipHeight);
+    return Padding(
+      padding: const EdgeInsets.only(top: 8.0),
+      child: SizedBox(
+        height: chipHeight,
+        child: ObxO(
+          rx: controller.membersTick,
+          builder: (context, _) {
+            final members = controller.state.members.values.toFixedList();
+            return SuperSmoothListView.builder(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 12.0),
+              itemCount: members.length,
+              itemBuilder: (context, index) => _MemberChip(
+                member: members[index],
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+/// a code alone only works for rooms on the default server, the link works for all.
+class _InviteRow extends StatelessWidget {
+  const _InviteRow();
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = PartyController.inst;
+    return ObxO(
+      rx: controller.infoTick,
+      builder: (context, _) {
+        final code = controller.code;
+        final link = controller.inviteLink;
+        if (code == null || link == null) return const SizedBox();
+        void copyCode() => NamidaUtils.copyToClipboard(content: code, title: lang.partyCode);
+        return _PartyInfoRow(
+          title: PartyController.formatRoomCode(code),
+          titleStyle: NText.large.of(context).copyWith(letterSpacing: 1.5),
+          subtitle: NamidaText(
+            lang.partyCode,
+            style: NText.small,
+          ),
+          onTap: copyCode,
+          actions: [
+            _PartyAction(
+              icon: Broken.copy,
+              tooltip: () => lang.copy,
+              onTap: copyCode,
+            ),
+            _PartyAction(
+              icon: Broken.link_1,
+              tooltip: () => lang.partyInviteLink,
+              onTap: () => NamidaUtils.copyToClipboard(content: link, title: lang.partyInviteLink),
+            ),
+            _PartyAction(
+              icon: Broken.share,
+              tooltip: () => lang.share,
+              onTap: () => NamidaUtils.shareText(controller.inviteText ?? link),
+            ),
+            _PartyAction(
+              icon: Broken.scan_barcode,
+              tooltip: () => lang.partyShowQrCode,
+              onTap: () => _showQrCode(link),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _MemberChip extends StatelessWidget {
+  final PartyMember member;
+
+  const _MemberChip({required this.member});
+
+  @override
+  Widget build(BuildContext context) {
+    final (icon, iconColor) = switch (member.role) {
+      PartyRole.host => (Broken.crown_1, NColors.fixed(Colors.orange)),
+      PartyRole.admin => (Broken.shield_tick, NColors.primary),
+      PartyRole.guest => (member.listening ? Broken.headphone : Broken.mobile, NColors.defaultIcon()),
+    };
+    return NamidaInkWell(
+      borderRadius: 10.0,
+      margin: const EdgeInsetsDirectional.only(end: 6.0),
+      padding: const EdgeInsets.symmetric(horizontal: 10.0),
+      bgColor: const NColors(.card, opacity: 0.6),
+      onTap: _MembersSheet.show,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          NIcon(
+            icon,
+            size: 14.0,
+            color: iconColor,
+          ),
+          const SizedBox(width: 6.0),
+          NamidaText(
+            member.name,
+            style: NText.small,
+            maxLines: 1,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MembersCount extends StatelessWidget {
+  const _MembersCount();
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = PartyController.inst;
+    return ObxO(
+      rx: controller.membersTick,
+      builder: (context, _) {
+        final membersCount = controller.state.members.length;
+        final maxMembers = controller.maxMembers;
+        final countText = maxMembers > 0 ? '$membersCount/$maxMembers' : '$membersCount';
+        return NamidaText(
+          '${lang.partyMembers}: $countText',
+          style: NText.small,
+        );
+      },
+    );
+  }
+}
+
+/// the members count, replaced by what's wrong while something is.
+class _PartyStatus extends StatelessWidget {
+  final bool isHostOnline;
+
+  const _PartyStatus({required this.isHostOnline});
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = PartyController.inst;
+    return Obx(
+      (context) {
+        final (String, IconData, Color, VoidCallback?)? notice = switch (controller.status.valueR) {
+          PartyConnectionStatus.connecting || PartyConnectionStatus.closed => (lang.partyStatusConnecting, Broken.refresh_2, NColorsData.of(context).primary, null),
+          PartyConnectionStatus.pendingApproval => (lang.partyStatusPendingApproval, Broken.timer_1, Colors.orange, null),
+          PartyConnectionStatus.reconnecting => (lang.partyStatusReconnecting, Broken.refresh_2, Colors.orange, null),
+          PartyConnectionStatus.connected when !isHostOnline => (lang.partyHostOffline, Broken.warning_2, Colors.orange, null),
+          PartyConnectionStatus.connected => switch (controller.syncState.valueR) {
+            PartySyncState.catchingUp => (lang.partySyncCatchingUp, Broken.refresh_2, Colors.orange, null),
+            PartySyncState.pausedLocally => (lang.partySyncPausedLocally, Broken.play, Colors.orange, Player.inst.play),
+            PartySyncState.unavailable => (lang.partySyncUnavailable, Broken.forbidden_2, Colors.orange, null),
+            PartySyncState.idle || PartySyncState.inSync => null,
+          },
+        };
+        if (notice == null) return const _MembersCount();
+        final (text, icon, color, onTap) = notice;
+        return NamidaInkWell(
+          onTap: onTap,
+          borderRadius: 6.0,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                icon,
+                size: 13.0,
+                color: color,
+              ),
+              const SizedBox(width: 4.0),
+              Flexible(
+                child: NamidaText(
+                  text,
+                  style: NText.small,
+                  color: NColors.fixed(color),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _JoinRequestTile extends StatelessWidget {
+  const _JoinRequestTile();
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = PartyController.inst;
+    return ObxO(
+      rx: controller.requestsTick,
+      builder: (context, _) {
+        final requests = controller.joinRequests;
+        final request = requests.firstOrNull;
+        if (request == null) return const SizedBox();
+        final requestsCount = requests.length;
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 4.0),
+          child: CustomListTile(
+            icon: Broken.user_add,
+            passedColor: Colors.orange,
+            bgColor: Colors.orange.withOpacityExt(0.1),
+            title: request.name,
+            subtitle: requestsCount == 1 ? lang.partyJoinRequests : '${lang.partyJoinRequests} ($requestsCount)',
+            trailingRaw: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                NamidaIconButton(
+                  icon: Broken.close_circle,
+                  iconSize: 22.0,
+                  tooltip: () => lang.reject,
+                  onPressed: () => controller.answerJoinRequest(request.id, false),
+                ),
+                NamidaButton(
+                  text: lang.accept,
+                  onTap: () => controller.answerJoinRequest(request.id, true),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+void _onPartyLeaveTap() {
+  final controller = PartyController.inst;
+  if (!controller.isHost) {
+    controller.leave();
+    return;
+  }
+  // -- the relay runs on this device, the party cant continue without it
+  final canContinueWithoutMe = !controller.isLanParty;
+  NamidaNavigator.inst.navigateDialog(
+    dialog: CustomBlurryDialog(
+      icon: Broken.logout,
+      title: lang.partyLeave,
+      normalTitleStyle: true,
+      actions: const [
+        CancelButton(),
+      ],
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (canContinueWithoutMe)
+            CustomListTile(
+              icon: Broken.logout,
+              title: lang.partyLeave,
+              subtitle: lang.partyLeaveSubtitle,
+              onTap: () {
+                NamidaNavigator.inst.closeDialog();
+                controller.leave();
+              },
+            ),
+          CustomListTile(
+            icon: Broken.close_circle,
+            title: lang.partyCloseForEveryone,
+            onTap: () {
+              NamidaNavigator.inst.closeDialog();
+              controller.leave(closeRoom: true);
+            },
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 class _Chip extends StatelessWidget {
@@ -110,118 +532,6 @@ class _Chip extends StatelessWidget {
               style: const NText(.small, size: .s11),
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _StatusChip extends StatelessWidget {
-  final PartyConnectionStatus status;
-
-  const _StatusChip({required this.status});
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = NColorsData.of(context);
-    final (text, color) = switch (status) {
-      PartyConnectionStatus.connected => (lang.partyStatusConnected, Colors.green),
-      PartyConnectionStatus.pendingApproval => (lang.partyStatusPendingApproval, Colors.orange),
-      PartyConnectionStatus.reconnecting => (lang.partyStatusReconnecting, Colors.orange),
-      PartyConnectionStatus.connecting || PartyConnectionStatus.closed => (lang.partyStatusConnecting, colors.primary),
-    };
-    return _Chip(
-      text: text,
-      color: color,
-    );
-  }
-}
-
-class _SyncStateChip extends StatelessWidget {
-  final EdgeInsetsGeometry padding;
-
-  const _SyncStateChip({this.padding = EdgeInsets.zero});
-
-  @override
-  Widget build(BuildContext context) {
-    return ObxO(
-      rx: PartyController.inst.syncState,
-      builder: (context, syncState) {
-        final (String text, IconData icon, Color color, void Function()? onTap) = switch (syncState) {
-          PartySyncState.catchingUp => (lang.partySyncCatchingUp, Broken.refresh_2, Colors.orange, null),
-          PartySyncState.pausedLocally => (lang.partySyncPausedLocally, Broken.play, Colors.orange, Player.inst.play),
-          PartySyncState.unavailable => (lang.partySyncUnavailable, Broken.forbidden_2, Colors.red, null),
-          PartySyncState.idle || PartySyncState.inSync => ('', Broken.tick_circle, Colors.transparent, null),
-        };
-        if (text.isEmpty) return const SizedBox();
-        return Padding(
-          padding: padding,
-          child: NamidaInkWell(
-            onTap: onTap,
-            borderRadius: 6.0,
-            bgColor: NColors.fixed(color.withOpacityExt(0.12)),
-            padding: const EdgeInsets.symmetric(horizontal: 6.0, vertical: 3.0),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  icon,
-                  size: 12.0,
-                  color: color,
-                ),
-                const SizedBox(width: 4.0),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 140.0),
-                  child: NamidaText(
-                    text,
-                    style: const NText(.small, size: .s11),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
-
-class _ReactionsCard extends StatelessWidget {
-  const _ReactionsCard();
-
-  @override
-  Widget build(BuildContext context) {
-    return SettingsCard(
-      icon: Broken.emoji_happy,
-      title: lang.partyReactions,
-      subtitle: null,
-      trailing: NamidaIconButton(
-        icon: Broken.edit_2,
-        iconSize: 18.0,
-        tooltip: () => lang.edit,
-        onPressed: _editReactions,
-      ),
-      child: ObxO(
-        rx: settings.party.reactions,
-        builder: (context, _) => SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 6.0),
-          child: Row(
-            children: [
-              for (final emoji in settings.party.reactionsList())
-                NamidaInkWell(
-                  onTap: () => PartyController.inst.sendReaction(emoji),
-                  borderRadius: 14.0,
-                  padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 6.0),
-                  child: Text(
-                    emoji,
-                    style: const TextStyle(fontSize: 22.0),
-                  ),
-                ),
-            ],
-          ),
         ),
       ),
     );
@@ -271,7 +581,9 @@ void _editReactions() {
 }
 
 class _ReactionOverlay extends StatefulWidget {
-  const _ReactionOverlay();
+  final Widget child;
+
+  const _ReactionOverlay({required this.child});
 
   @override
   State<_ReactionOverlay> createState() => _ReactionOverlayState();
@@ -321,19 +633,50 @@ class _ReactionOverlayState extends State<_ReactionOverlay> with SingleTickerPro
   @override
   Widget build(BuildContext context) {
     final emoji = _emoji;
-    if (emoji == null) return const SizedBox();
-    final name = _name;
+    return Stack(
+      children: [
+        widget.child,
+        if (emoji != null)
+          Positioned.fill(
+            child: _FloatingReaction(
+              emoji: emoji,
+              name: _name,
+              opacity: _opacity,
+              slide: _slide,
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _FloatingReaction extends StatelessWidget {
+  final String emoji;
+  final String? name;
+  final Animation<double> opacity;
+  final Animation<Offset> slide;
+
+  const _FloatingReaction({
+    required this.emoji,
+    required this.name,
+    required this.opacity,
+    required this.slide,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final name = this.name;
     return IgnorePointer(
-      child: Obx(
-        (context) => Align(
+      child: _BottomPlayerPadding(
+        child: Align(
           alignment: AlignmentDirectional.bottomEnd,
           child: Padding(
-            padding: EdgeInsets.only(bottom: Dimensions.inst.globalBottomPaddingEffectiveR + 12.0, right: 12.0, left: 12.0),
+            padding: const EdgeInsets.fromLTRB(12.0, 0.0, 12.0, _kChatInputHeight + 12.0),
             child: RepaintBoundary(
               child: FadeTransition(
-                opacity: _opacity,
+                opacity: opacity,
                 child: SlideTransition(
-                  position: _slide,
+                  position: slide,
                   child: NDecoratedBox(
                     decoration: (colors) => BoxDecoration(
                       color: colors.card.withOpacityExt(0.9),
@@ -369,201 +712,40 @@ class _ReactionOverlayState extends State<_ReactionOverlay> with SingleTickerPro
   }
 }
 
-class _HeaderCard extends StatelessWidget {
-  const _HeaderCard();
+/// the qr code takes the place of the messages while there is no one to chat with.
+class _EmptyChat extends StatelessWidget {
+  const _EmptyChat();
 
-  void _onLeaveTap() {
-    final controller = PartyController.inst;
-    if (!controller.isHost) {
-      controller.leave();
-      return;
-    }
-    // -- the relay runs on this device, the party cant continue without it
-    final canContinueWithoutMe = !controller.isLanParty;
-    NamidaNavigator.inst.navigateDialog(
-      dialog: CustomBlurryDialog(
-        icon: Broken.logout,
-        title: lang.partyLeave,
-        normalTitleStyle: true,
-        actions: const [
-          CancelButton(),
-        ],
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (canContinueWithoutMe)
-              CustomListTile(
-                icon: Broken.logout,
-                title: lang.partyLeave,
-                subtitle: lang.partyLeaveSubtitle,
-                onTap: () {
-                  NamidaNavigator.inst.closeDialog();
-                  controller.leave();
-                },
-              ),
-            CustomListTile(
-              icon: Broken.close_circle,
-              title: lang.partyCloseForEveryone,
-              onTap: () {
-                NamidaNavigator.inst.closeDialog();
-                controller.leave(closeRoom: true);
-              },
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  static const _kQrSize = 140.0;
 
   @override
   Widget build(BuildContext context) {
     final controller = PartyController.inst;
     return ObxO(
-      rx: controller.infoTick,
+      rx: controller.membersTick,
       builder: (context, _) {
-        final code = controller.code ?? '';
-        final inviteLink = controller.inviteLink;
-        final roomName = controller.state.roomName;
-        // -- the queue beside already shows it next to what's playing
-        final isQueueBeside = Dimensions.inst.showSubpageInfoAtSideContext(context);
-        final syncStateChip = isQueueBeside ? null : const _SyncStateChip(padding: EdgeInsets.only(top: 4.0));
-        return SettingsCard(
-          icon: Broken.people,
-          title: roomName.isEmpty ? lang.partyListeningParty : roomName,
-          subtitle: null,
-          subtitleWidget: syncStateChip,
-          trailing: ObxO(
-            rx: controller.status,
-            builder: (context, status) => _StatusChip(status: status),
-          ),
-          child: Column(
-            children: [
-              ObxO(
-                rx: controller.status,
-                builder: (context, status) => status == PartyConnectionStatus.connected && !controller.hostOnline
-                    ? CustomListTile(
-                        icon: Broken.warning_2,
-                        passedColor: Colors.orange,
-                        title: lang.partyHostOffline,
-                      )
-                    : const SizedBox(),
-              ),
-              _InviteSection(code: code, inviteLink: inviteLink),
-              ObxO(
-                rx: controller.isListening,
-                builder: (context, isListening) => CustomSwitchListTile(
-                  icon: Broken.headphone,
-                  title: lang.partyListenOnThisDevice,
-                  subtitle: lang.partyListenOnThisDeviceSubtitle,
-                  value: isListening,
-                  onChanged: (isTrue) => controller.setListening(!isTrue),
+        final link = controller.inviteLink;
+        final isAlone = controller.me != null && controller.state.members.length == 1;
+        if (link == null || !isAlone) return const SizedBox();
+        return Center(
+          child: SmoothSingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _QrBox(
+                  data: link,
+                  size: _kQrSize,
                 ),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 8.0),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: NamidaButton(
-                        icon: Broken.logout,
-                        colorScheme: Colors.red,
-                        borderRadius: 18.0,
-                        text: lang.partyLeave,
-                        onTap: _onLeaveTap,
-                      ),
-                    ),
-                  ],
+                const SizedBox(height: 10.0),
+                NamidaText(
+                  lang.partyScanToJoin,
+                  style: NText.medium,
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         );
       },
-    );
-  }
-}
-
-class _JoinRequestsCard extends StatelessWidget {
-  const _JoinRequestsCard();
-
-  @override
-  Widget build(BuildContext context) {
-    final controller = PartyController.inst;
-    return ObxO(
-      rx: controller.infoTick,
-      builder: (context, _) => ObxO(
-        rx: controller.requestsTick,
-        builder: (context, _) {
-          if (!controller.isHost) return const SizedBox();
-          final requests = controller.joinRequests.toList();
-          if (requests.isEmpty) return const SizedBox();
-          return SettingsCard(
-            icon: Broken.user_add,
-            title: lang.partyJoinRequests,
-            subtitle: null,
-            child: Column(
-              children: [
-                for (final request in requests)
-                  CustomListTile(
-                    icon: Broken.user,
-                    title: request.name,
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        NamidaIconButton(
-                          icon: Broken.close_circle,
-                          iconSize: 22.0,
-                          tooltip: () => lang.reject,
-                          onPressed: () => controller.answerJoinRequest(request.id, false),
-                        ),
-                        NamidaButton(
-                          text: lang.accept,
-                          onTap: () => controller.answerJoinRequest(request.id, true),
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
-          );
-        },
-      ),
-    );
-  }
-}
-
-class _MembersCard extends StatelessWidget {
-  const _MembersCard();
-
-  @override
-  Widget build(BuildContext context) {
-    final controller = PartyController.inst;
-    return ObxO(
-      rx: controller.infoTick,
-      builder: (context, _) => ObxO(
-        rx: controller.membersTick,
-        builder: (context, _) {
-          final members = controller.state.members.values;
-          final me = controller.me;
-          final isHost = controller.isHost;
-          final maxMembers = controller.maxMembers;
-          return SettingsCard(
-            icon: Broken.profile_2user,
-            title: lang.partyMembers,
-            subtitle: maxMembers > 0 ? '${members.length}/$maxMembers' : '${members.length}',
-            child: Column(
-              children: [
-                for (final member in members)
-                  _MemberTile(
-                    member: member,
-                    me: me,
-                    isHost: isHost,
-                  ),
-              ],
-            ),
-          );
-        },
-      ),
     );
   }
 }
@@ -719,152 +901,6 @@ class _MemberTile extends StatelessWidget {
   }
 }
 
-class _HostSettingsCard extends StatelessWidget {
-  const _HostSettingsCard();
-
-  void _promptSetPassword() {
-    final textController = TextEditingController();
-    NamidaNavigator.inst.navigateDialog(
-      onDisposing: textController.dispose,
-      dialog: CustomBlurryDialog(
-        title: lang.partySetPassword,
-        actions: [
-          const CancelButton(),
-          NamidaButton(
-            text: lang.save,
-            onTap: () {
-              final password = textController.text;
-              if (password.isEmpty) return;
-              PartyController.inst.setRoomOpts(password: password);
-              NamidaNavigator.inst.closeDialog();
-            },
-          ),
-        ],
-        child: CustomTagTextField(
-          controller: textController,
-          hintText: lang.partyRoomPassword,
-          labelText: '',
-          obscureText: true,
-          maxLines: 1,
-        ),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final controller = PartyController.inst;
-    return ObxO(
-      rx: controller.infoTick,
-      builder: (context, _) {
-        if (!controller.isHost) return const SizedBox();
-        final perms = controller.state.perms;
-        final opts = controller.opts;
-        final bans = controller.bans;
-        return SettingsCard(
-          icon: Broken.setting_2,
-          title: lang.partyHostSettings,
-          subtitle: null,
-          child: Column(
-            children: [
-              _SectionTitle(title: lang.partyGuestPermissions),
-              CustomSwitchListTile(
-                icon: Broken.play,
-                title: lang.partyPermControl,
-                value: perms.control,
-                onChanged: (isTrue) => controller.setPermissions(perms.copyWith(control: !isTrue)),
-              ),
-              CustomSwitchListTile(
-                icon: Broken.add_circle,
-                title: lang.partyPermAdd,
-                value: perms.add,
-                onChanged: (isTrue) => controller.setPermissions(perms.copyWith(add: !isTrue)),
-              ),
-              CustomSwitchListTile(
-                icon: Broken.edit_2,
-                title: lang.partyPermEdit,
-                value: perms.edit,
-                onChanged: (isTrue) => controller.setPermissions(perms.copyWith(edit: !isTrue)),
-              ),
-              CustomSwitchListTile(
-                icon: Broken.message,
-                title: lang.partyPermChat,
-                value: perms.chat,
-                onChanged: (isTrue) => controller.setPermissions(perms.copyWith(chat: !isTrue)),
-              ),
-              if (opts != null) ...[
-                const NamidaContainerDivider(
-                  margin: EdgeInsets.symmetric(horizontal: 10.0, vertical: 6.0),
-                ),
-                CustomSwitchListTile(
-                  icon: Broken.shield_tick,
-                  title: lang.partyRequireApproval,
-                  value: opts.approval,
-                  onChanged: (isTrue) => controller.setRoomOpts(approval: !isTrue),
-                ),
-                _PublicRoomTile(
-                  value: opts.isPublic,
-                  isLan: controller.isLanParty,
-                  onChanged: (isTrue) => controller.setRoomOpts(isPublic: !isTrue),
-                ),
-                if (opts.isPublic)
-                  ObxO(
-                    rx: settings.party.sharePlaying,
-                    builder: (context, sharePlaying) => CustomSwitchListTile(
-                      icon: Broken.musicnote,
-                      title: lang.partySharePlaying,
-                      subtitle: lang.partySharePlayingSubtitle,
-                      value: sharePlaying,
-                      onChanged: (isTrue) => controller.setSharePlaying(!isTrue),
-                    ),
-                  ),
-                CustomSwitchListTile(
-                  icon: Broken.lock_1,
-                  title: lang.partyLockRoom,
-                  subtitle: lang.partyLockRoomSubtitle,
-                  value: opts.locked,
-                  onChanged: (isTrue) => controller.setRoomOpts(locked: !isTrue),
-                ),
-                CustomListTile(
-                  icon: Broken.key,
-                  title: lang.partySetPassword,
-                  onTap: _promptSetPassword,
-                  trailing: opts.hasPassword
-                      ? NamidaIconButton(
-                          icon: Broken.trash,
-                          iconSize: 20.0,
-                          tooltip: () => lang.partyRemovePassword,
-                          onPressed: () => controller.setRoomOpts(clearPassword: true),
-                        )
-                      : null,
-                ),
-              ],
-              if (bans.isNotEmpty) ...[
-                const NamidaContainerDivider(
-                  margin: EdgeInsets.symmetric(horizontal: 10.0, vertical: 6.0),
-                ),
-                _SectionTitle(
-                  title: lang.partyBannedMembers,
-                  countText: '${bans.length}',
-                ),
-                for (final ban in bans)
-                  CustomListTile(
-                    icon: Broken.forbidden_2,
-                    title: ban.name,
-                    trailing: NamidaButton(
-                      text: lang.partyUnban,
-                      onTap: () => controller.unban(ban.id),
-                    ),
-                  ),
-              ],
-            ],
-          ),
-        );
-      },
-    );
-  }
-}
-
 void _showQrCode(String inviteLink) {
   NamidaNavigator.inst.navigateDialog(
     dialog: CustomBlurryDialog(
@@ -879,18 +915,9 @@ void _showQrCode(String inviteLink) {
       child: Padding(
         padding: const EdgeInsets.all(12.0),
         child: Center(
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(12.0.multipliedRadius),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(12.0),
-              child: _CrispQr(
-                data: inviteLink,
-                maxSize: 220.0,
-              ),
-            ),
+          child: _QrBox(
+            data: inviteLink,
+            size: 220.0,
           ),
         ),
       ),
@@ -898,161 +925,30 @@ void _showQrCode(String inviteLink) {
   );
 }
 
-class _InviteSection extends StatelessWidget {
-  final String code;
-  final String? inviteLink;
+class _QrBox extends StatelessWidget {
+  final String data;
+  final double size;
 
-  const _InviteSection({required this.code, required this.inviteLink});
-
-  @override
-  Widget build(BuildContext context) {
-    final link = inviteLink;
-    const qrSize = 102.0;
-    const qrPadding = 6.0;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 8.0),
-      child: Row(
-        children: [
-          Expanded(
-            child: NContainer(
-              alignment: Alignment.center,
-              constraints: BoxConstraints(minHeight: link == null ? 0 : qrSize + qrPadding * 2),
-              decoration: (colors) => BoxDecoration(
-                color: colors.card.withOpacityExt(0.4),
-                borderRadius: BorderRadius.circular(10.0.multipliedRadius),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _InviteCopyRow(
-                    onTap: () => NamidaUtils.copyToClipboard(content: code, title: lang.partyCode),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        NamidaText(
-                          lang.partyCode,
-                          style: NText.small,
-                        ),
-                        FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: AlignmentDirectional.centerStart,
-                          child: Text(
-                            code,
-                            style: NText.large.of(context).copyWith(fontSize: 26.0, letterSpacing: 4.0),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (link != null) ...[
-                    const NamidaContainerDivider(
-                      margin: EdgeInsets.symmetric(horizontal: 10.0, vertical: 2.0),
-                    ),
-                    _InviteLinkRow(link: link),
-                  ],
-                ],
-              ),
-            ),
-          ),
-          if (link != null) ...[
-            const SizedBox(width: 8.0),
-            NamidaInkWell(
-              onTap: () => _showQrCode(link),
-              bgColor: NColors.fixed(Colors.white),
-              borderRadius: 10.0,
-              alignment: Alignment.center,
-              padding: const EdgeInsets.all(qrPadding),
-              child: SizedBox.square(
-                dimension: qrSize,
-                child: Center(
-                  child: RepaintBoundary(
-                    child: _CrispQr(
-                      data: link,
-                      maxSize: qrSize,
-                      backgroundColor: Colors.white.withOpacityExt(0.8),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _InviteLinkRow extends StatelessWidget {
-  final String link;
-
-  const _InviteLinkRow({required this.link});
-
-  @override
-  Widget build(BuildContext context) {
-    final linkText = link.replaceFirst('https://', '');
-    return _InviteCopyRow(
-      onTap: () => NamidaUtils.copyToClipboard(content: link, title: lang.partyInviteLink),
-      trailing: NamidaIconButton(
-        icon: Broken.share,
-        iconSize: 18.0,
-        padding: const EdgeInsetsDirectional.only(start: 2.0),
-        tooltip: () => lang.share,
-        onPressed: () => NamidaUtils.shareText(PartyController.inst.inviteText ?? link),
-      ),
-      child: Row(
-        children: [
-          NIcon(
-            Broken.link_1,
-            size: 16.0,
-            color: NColors.defaultIcon(),
-          ),
-          const SizedBox(width: 6.0),
-          Expanded(
-            child: NamidaText(
-              linkText,
-              style: NText.small,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _InviteCopyRow extends StatelessWidget {
-  final void Function() onTap;
-  final Widget? trailing;
-  final Widget child;
-
-  const _InviteCopyRow({
-    required this.onTap,
-    this.trailing,
-    required this.child,
+  const _QrBox({
+    required this.data,
+    required this.size,
   });
 
   @override
   Widget build(BuildContext context) {
-    final trailingWidget =
-        trailing ??
-        const NIcon(
-          Broken.copy,
-          size: 18.0,
-          color: NColors.secondary,
-        );
-    return NamidaInkWell(
-      onTap: onTap,
-      borderRadius: 10.0,
-      padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 8.0),
-      child: Row(
-        children: [
-          Expanded(child: child),
-          const SizedBox(width: 6.0),
-          trailingWidget,
-        ],
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12.0.multipliedRadius),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(12.0),
+        child: RepaintBoundary(
+          child: _CrispQr(
+            data: data,
+            maxSize: size,
+          ),
+        ),
       ),
     );
   }
@@ -1061,12 +957,10 @@ class _InviteCopyRow extends StatelessWidget {
 class _CrispQr extends StatefulWidget {
   final String data;
   final double maxSize;
-  final Color backgroundColor;
 
   const _CrispQr({
     required this.data,
     required this.maxSize,
-    this.backgroundColor = Colors.white,
   });
 
   @override
@@ -1103,7 +997,7 @@ class _CrispQrState extends State<_CrispQr> {
       dimension: _modules * modulePhysicalPx / dpr,
       child: FittedBox(
         child: ColoredBox(
-          color: widget.backgroundColor,
+          color: Colors.white,
           child: CustomPaint(
             size: Size.square(_modules.toDouble()),
             painter: _painter,

@@ -7,6 +7,7 @@ import 'package:namico_subscription_manager/core/enum.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import 'package:namida/class/route.dart';
+import 'package:namida/class/track.dart';
 import 'package:namida/controller/navigator_controller.dart';
 import 'package:namida/controller/party/party_connection.dart';
 import 'package:namida/controller/party/party_controller.dart';
@@ -25,24 +26,35 @@ import 'package:namida/core/translations/language.dart';
 import 'package:namida/core/utils.dart';
 import 'package:namida/packages/three_arched_circle.dart';
 import 'package:namida/ui/dialogs/edit_tags_dialog.dart';
+import 'package:namida/ui/widgets/artwork.dart';
 import 'package:namida/ui/widgets/custom_widgets.dart';
 import 'package:namida/ui/widgets/settings_card.dart';
+import 'package:namida/youtube/class/youtube_id.dart';
 import 'package:namida/youtube/controller/youtube_account_controller.dart';
 import 'package:namida/youtube/pages/user/membership_card.dart';
 import 'package:namida/youtube/pages/user/youtube_account_manage_page.dart';
+import 'package:namida/youtube/widgets/yt_thumbnail.dart';
 
 part 'party/party_browse.dart';
 part 'party/party_chat_section.dart';
+part 'party/party_create.dart';
 part 'party/party_info_sections.dart';
+part 'party/party_join.dart';
 part 'party/party_lobby.dart';
 part 'party/party_privacy.dart';
 part 'party/party_queue_section.dart';
+part 'party/party_sheets.dart';
 
 class NamidaPartyPage extends StatelessWidget with NamidaRouteWidget {
   @override
   RouteType get route => RouteType.PAGE_party;
 
   const NamidaPartyPage({super.key});
+
+  static void openInvite(String inviteText) {
+    const NamidaPartyPage().navigate();
+    _PartyJoiner.joinInvite(inviteText);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -74,49 +86,55 @@ class _PartyActiveViewState extends State<_PartyActiveView> {
 
   @override
   Widget build(BuildContext context) {
+    const queueWidget = _BottomPlayerPadding(
+      child: _PartyQueueSection(),
+    );
+    final chatWidget = _BottomPlayerPadding(
+      child: _PartyChatSection(
+        textController: _chatController,
+      ),
+    );
     if (Dimensions.inst.showSubpageInfoAtSideContext(context)) {
       return Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Expanded(
-            flex: 5,
-            child: _PartyInfoSections(),
+            flex: 6,
+            child: Column(
+              children: [
+                _RoomCard(),
+                _JoinRequestTile(),
+                Expanded(
+                  child: queueWidget,
+                ),
+              ],
+            ),
           ),
           Expanded(
-            flex: 6,
-            child: _BottomPlayerPadding(
-              child: Column(
-                children: [
-                  const Expanded(
-                    flex: 3,
-                    child: _PartyQueueSection(),
-                  ),
-                  Expanded(
-                    flex: 2,
-                    child: _PartyChatSection(
-                      textController: _chatController,
-                    ),
-                  ),
-                ],
-              ),
+            flex: 5,
+            child: _ReactionOverlay(
+              child: chatWidget,
             ),
           ),
         ],
       );
     }
-    return NamidaTabView(
-      initialIndex: _tabIndex,
-      reportIndexChangedOnInit: false,
-      tabs: [lang.partyTabParty, lang.queue, lang.partyChat],
-      onIndexChanged: (index) => _tabIndex = index,
+    return Column(
       children: [
-        const _PartyInfoSections(),
-        const _BottomPlayerPadding(
-          child: _PartyQueueSection(),
-        ),
-        _BottomPlayerPadding(
-          child: _PartyChatSection(
-            textController: _chatController,
+        const _RoomCard(),
+        const _JoinRequestTile(),
+        Expanded(
+          child: _ReactionOverlay(
+            child: NamidaTabView(
+              initialIndex: _tabIndex,
+              reportIndexChangedOnInit: false,
+              tabs: [lang.partyChat, lang.queue],
+              onIndexChanged: (index) => _tabIndex = index,
+              children: [
+                chatWidget,
+                queueWidget,
+              ],
+            ),
           ),
         ),
       ],

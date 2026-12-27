@@ -1,5 +1,7 @@
 part of '../party_page.dart';
 
+const _kChatInputHeight = 66.0;
+
 class _PartyChatSection extends StatefulWidget {
   final TextEditingController textController;
 
@@ -11,6 +13,7 @@ class _PartyChatSection extends StatefulWidget {
 
 class _PartyChatSectionState extends State<_PartyChatSection> {
   final _focusNode = FocusNode();
+  bool _showReactions = false;
 
   @override
   void dispose() {
@@ -37,6 +40,7 @@ class _PartyChatSectionState extends State<_PartyChatSection> {
             rx: controller.chatTick,
             builder: (context, _) {
               final messages = controller.state.chat;
+              if (messages.isEmpty) return const _EmptyChat();
               final myN = controller.myN;
               final lastIndex = messages.length - 1;
               // -- reversed, so it sticks to the newest message while at the bottom
@@ -66,33 +70,54 @@ class _PartyChatSectionState extends State<_PartyChatSection> {
               rx: controller.membersTick,
               builder: (context, _) {
                 final me = controller.me;
-                if (me == null || !controller.state.canChat(me)) {
+                if (me == null) return const SizedBox();
+                if (!controller.state.canChat(me)) {
                   return NamidaText(
                     lang.partyChatDisabled,
                     style: NText.small,
                     textAlign: TextAlign.center,
                   );
                 }
-                return Row(
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    const SizedBox(width: 8.0),
-                    Expanded(
-                      child: CustomTagTextField(
-                        controller: widget.textController,
-                        focusNode: _focusNode,
-                        hintText: lang.partyChatHint,
-                        labelText: '',
-                        maxLines: 1,
-                        onFieldSubmitted: (_) => _send(),
-                      ),
+                    AnimatedShow(
+                      show: _showReactions,
+                      duration: const Duration(milliseconds: 250),
+                      child: const _ReactionsRow(),
                     ),
-                    const SizedBox(width: 8.0),
-                    NamidaButton(
-                      minHeight: NamidaButton.kDefaultMinHeight * 1.25,
-                      minWidth: 64.0,
-                      icon: Broken.send_2,
-                      tooltip: () => lang.send,
-                      onTap: _send,
+                    Row(
+                      children: [
+                        Expanded(
+                          child: CustomTagTextField(
+                            controller: widget.textController,
+                            focusNode: _focusNode,
+                            hintText: lang.partyChatHint,
+                            labelText: '',
+                            maxLines: 1,
+                            onFieldSubmitted: (_) => _send(),
+                          ),
+                        ),
+                        const SizedBox(width: 8.0),
+                        NamidaButton(
+                          minHeight: _SubmitButton.kMinHeight,
+                          minWidth: _SubmitButton.kMinHeight,
+                          borderRadius: 16.0,
+                          colors: _showReactions ? NamidaButtonColors.saturated : NamidaButtonColors.normal,
+                          icon: Broken.like,
+                          tooltip: () => lang.partyReactions,
+                          onTap: () => setState(() => _showReactions = !_showReactions),
+                        ),
+                        const SizedBox(width: 8.0),
+                        NamidaButton(
+                          minHeight: _SubmitButton.kMinHeight,
+                          minWidth: 64.0,
+                          borderRadius: 16.0,
+                          icon: Broken.send_2,
+                          tooltip: () => lang.send,
+                          onTap: _send,
+                        ),
+                      ],
                     ),
                   ],
                 );
@@ -142,6 +167,56 @@ class _ChatBubble extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _ReactionsRow extends StatelessWidget {
+  const _ReactionsRow();
+
+  @override
+  Widget build(BuildContext context) {
+    return NContainer(
+      margin: const EdgeInsets.only(bottom: 8.0),
+      decoration: (colors) => BoxDecoration(
+        color: colors.card.withOpacityExt(0.6),
+        borderRadius: BorderRadius.circular(16.0.multipliedRadius),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: ObxO(
+              rx: settings.party.reactions,
+              builder: (context, _) => SmoothSingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 6.0, vertical: 4.0),
+                child: Row(
+                  children: settings.party
+                      .reactionsList()
+                      .map(
+                        (emoji) => NamidaInkWell(
+                          onTap: () => PartyController.inst.sendReaction(emoji),
+                          borderRadius: 14.0,
+                          padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 6.0),
+                          child: Text(
+                            emoji,
+                            style: const TextStyle(fontSize: 22.0),
+                          ),
+                        ),
+                      )
+                      .toFixedList(),
+                ),
+              ),
+            ),
+          ),
+          NamidaIconButton(
+            icon: Broken.edit_2,
+            iconSize: 18.0,
+            tooltip: () => lang.edit,
+            onPressed: _editReactions,
+          ),
+        ],
       ),
     );
   }

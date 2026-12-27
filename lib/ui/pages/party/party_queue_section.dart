@@ -1,7 +1,5 @@
 part of '../party_page.dart';
 
-const _kQueueItemExtent = 72.0;
-
 class _PartyQueueSection extends StatefulWidget {
   const _PartyQueueSection();
 
@@ -11,23 +9,29 @@ class _PartyQueueSection extends StatefulWidget {
 
 class _PartyQueueSectionState extends State<_PartyQueueSection> {
   final _currentId = 0.obs;
-  late final ScrollController _scrollController;
+  double _itemExtent = 0.0;
+  ScrollController? _scrollController;
 
   @override
   void initState() {
     super.initState();
-    final controller = PartyController.inst;
-    final state = controller.state;
-    _currentId.value = state.anchor.entryId;
-    _scrollController = ScrollController(initialScrollOffset: state.currentIndex.withMinimum(0) * _kQueueItemExtent);
-    controller.anchorTick.addListener(_onAnchorChanged);
+    _onAnchorChanged();
+    PartyController.inst.anchorTick.addListener(_onAnchorChanged);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _itemExtent = _QueueEntryTile.getExtent(context);
+    final currentIndex = PartyController.inst.state.currentIndex.withMinimum(0);
+    _scrollController ??= ScrollController(initialScrollOffset: currentIndex * _itemExtent);
   }
 
   @override
   void dispose() {
     PartyController.inst.anchorTick.removeListener(_onAnchorChanged);
     _currentId.close();
-    _scrollController.dispose();
+    _scrollController?.dispose();
     super.dispose();
   }
 
@@ -37,50 +41,44 @@ class _PartyQueueSectionState extends State<_PartyQueueSection> {
   Widget build(BuildContext context) {
     final controller = PartyController.inst;
     return _MyPermissionsBuilder(
-      builder: (context, me) => Column(
-        children: [
-          _NowPlayingCard(me: me),
-          Expanded(
-            child: ObxO(
-              rx: controller.queueTick,
-              builder: (context, _) {
-                final state = controller.state;
-                final entries = state.entries;
-                if (entries.isEmpty) {
-                  return Center(
-                    child: NamidaText(
-                      lang.partyQueueEmpty,
-                      style: NText.medium,
-                    ),
-                  );
-                }
-                final canControl = me != null && state.canControl(me);
-                final binder = controller.binder;
-                return NamidaScrollbar(
-                  controller: _scrollController,
-                  child: SuperSmoothListView.builder(
-                    controller: _scrollController,
-                    padding: const EdgeInsets.only(bottom: 8.0),
-                    itemExtent: _kQueueItemExtent,
-                    itemCount: entries.length,
-                    itemBuilder: (context, index) {
-                      final entry = entries[index];
-                      return _QueueEntryTile(
-                        key: ValueKey(entry.id),
-                        entry: entry,
-                        currentId: _currentId,
-                        addedBy: state.members[entry.by]?.name,
-                        isUnavailable: binder?.isUnavailable(entry) == true,
-                        canControl: canControl,
-                        canRemove: me != null && state.canEditEntry(me, entry),
-                      );
-                    },
-                  ),
+      builder: (context, me) => ObxO(
+        rx: controller.queueTick,
+        builder: (context, _) {
+          final state = controller.state;
+          final entries = state.entries;
+          if (entries.isEmpty) {
+            return Center(
+              child: NamidaText(
+                lang.partyQueueEmpty,
+                style: NText.medium,
+              ),
+            );
+          }
+          final canControl = me != null && state.canControl(me);
+          final binder = controller.binder;
+          return NamidaScrollbar(
+            controller: _scrollController,
+            child: SuperSmoothListView.builder(
+              controller: _scrollController,
+              padding: const EdgeInsets.symmetric(vertical: 8.0),
+              itemExtent: _itemExtent,
+              itemCount: entries.length,
+              itemBuilder: (context, index) {
+                final entry = entries[index];
+                return _QueueEntryTile(
+                  key: ValueKey(entry.id),
+                  entry: entry,
+                  currentId: _currentId,
+                  addedBy: state.members[entry.by]?.name,
+                  playable: binder?.playableOf(entry),
+                  isResolved: binder?.isBound == true,
+                  canControl: canControl,
+                  canRemove: me != null && state.canEditEntry(me, entry),
                 );
               },
             ),
-          ),
-        ],
+          );
+        },
       ),
     );
   }
@@ -104,192 +102,14 @@ class _MyPermissionsBuilder extends StatelessWidget {
   }
 }
 
-class _NowPlayingCard extends StatelessWidget {
-  final PartyMember? me;
-
-  const _NowPlayingCard({required this.me});
-
-  @override
-  Widget build(BuildContext context) {
-    final controller = PartyController.inst;
-    return NContainer(
-      margin: const EdgeInsets.all(12.0),
-      padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 10.0),
-      decoration: (colors) => BoxDecoration(
-        color: colors.card.withOpacityExt(0.6),
-        borderRadius: BorderRadius.circular(20.0.multipliedRadius),
-      ),
-      child: ObxO(
-        rx: controller.queueTick,
-        builder: (context, _) => ObxO(
-          rx: controller.anchorTick,
-          builder: (context, _) {
-            final state = controller.state;
-            final me = this.me;
-            final anchor = state.anchor;
-            final entry = state.currentEntry;
-            final canControl = me != null && entry != null && state.canControl(me);
-            final iconColor = canControl ? NColors.defaultIcon() : NColors.disabled;
-            return Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  children: [
-                    NIcon(
-                      entry == null || entry.isLocal ? Broken.musicnote : Broken.video_square,
-                      size: 22.0,
-                      color: NColors.defaultIcon(),
-                    ),
-                    const SizedBox(width: 12.0),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          NamidaText(
-                            entry == null ? lang.partyQueueEmpty : entry.title,
-                            style: NText.medium,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          if (entry != null && entry.artist.isNotEmpty)
-                            NamidaText(
-                              entry.artist,
-                              style: NText.small,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                        ],
-                      ),
-                    ),
-                    const _SyncStateChip(
-                      padding: EdgeInsetsDirectional.only(start: 8.0),
-                    ),
-                  ],
-                ),
-                _PositionBar(
-                  anchor: anchor,
-                  durationMS: entry?.durationMS ?? 0,
-                  enabled: canControl,
-                ),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    NamidaIconButton(
-                      icon: Broken.previous,
-                      iconSize: 24.0,
-                      iconColor: iconColor,
-                      tooltip: () => lang.previous,
-                      onPressed: canControl ? () => controller.sendCommand(const PartyMsg.previous()) : null,
-                    ),
-                    const SizedBox(width: 8.0),
-                    NamidaIconButton(
-                      icon: anchor.playing ? Broken.pause : Broken.play,
-                      iconSize: 32.0,
-                      iconColor: iconColor,
-                      onPressed: canControl ? () => controller.sendCommand(anchor.playing ? const PartyMsg.pause() : const PartyMsg.play()) : null,
-                    ),
-                    const SizedBox(width: 8.0),
-                    NamidaIconButton(
-                      icon: Broken.next,
-                      iconSize: 24.0,
-                      iconColor: iconColor,
-                      tooltip: () => lang.next,
-                      onPressed: canControl ? () => controller.sendCommand(const PartyMsg.next()) : null,
-                    ),
-                  ],
-                ),
-              ],
-            );
-          },
-        ),
-      ),
-    );
-  }
-}
-
-class _PositionBar extends StatefulWidget {
-  final PartyAnchor anchor;
-  final int durationMS;
-  final bool enabled;
-
-  const _PositionBar({
-    required this.anchor,
-    required this.durationMS,
-    required this.enabled,
-  });
-
-  @override
-  State<_PositionBar> createState() => _PositionBarState();
-}
-
-class _PositionBarState extends State<_PositionBar> {
-  Timer? _timer;
-  double? _draggingMS;
-
-  @override
-  void initState() {
-    super.initState();
-    _refreshTimer();
-  }
-
-  @override
-  void didUpdateWidget(covariant _PositionBar oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.anchor.playing != widget.anchor.playing) _refreshTimer();
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
-
-  void _refreshTimer() {
-    if (!widget.anchor.playing) {
-      _timer?.cancel();
-      _timer = null;
-      return;
-    }
-    _timer ??= Timer.periodic(const Duration(seconds: 1), (_) => setState(() {}));
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final durationMS = widget.durationMS;
-    final maxMS = durationMS > 0 ? durationMS.toDouble() : 1.0;
-    final positionMS = _draggingMS ?? widget.anchor.positionAt(PartyController.inst.nowMS()).toDouble().clampDouble(0.0, maxMS);
-    final textStyle = NText.small.of(context);
-    return Row(
-      children: [
-        Text(
-          positionMS.round().milliSecondsLabel,
-          style: textStyle,
-        ),
-        Expanded(
-          child: Slider.adaptive(
-            max: maxMS,
-            value: positionMS,
-            onChanged: widget.enabled && durationMS > 0 ? (value) => setState(() => _draggingMS = value) : null,
-            onChangeEnd: (value) {
-              PartyController.inst.sendCommand(PartyMsg.seek(value.round()));
-              setState(() => _draggingMS = null);
-            },
-          ),
-        ),
-        Text(
-          durationMS.milliSecondsLabel,
-          style: textStyle,
-        ),
-      ],
-    );
-  }
-}
-
 class _QueueEntryTile extends StatelessWidget {
   final PartyEntry entry;
   final RxBase<int> currentId;
   final String? addedBy;
-  final bool isUnavailable;
+
+  /// what plays here for this entry, null when this device has nothing for it.
+  final Playable? playable;
+  final bool isResolved;
   final bool canControl;
   final bool canRemove;
 
@@ -298,39 +118,29 @@ class _QueueEntryTile extends StatelessWidget {
     required this.entry,
     required this.currentId,
     required this.addedBy,
-    required this.isUnavailable,
+    required this.playable,
+    required this.isResolved,
     required this.canControl,
     required this.canRemove,
   });
 
+  static const _kTextLinesHeight = 52.0;
+  static const _kVerticalInsets = 20.0;
+
+  static double getExtent(BuildContext context) => MediaQuery.textScalerOf(context).scale(_kTextLinesHeight) + _kVerticalInsets;
+
   @override
   Widget build(BuildContext context) {
-    final addedBy = this.addedBy;
     final artist = entry.artist;
-    final subtitle = addedBy == null
-        ? artist
-        : artist.isEmpty
-        ? lang.partyAddedBy(name: addedBy)
-        : '$artist  •  ${lang.partyAddedBy(name: addedBy)}';
+    final isUnavailable = isResolved && playable == null;
+    final isApproximate = entry.fallbackApproximate;
+    final thumbnailSize = getExtent(context) - _kVerticalInsets;
     final content = Row(
       children: [
-        NIcon(
-          entry.isLocal ? Broken.musicnote : Broken.video_square,
-          size: 20.0,
-          color: NColors.defaultIcon(),
+        _EntryThumbnail(
+          playable: playable,
+          size: thumbnailSize,
         ),
-        if (entry.fallbackApproximate)
-          NamidaTooltip(
-            message: () => lang.partyApproximateMatch,
-            child: const Padding(
-              padding: EdgeInsets.only(left: 4.0),
-              child: Icon(
-                Broken.info_circle,
-                size: 14.0,
-                color: Colors.orange,
-              ),
-            ),
-          ),
         const SizedBox(width: 12.0),
         Expanded(
           child: Column(
@@ -343,25 +153,28 @@ class _QueueEntryTile extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
-              if (subtitle.isNotEmpty)
+              if (artist.isNotEmpty)
                 NamidaText(
-                  subtitle,
+                  artist,
                   style: NText.small,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
-              if (isUnavailable)
-                NamidaText(
-                  lang.partyUnavailableHere,
-                  style: const NText(.small, size: .s11),
-                  color: NColors.fixed(Colors.orange),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+              if (addedBy != null || isUnavailable || isApproximate)
+                _EntryInfoLine(
+                  addedBy: addedBy,
+                  isUnavailable: isUnavailable,
+                  isApproximate: isApproximate,
                 ),
             ],
           ),
         ),
         const SizedBox(width: 8.0),
+        if (isUnavailable && canControl)
+          ObxO(
+            rx: currentId,
+            builder: (context, currentId) => currentId == entry.id ? const _UnavailableEntryPlayButton() : const SizedBox(),
+          ),
         NamidaText(
           entry.durationMS.milliSecondsLabel,
           style: NText.small,
@@ -372,20 +185,130 @@ class _QueueEntryTile extends StatelessWidget {
             iconSize: 20.0,
             tooltip: () => lang.remove,
             onPressed: () => PartyController.inst.sendCommand(PartyMsg.remove([entry.id])),
-          ),
+          )
+        else
+          const SizedBox(width: 12.0),
       ],
     );
-    const currentColor = NColors(.primary, opacity: 0.15);
     return ObxO(
       rx: currentId,
       builder: (context, currentId) => NamidaInkWell(
-        borderRadius: 12.0,
-        margin: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 2.0),
-        padding: const EdgeInsets.symmetric(horizontal: 12.0),
-        bgColor: currentId == entry.id ? currentColor : null,
+        animationDurationMS: 200,
+        borderRadius: 14.0,
+        margin: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 3.0),
+        padding: const EdgeInsets.only(left: 7.0),
+        bgColor: currentId == entry.id ? NColors.secondaryContainer : const NColors(.card, opacity: 0.4),
         onTap: canControl ? () => PartyController.inst.sendCommand(PartyMsg.skip(entry.id)) : null,
         child: content,
       ),
+    );
+  }
+}
+
+class _EntryThumbnail extends StatelessWidget {
+  final Playable? playable;
+  final double size;
+
+  const _EntryThumbnail({
+    required this.playable,
+    required this.size,
+  });
+
+  static const _kBorderRadius = 9.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final playable = this.playable;
+    if (playable is YoutubeID) {
+      return YoutubeThumbnail(
+        key: ValueKey(playable.id),
+        videoId: playable.id,
+        width: size,
+        height: size,
+        borderRadius: _kBorderRadius,
+        isImportantInCache: false,
+        type: ThumbnailType.video,
+      );
+    }
+    final track = playable is Selectable ? playable.track : null;
+    return ArtworkWidget(
+      key: ValueKey(track),
+      track: track,
+      path: track?.pathToImage,
+      thumbnailSize: size,
+      forceSquared: true,
+      borderRadius: _kBorderRadius,
+      forceDummyArtwork: track == null,
+    );
+  }
+}
+
+class _EntryInfoLine extends StatelessWidget {
+  final String? addedBy;
+  final bool isUnavailable;
+  final bool isApproximate;
+
+  const _EntryInfoLine({
+    required this.addedBy,
+    required this.isUnavailable,
+    required this.isApproximate,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final addedBy = this.addedBy;
+    return Text.rich(
+      TextSpan(
+        children: [
+          if (isApproximate)
+            WidgetSpan(
+              alignment: PlaceholderAlignment.middle,
+              child: NamidaTooltip(
+                message: () => lang.partyApproximateMatch,
+                child: const Padding(
+                  padding: EdgeInsets.only(right: 4.0),
+                  child: Icon(
+                    Broken.info_circle,
+                    size: 12.0,
+                    color: Colors.orange,
+                  ),
+                ),
+              ),
+            ),
+          if (addedBy != null) TextSpan(text: lang.partyAddedBy(name: addedBy)),
+          if (isUnavailable)
+            TextSpan(
+              text: addedBy == null ? lang.partyUnavailableHere : '  •  ${lang.partyUnavailableHere}',
+              style: const TextStyle(color: Colors.orange),
+            ),
+        ],
+      ),
+      style: NText.small.of(context).copyWith(fontSize: 11.0),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
+  }
+}
+
+/// the miniplayer can't show a track this device doesn't have, so the party is controlled from here meanwhile.
+class _UnavailableEntryPlayButton extends StatelessWidget {
+  const _UnavailableEntryPlayButton();
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = PartyController.inst;
+    return ObxO(
+      rx: controller.anchorTick,
+      builder: (context, _) {
+        final isPlaying = controller.state.anchor.playing;
+        final command = isPlaying ? const PartyMsg.pause() : const PartyMsg.play();
+        return NamidaIconButton(
+          icon: isPlaying ? Broken.pause : Broken.play,
+          iconSize: 22.0,
+          tooltip: () => isPlaying ? lang.pause : lang.play,
+          onPressed: () => controller.sendCommand(command),
+        );
+      },
     );
   }
 }

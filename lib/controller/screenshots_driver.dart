@@ -609,6 +609,8 @@ class ScreenshotsDriver {
         const NamidaPartyPage().navigate();
       case 'partyReact':
         await _party.react(step);
+      case 'partyLeave':
+        await _party.leave();
       case 'trackDialog':
         final track = _resolveTrack(step);
         NamidaDialogs.inst.showTrackDialog(track, source: QueueSource.allTracks);

@@ -31,9 +31,17 @@ void main() {
   test('parseRoomCode', () {
     expect(PartyController.parseRoomCode('j8aa8ul4'), 'J8AA8UL4');
     expect(PartyController.parseRoomCode(' J8AA8UL4\n'), 'J8AA8UL4');
+    expect(PartyController.parseRoomCode('j8aa 8ul4'), 'J8AA8UL4');
     for (final text in ['', 'J8AA8UL', 'J8AA8UL44', 'J8AA8UL0', 'J8AA-UL4']) {
       expect(PartyController.parseRoomCode(text), isNull, reason: text);
     }
+  });
+
+  test('formatRoomCode', () {
+    expect(PartyController.formatRoomCode('J8AA8UL4'), 'J8AA 8UL4');
+    expect(PartyController.formatRoomCode('J8A'), 'J8A');
+    expect(PartyController.formatRoomCode(''), '');
+    expect(PartyController.parseInvite(PartyController.formatRoomCode('J8AA8UL4'))?.code, 'J8AA8UL4');
   });
 
   group('parseServerAddress', () {

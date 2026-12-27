@@ -15,6 +15,7 @@ import 'package:youtipie/class/stream_info_item/stream_info_item.dart';
 
 import 'package:namida/class/track.dart';
 import 'package:namida/controller/logs_controller.dart';
+import 'package:namida/controller/miniplayer_controller.dart';
 import 'package:namida/controller/navigator_controller.dart';
 import 'package:namida/controller/party/party_connection.dart';
 import 'package:namida/controller/party/party_host.dart';
@@ -28,6 +29,8 @@ import 'package:namida/controller/playlist_controller.dart';
 import 'package:namida/controller/settings_controller.dart';
 import 'package:namida/controller/sync_manager/sync_manager.dart';
 import 'package:namida/core/constants.dart';
+import 'package:namida/core/dimensions.dart';
+import 'package:namida/core/enums.dart';
 import 'package:namida/core/extensions.dart';
 import 'package:namida/core/icon_fonts/broken_icons.dart';
 import 'package:namida/core/translations/language.dart';
@@ -61,9 +64,6 @@ class PartyController implements PartyConnectionListener, PartyHostDelegate, Par
   /// the listing is only built when a device on the network asks for it, so it can always be fresh.
   static const _lanRelayConfig = PartyRelayConfig(maxRoomsTotal: 1, directoryRefreshInterval: Duration.zero);
 
-  /// an invite opened from outside the app, waiting for the party page to pick it up.
-  final pendingInvite = Rxn<String>();
-
   /// true from the moment a room is being joined until it is left.
   final isActive = false.obs;
   final status = PartyConnectionStatus.closed.obs;
@@ -81,6 +81,9 @@ class PartyController implements PartyConnectionListener, PartyHostDelegate, Par
   /// what played in the last party, in order. kept after leaving so it can be saved.
   List<PartyEntry> get playedHistory => _playedHistory;
   final _playedHistory = <PartyEntry>[];
+
+  String get playedRoomName => _playedRoomName;
+  String _playedRoomName = '';
 
   // -- bumped when the matching part of [state] changes
   final infoTick = 0.obs;
@@ -192,10 +195,21 @@ class PartyController implements PartyConnectionListener, PartyHostDelegate, Par
   static final _roomCodeRegex = RegExp(r'^[A-Z2-9]{8}$');
   static final _portRegex = RegExp(r'^\d{1,5}$');
 
-  /// uppercased, null when [text] isn't a room code.
+  /// uppercased, null when [text] isn't a room code. also reads what [formatRoomCode] shows.
   static String? parseRoomCode(String text) {
-    final code = text.trim().toUpperCase();
+    final code = text.trim().replaceAll(' ', '').toUpperCase();
     return _roomCodeRegex.hasMatch(code) ? code : null;
+  }
+
+  static const _roomCodeLength = 8;
+
+  /// two groups, easier to read out.
+  static String formatRoomCode(String code) {
+    if (code.length != _roomCodeLength) return code;
+    const middle = _roomCodeLength ~/ 2;
+    final firstHalf = code.substring(0, middle);
+    final secondHalf = code.substring(middle);
+    return '$firstHalf $secondHalf';
   }
 
   /// a local host's ip typed instead of an invite, with an optional port. the code is asked separately.
@@ -251,19 +265,15 @@ class PartyController implements PartyConnectionListener, PartyHostDelegate, Par
     settings.party.recentRooms.update((stored) => stored.removeWhere((e) => e['c'] == room.code && e['s'] == room.server.toString()));
   }
 
-  Future<void> rejoin(PartyRoomMemory room, {required bool listening}) async {
-    await _startSession(() async {
-      _seedWithPlayerQueue = false;
-      await _connect(
-        server: room.server,
-        code: room.code,
-        token: room.token,
-        password: null,
-        listening: listening,
-        isNewRoom: false,
-      );
-      return null;
-    });
+  /// see [_join].
+  Future<String?> rejoin(PartyRoomMemory room, {required bool listening}) {
+    return _join(
+      server: room.server,
+      code: room.code,
+      token: room.token,
+      password: null,
+      listening: listening,
+    );
   }
 
   /// closes a room we host from outside of it, used to free a slot when the rooms limit is hit.
@@ -277,14 +287,15 @@ class PartyController implements PartyConnectionListener, PartyHostDelegate, Par
 
   // ------------------------------------------------------------ create / join / leave
 
-  static const _kAlreadyInParty = 'already_in_party';
+  static const kAlreadyInPartyError = 'already_in_party';
+  static const kBadPasswordError = 'bad_password';
 
   bool _isStarting = false;
   Future<void>? _previousSessionEnding;
 
   /// one party at a time. returns a relay error code on failure.
   Future<String?> _startSession(Future<String?> Function() start) async {
-    if (isActive.value || _isStarting) return _kAlreadyInParty;
+    if (isActive.value || _isStarting) return kAlreadyInPartyError;
     _isStarting = true;
     try {
       await _previousSessionEnding;
@@ -397,20 +408,48 @@ class PartyController implements PartyConnectionListener, PartyHostDelegate, Par
     });
   }
 
-  Future<void> joinRoom({Uri? server, required String code, String? password, required bool listening}) async {
-    await _startSession(() async {
+  /// see [_join].
+  Future<String?> joinRoom({required Uri server, required String code, String? password, required bool listening}) {
+    return _join(
+      server: server,
+      code: code,
+      token: null,
+      password: password,
+      listening: listening,
+    );
+  }
+
+  Completer<String?>? _joinCompleter;
+
+  /// completes once the room lets us in or we leave before that, with a relay error code if it refused us.
+  Future<String?> _join({
+    required Uri server,
+    required String code,
+    required String? token,
+    required String? password,
+    required bool listening,
+  }) async {
+    final joinCompleter = Completer<String?>();
+    final startError = await _startSession(() async {
+      _joinCompleter = joinCompleter;
       _seedWithPlayerQueue = false;
-      final relayServer = server ?? defaultServer;
       await _connect(
-        server: relayServer,
-        code: code.toUpperCase(),
-        token: null,
+        server: server,
+        code: code,
+        token: token,
         password: password,
         listening: listening,
         isNewRoom: false,
       );
       return null;
     });
+    if (startError != null) return startError;
+    return joinCompleter.future;
+  }
+
+  void _completeJoin([String? error]) {
+    _joinCompleter?.completeIfWasnt(error);
+    _joinCompleter = null;
   }
 
   /// [isNewRoom] means we just created it, so there is no state anywhere yet.
@@ -434,7 +473,6 @@ class PartyController implements PartyConnectionListener, PartyHostDelegate, Par
     _code = code;
     isListening.value = listening;
     isActive.value = true;
-    _playedHistory.clear();
     for (final key in _ownCrossfadeKeys) {
       key.addListener(_pushOwnCrossfade);
     }
@@ -480,6 +518,7 @@ class PartyController implements PartyConnectionListener, PartyHostDelegate, Par
   /// state is reset before [isActive] drops, so a party started right after never sees this one's leftovers.
   Future<void> _cleanup() async {
     _connection = null;
+    _completeJoin();
     _summaryTimer?.cancel();
     _summaryTimer = null;
     _lastSummaryMS = 0;
@@ -733,6 +772,7 @@ class PartyController implements PartyConnectionListener, PartyHostDelegate, Par
     if (entry == null || _playedHistory.lastOrNull?.id == entry.id) return;
     if (_playedHistory.length >= PartyLimits.maxEntries) _playedHistory.removeAt(0);
     _playedHistory.add(entry);
+    _playedRoomName = _state.roomName;
   }
 
   void _pushSummary({bool force = false}) {
@@ -837,6 +877,8 @@ class PartyController implements PartyConnectionListener, PartyHostDelegate, Par
     final binder = PartyPlayerBinder(_state, this);
     _binder = binder;
     await binder.bind(listening: isListening.value);
+    // -- the ui shows what plays here for each entry
+    queueTick.value++;
   }
 
   // ------------------------------------------------------------ PartyBinderDelegate
@@ -872,6 +914,8 @@ class PartyController implements PartyConnectionListener, PartyHostDelegate, Par
 
   @override
   void onWelcome(PartyWelcome welcome) {
+    final isFirstWelcome = _myN == 0;
+    if (isFirstWelcome) _playedHistory.clear();
     _myN = welcome.n;
     _hostN = welcome.hostN;
     _hostOnline = welcome.hostOnline;
@@ -884,6 +928,7 @@ class PartyController implements PartyConnectionListener, PartyHostDelegate, Par
     // -- the relay sends both again to whoever is host
     _clearHostOnlyState();
     infoTick.value++;
+    _completeJoin();
 
     if (isHost) {
       _becomeHost(isFirstWelcome: _host == null);
@@ -1050,8 +1095,34 @@ class PartyController implements PartyConnectionListener, PartyHostDelegate, Par
 
   @override
   void onJoinRequest(String requestId, String name, String deviceId) {
-    _joinRequests[requestId] = PartyJoinRequest(requestId, name, deviceId);
+    final request = PartyJoinRequest(requestId, name, deviceId);
+    _joinRequests[requestId] = request;
     requestsTick.value++;
+    if (!_isPartyPageVisible()) _notifyJoinRequest(request);
+  }
+
+  static bool _isPartyPageVisible() {
+    if (NamidaNavigator.inst.currentRoute?.route != RouteType.PAGE_party) return false;
+    if (Dimensions.inst.miniplayerIsWideScreen) return true;
+    final miniplayerController = MiniPlayerController.inst;
+    final isYTPlayerExpanded = miniplayerController.ytMiniplayerKey.currentState?.isExpanded == true;
+    return miniplayerController.isMinimized && !isYTPlayerExpanded;
+  }
+
+  SnackbarController? _joinRequestSnackbar;
+
+  void _notifyJoinRequest(PartyJoinRequest request) {
+    _joinRequestSnackbar?.close();
+    _joinRequestSnackbar = snackyy(
+      icon: Broken.user_add,
+      title: lang.partyJoinRequests,
+      message: request.name,
+      displayDuration: SnackDisplayDuration.tutorial,
+      button: SnackbarButton(
+        text: lang.accept,
+        function: () => answerJoinRequest(request.id, true),
+      ),
+    );
   }
 
   @override
@@ -1133,12 +1204,14 @@ class PartyController implements PartyConnectionListener, PartyHostDelegate, Par
   @override
   void onFatal(String code, Map<String, dynamic> details) {
     final wasActive = isActive.value;
+    final wasJoining = _joinCompleter != null;
     if (_isGoneForGood(code)) {
       final memory = _currentRoomMemory();
       if (memory != null) forgetRoom(memory);
     }
+    _completeJoin(code);
     _endSession();
-    if (!wasActive) return;
+    if (!wasActive || wasJoining) return;
     snackyy(
       icon: Broken.warning_2,
       title: lang.partyListeningParty,
@@ -1159,7 +1232,7 @@ class PartyController implements PartyConnectionListener, PartyHostDelegate, Par
       'version_mismatch' => lang.versionMismatchMakeSureBothAppsAreOnTheSameVersion,
       'not_found' => lang.partyNotFound,
       'full' => lang.partyFull,
-      'bad_password' => lang.partyWrongPassword,
+      kBadPasswordError => lang.partyWrongPassword,
       'rejected' => lang.partyJoinRejected,
       'locked' => lang.partyLocked,
       'host_offline' => lang.partyHostOffline,

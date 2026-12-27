@@ -97,7 +97,8 @@ class PartyPlayerBinder implements PartyStateListener, PartyPlayerGate {
   @override
   int get crossfadeMS => state.crossfadeMS;
 
-  bool isUnavailable(PartyEntry entry) => _unavailableIds.contains(entry.id);
+  /// the local tracks are only known after this, see [playableOf].
+  bool get isBound => _bound;
 
   // ------------------------------------------------------------
 
@@ -217,16 +218,22 @@ class PartyPlayerBinder implements PartyStateListener, PartyPlayerGate {
     );
   }
 
-  /// null when this device can't play it, its id lands in [_unavailableIds].
-  Playable? _resolve(PartyEntry entry) {
+  /// null when this device can't play it.
+  Playable? playableOf(PartyEntry entry) {
     final ytId = entry.ytId;
     if (ytId != null) return YoutubeID(id: ytId, playlistID: null);
     final local = _localIndex[entry.fingerprint];
     if (local != null) return local;
     final fallback = entry.fallbackYtId;
     if (fallback != null) return YoutubeID(id: fallback, playlistID: null);
-    _unavailableIds.add(entry.id);
     return null;
+  }
+
+  /// [playableOf], the id of an entry without one lands in [_unavailableIds].
+  Playable? _resolve(PartyEntry entry) {
+    final playable = playableOf(entry);
+    if (playable == null) _unavailableIds.add(entry.id);
+    return playable;
   }
 
   int _playerIndexOf(int entryId) {

@@ -1022,8 +1022,7 @@ class NamidaReceiveIntentManager {
         }
         if (NowPlayingBroadcaster.inst.handleDiscordAuthRedirect(link)) return;
         if (PartyController.parseInvite(link) != null) {
-          PartyController.inst.pendingInvite.value = link;
-          _runAfterNextFrame(() => const NamidaPartyPage().navigate());
+          _runAfterNextFrame(() => NamidaPartyPage.openInvite(link));
           return;
         }
       }

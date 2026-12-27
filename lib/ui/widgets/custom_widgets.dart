@@ -9554,7 +9554,13 @@ class NamidaToggleCard extends StatelessWidget {
   final bool halfActive;
   final VoidCallback? onTap;
   final EdgeInsetsGeometry? padding;
+
+  /// of the icon alone, see [titleIconSize].
   final double iconSize;
+
+  /// of the icon above the title.
+  final double? titleIconSize;
+  final NTextSize titleSize;
   final bool dense;
   final MainAxisAlignment mainAxisAlignment;
 
@@ -9568,6 +9574,8 @@ class NamidaToggleCard extends StatelessWidget {
     required this.onTap,
     this.padding,
     this.iconSize = 20.0,
+    this.titleIconSize,
+    this.titleSize = .s12,
     this.dense = false,
     this.mainAxisAlignment = MainAxisAlignment.start,
   });
@@ -9595,7 +9603,7 @@ class NamidaToggleCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final defaultPadding = dense ? _kDensePadding : _kPadding;
     final padding = this.padding ?? defaultPadding;
-    final titleIconSize = dense ? 18.0 : 22.0;
+    final titleIconSize = this.titleIconSize ?? (dense ? 18.0 : 22.0);
     final titleIconGap = dense ? 3.0 : 4.0;
     final colors = NColorsData.targetOf(context);
     final tileOpacity = context.isDarkMode ? 0.02 : 0.08;
@@ -9634,7 +9642,7 @@ class NamidaToggleCard extends StatelessWidget {
                 ],
                 NamidaText(
                   title,
-                  style: const NText(.small, size: .s12),
+                  style: NText(.small, size: titleSize),
                   textAlign: TextAlign.center,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
