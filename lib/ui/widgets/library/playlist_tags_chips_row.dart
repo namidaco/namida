@@ -18,6 +18,7 @@ class PlaylistTagsChipsRow extends StatelessWidget {
   final EdgeInsetsGeometry padding;
   final void Function({required bool shuffle})? onPlay;
   final List<NamidaPopupItem> Function()? extraMenuItems;
+  final bool showWhenEmpty;
 
   const PlaylistTagsChipsRow({
     super.key,
@@ -25,6 +26,7 @@ class PlaylistTagsChipsRow extends StatelessWidget {
     this.padding = EdgeInsets.zero,
     this.onPlay,
     this.extraMenuItems,
+    this.showWhenEmpty = false,
   });
 
   List<NamidaPopupItem> _buildMenuItems() {
@@ -72,7 +74,7 @@ class PlaylistTagsChipsRow extends StatelessWidget {
         final chips = filter.computeChips();
         final isActive = filter.isActive;
         final savedSelections = isActive ? const <PlaylistTagsSelection>[] : filter.savedSelections;
-        if (chips.isEmpty && savedSelections.isEmpty) return const SizedBox();
+        if (!showWhenEmpty && chips.isEmpty && savedSelections.isEmpty) return const SizedBox();
         final savedCount = savedSelections.length;
         return Padding(
           padding: padding,

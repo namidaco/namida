@@ -216,6 +216,7 @@ class _SettingsController extends _SettingsKeysWriter {
   late final artistAlbumsSort = _key<GroupSortType?>('artistAlbumsSort', null, codec: GroupSortType.values.asCodec());
   late final artistAlbumsSortReversed = _key('artistAlbumsSortReversed', false);
   late final playlistsGroupByTags = _key('playlistsGroupByTags', false);
+  late final playlistsCompactLayout = _key('playlistsCompactLayout', false);
   late final ytPlaylistSort = _keyEnum('ytPlaylistSort', GroupSortType.modifiedDate, GroupSortType.values);
   late final ytPlaylistSortReversed = _key('ytPlaylistSortReversed', true);
   late final indexMinDurationInSec = _key('indexMinDurationInSec', 5, sync: false);

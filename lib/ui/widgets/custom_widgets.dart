@@ -5042,32 +5042,52 @@ class NamidaSelectableAutoLinkText extends StatelessWidget {
 
 class DefaultPlaylistCard extends StatelessWidget {
   final Color colorScheme;
+  final bool outlined;
   final IconData icon;
   final String title;
   final String text;
   final double? width;
   final bool displayLoadingIndicator;
+  final Widget? trailing;
   final void Function()? onTap;
 
   const DefaultPlaylistCard({
     super.key,
     required this.colorScheme,
+    this.outlined = false,
     required this.icon,
     required this.title,
     this.text = '',
     this.width,
     this.displayLoadingIndicator = false,
+    this.trailing,
     this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
     final colors = NColorsData.of(context);
+    final trailing = this.trailing;
+    final bgColor = Color.alphaBlend(colorScheme.withOpacityExt(0.04), colors.card);
     return NamidaInkWell(
       borderRadius: 12.0,
-      bgColor: NColors.fixed(Color.alphaBlend(colorScheme.withOpacityExt(0.04), colors.card)),
+      bgColor: NColors.fixed(outlined ? bgColor.withOpacityExt(bgColor.a * 0.5) : bgColor),
+      decoration: outlined
+          ? BoxDecoration(
+              border: Border.all(
+                color: colorScheme.withOpacityExt(0.25),
+              ),
+            )
+          : const BoxDecoration(),
       onTap: onTap,
-      padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 12.0),
+      padding: trailing == null
+          ? const EdgeInsets.symmetric(horizontal: 12.0, vertical: 12.0)
+          : const EdgeInsetsDirectional.only(
+              start: 12.0,
+              end: 6.0,
+              top: 6.0,
+              bottom: 6.0,
+            ),
       child: Row(
         children: [
           Icon(
@@ -5085,14 +5105,18 @@ class DefaultPlaylistCard extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 6.0),
-          displayLoadingIndicator
-              ? const LoadingIndicator()
-              : NamidaText(
-                  text,
-                  style: NText.medium,
-                  color: NColors.fixed(Color.alphaBlend(colorScheme.withOpacityExt(0.12), NText.medium.of(context).color!)),
-                ),
-          const SizedBox(width: 2.0),
+          if (trailing != null)
+            trailing
+          else ...[
+            displayLoadingIndicator
+                ? const LoadingIndicator()
+                : NamidaText(
+                    text,
+                    style: NText.medium,
+                    color: NColors.fixed(Color.alphaBlend(colorScheme.withOpacityExt(0.12), NText.medium.of(context).color!)),
+                  ),
+            const SizedBox(width: 2.0),
+          ],
         ],
       ),
     );

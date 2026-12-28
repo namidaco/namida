@@ -243,6 +243,15 @@ class _PlaylistsPageState extends State<PlaylistsPage> with TickerProviderStateM
                 value: importServerPlaylists,
               ),
             ),
+            ObxO(
+              rx: settings.playlistsCompactLayout,
+              builder: (context, isCompact) => CustomSwitchListTile(
+                icon: Broken.element_3,
+                title: lang.compactLayout,
+                onChanged: (isTrue) => settings.playlistsCompactLayout.save(!isTrue),
+                value: isCompact,
+              ),
+            ),
           ],
         ),
       ),
@@ -313,9 +322,12 @@ class _PlaylistsPageState extends State<PlaylistsPage> with TickerProviderStateM
   final _playlistsSliverKey = GlobalKey();
   ScrollController? _dialogScrollController;
 
+  void _onLayoutChange() => setState(() {});
+
   @override
   void initState() {
     super.initState();
+    settings.playlistsCompactLayout.addListener(_onLayoutChange);
     final createdNameRx = widget.createdNameRx;
     if (createdNameRx != null) {
       _dialogScrollController = NamidaScrollController.create();
@@ -325,6 +337,7 @@ class _PlaylistsPageState extends State<PlaylistsPage> with TickerProviderStateM
 
   @override
   void dispose() {
+    settings.playlistsCompactLayout.removeListener(_onLayoutChange);
     _selection.dispose();
     _isSelecting.close();
     _selectionFocusNode.dispose();
@@ -386,6 +399,19 @@ class _PlaylistsPageState extends State<PlaylistsPage> with TickerProviderStateM
         selected: isGrouped,
         onTap: () => settings.playlistsGroupByTags.save(!isGrouped),
       ),
+      if (settings.playlistsCompactLayout.value) ...[
+        NamidaPopupItem(
+          icon: Broken.task_square,
+          title: lang.selectPlaylists,
+          selected: _isSelecting.value,
+          onTap: _toggleSelecting,
+        ),
+        NamidaPopupItem(
+          icon: Broken.edit_2,
+          title: lang.enableReordering,
+          onTap: _toggleReordering,
+        ),
+      ],
     ];
   }
 
@@ -401,6 +427,8 @@ class _PlaylistsPageState extends State<PlaylistsPage> with TickerProviderStateM
     final tracksToAdd = widget.tracksToAdd;
     final isInsideDialog = tracksToAdd != null;
     final enableHero = !isInsideDialog;
+    final isCompact = !isInsideDialog && settings.playlistsCompactLayout.value;
+    final isExpanded = !isInsideDialog && !isCompact;
     const libraryTab = LibraryTab.playlists;
     final isScrolledToTop = libraryTab.scrollPosition <= 0;
     final enableTopSectionHero = enableHero && isScrolledToTop; // -- flights aren't clipped, cards partially scrolled away would cover the filter bar
@@ -475,7 +503,7 @@ class _PlaylistsPageState extends State<PlaylistsPage> with TickerProviderStateM
                     slivers: [
                       if (!isInsideDialog) const SliverToBoxAdapter(child: listHeader),
 
-                      if (!isInsideDialog)
+                      if (isExpanded)
                         SliverToBoxAdapter(
                           child: NamidaHero(
                             enabled: enableTopSectionHero,
@@ -552,7 +580,7 @@ class _PlaylistsPageState extends State<PlaylistsPage> with TickerProviderStateM
                             ),
                           ),
                         ),
-                      const SliverPadding(padding: EdgeInsets.only(top: 6.0)),
+                      if (!isCompact) const SliverPadding(padding: EdgeInsets.only(top: 6.0)),
 
                       /// Default Playlists.
                       if (!isInsideDialog)
@@ -563,6 +591,58 @@ class _PlaylistsPageState extends State<PlaylistsPage> with TickerProviderStateM
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
                                 SizedBox(height: defaultCardHorizontalPadding * 0.5),
+                                if (isCompact) ...[
+                                  Row(
+                                    children: [
+                                      SizedBox(width: defaultCardHorizontalPadding),
+                                      Expanded(
+                                        child: NamidaHero(
+                                          enabled: enableTopSectionHero,
+                                          tag: 'DPC_smartplaylists',
+                                          child: ObxO(
+                                            rx: SmartPlaylistsController.inst.smartPlaylistsList,
+                                            builder: (context, smartPlaylists) => DefaultPlaylistCard(
+                                              colorScheme: Colors.deepPurple.shade300,
+                                              icon: Broken.magicpen,
+                                              title: lang.smartPlaylists,
+                                              text: smartPlaylists.length.formatDecimal(),
+                                              onTap: const SmartPlaylistsPage().navigate,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      SizedBox(width: defaultCardHorizontalPaddingCenter),
+                                      Expanded(
+                                        child: NamidaHero(
+                                          enabled: enableTopSectionHero,
+                                          tag: 'DPC_add',
+                                          child: DefaultPlaylistCard(
+                                            colorScheme: Colors.grey,
+                                            outlined: true,
+                                            icon: Broken.add,
+                                            title: lang.add,
+                                            onTap: _onAddPlaylistsTap,
+                                            trailing: NamidaTooltip(
+                                              message: () => lang.configure,
+                                              child: NamidaInkWell(
+                                                borderRadius: 10.0,
+                                                padding: const EdgeInsets.all(8.0),
+                                                onTap: _onPlaylistButtonConfigTap,
+                                                child: NIcon(
+                                                  Broken.setting_4,
+                                                  size: 20.0,
+                                                  color: NColors.defaultIcon(),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      SizedBox(width: defaultCardHorizontalPadding),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 12.0),
+                                ],
                                 Row(
                                   children: [
                                     SizedBox(width: defaultCardHorizontalPadding),
@@ -652,7 +732,7 @@ class _PlaylistsPageState extends State<PlaylistsPage> with TickerProviderStateM
                             ),
                           ),
                         ),
-                      if (!isInsideDialog) ...[
+                      if (isExpanded) ...[
                         const SliverPadding(padding: EdgeInsets.only(top: 10.0)),
                         SliverToBoxAdapter(
                           child: ObxO(
@@ -771,6 +851,13 @@ class _PlaylistsPageState extends State<PlaylistsPage> with TickerProviderStateM
                             padding: const EdgeInsets.only(bottom: 8.0),
                             onPlay: _playFiltered,
                             extraMenuItems: isInsideDialog ? null : _buildTagsMenuItems,
+                            showWhenEmpty: isCompact,
+                          ),
+                        ),
+                      if (_isReordering && isCompact)
+                        PinnedHeaderSliver(
+                          child: _ReorderingBar(
+                            onClose: _toggleReordering,
                           ),
                         ),
                       if (!_isReordering && !isInsideDialog)
@@ -1820,13 +1907,11 @@ class _TagSectionSelectButton extends StatelessWidget {
   }
 }
 
-class _PlaylistsSelectionBar extends StatelessWidget {
-  final _PlaylistsSelection selection;
-  final VoidCallback onClose;
+class _PinnedBar extends StatelessWidget {
+  final Widget child;
 
-  const _PlaylistsSelectionBar({
-    required this.selection,
-    required this.onClose,
+  const _PinnedBar({
+    required this.child,
   });
 
   @override
@@ -1840,103 +1925,153 @@ class _PlaylistsSelectionBar extends StatelessWidget {
           color: Color.alphaBlend(colors.secondaryContainer.withOpacityExt(0.3), colors.scaffold),
           borderRadius: BorderRadius.circular(16.0.multipliedRadius),
         ),
-        child: ObxO(
-          rx: selection.selectedNames,
-          builder: (context, selectedNames) {
-            final selectedCount = selectedNames.length;
-            final hasSelection = selectedCount > 0;
-            final tracksCount = selection.countTracks();
-            return Row(
-              children: [
-                _SelectionBarButton(
-                  icon: Broken.close_circle,
-                  tooltip: lang.cancel,
-                  onTap: onClose,
-                ),
-                const SizedBox(
-                  width: 10.0,
-                ),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      NamidaText(
-                        selectedCount.displayPlaylistKeyword,
-                        style: NText.medium,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      NamidaText(
-                        tracksCount.displayTrackKeyword,
-                        style: NText.small,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-                  ),
-                ),
-                _SelectionBarButton(
-                  icon: Broken.task_square,
-                  tooltip: lang.selectAll,
-                  onTap: selection.toggleSelectAll,
-                ),
-                if (hasSelection) ...[
-                  _SelectionBarButton(
-                    icon: Broken.tag,
-                    tooltip: '${lang.tags}/${lang.moods}',
-                    onTap: selection.editTags,
-                  ),
-                  _SelectionBarButton(
-                    icon: Broken.paperclip,
-                    tooltip: '${lang.pin}/${lang.unpin}',
-                    onTap: selection.togglePin,
-                  ),
-                  _SelectionBarButton(
-                    icon: Broken.play,
-                    tooltip: lang.playAll,
-                    onTap: () => selection.play(shuffle: false),
-                  ),
-                ],
-                NamidaPopupWrapper(
-                  childrenDefault: () => [
-                    NamidaPopupItem(
-                      icon: Broken.arrange_square,
-                      title: lang.invertSelection,
-                      onTap: selection.invert,
+        child: child,
+      ),
+    );
+  }
+}
+
+class _ReorderingBar extends StatelessWidget {
+  final VoidCallback onClose;
+
+  const _ReorderingBar({
+    required this.onClose,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return _PinnedBar(
+      child: Row(
+        children: [
+          _SelectionBarButton(
+            icon: Broken.close_circle,
+            onTap: onClose,
+          ),
+          const SizedBox(
+            width: 10.0,
+          ),
+          Expanded(
+            child: NamidaText(
+              lang.disableReordering,
+              style: NText.medium,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PlaylistsSelectionBar extends StatelessWidget {
+  final _PlaylistsSelection selection;
+  final VoidCallback onClose;
+
+  const _PlaylistsSelectionBar({
+    required this.selection,
+    required this.onClose,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return _PinnedBar(
+      child: ObxO(
+        rx: selection.selectedNames,
+        builder: (context, selectedNames) {
+          final selectedCount = selectedNames.length;
+          final hasSelection = selectedCount > 0;
+          final tracksCount = selection.countTracks();
+          return Row(
+            children: [
+              _SelectionBarButton(
+                icon: Broken.close_circle,
+                tooltip: lang.cancel,
+                onTap: onClose,
+              ),
+              const SizedBox(
+                width: 10.0,
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    NamidaText(
+                      selectedCount.displayPlaylistKeyword,
+                      style: NText.medium,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    if (hasSelection) ...[
-                      NamidaPopupItem(
-                        icon: Broken.shuffle,
-                        title: lang.shuffleAll,
-                        onTap: () => selection.play(shuffle: true),
-                      ),
-                      if (selectedCount > 1)
-                        NamidaPopupItem(
-                          icon: Broken.convert,
-                          title: lang.merge,
-                          onTap: selection.promptMerge,
-                        ),
-                      NamidaPopupItem(
-                        icon: Broken.directbox_send,
-                        title: '${lang.export} (M3U)',
-                        onTap: selection.export,
-                      ),
-                      NamidaPopupItem(
-                        icon: Broken.trash,
-                        title: lang.delete,
-                        onTap: selection.promptDelete,
-                      ),
-                    ],
+                    NamidaText(
+                      tracksCount.displayTrackKeyword,
+                      style: NText.small,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ],
-                  child: const _SelectionBarButton(
-                    icon: Broken.more,
-                  ),
+                ),
+              ),
+              _SelectionBarButton(
+                icon: Broken.task_square,
+                tooltip: lang.selectAll,
+                onTap: selection.toggleSelectAll,
+              ),
+              if (hasSelection) ...[
+                _SelectionBarButton(
+                  icon: Broken.tag,
+                  tooltip: '${lang.tags}/${lang.moods}',
+                  onTap: selection.editTags,
+                ),
+                _SelectionBarButton(
+                  icon: Broken.paperclip,
+                  tooltip: '${lang.pin}/${lang.unpin}',
+                  onTap: selection.togglePin,
+                ),
+                _SelectionBarButton(
+                  icon: Broken.play,
+                  tooltip: lang.playAll,
+                  onTap: () => selection.play(shuffle: false),
                 ),
               ],
-            );
-          },
-        ),
+              NamidaPopupWrapper(
+                childrenDefault: () => [
+                  NamidaPopupItem(
+                    icon: Broken.arrange_square,
+                    title: lang.invertSelection,
+                    onTap: selection.invert,
+                  ),
+                  if (hasSelection) ...[
+                    NamidaPopupItem(
+                      icon: Broken.shuffle,
+                      title: lang.shuffleAll,
+                      onTap: () => selection.play(shuffle: true),
+                    ),
+                    if (selectedCount > 1)
+                      NamidaPopupItem(
+                        icon: Broken.convert,
+                        title: lang.merge,
+                        onTap: selection.promptMerge,
+                      ),
+                    NamidaPopupItem(
+                      icon: Broken.directbox_send,
+                      title: '${lang.export} (M3U)',
+                      onTap: selection.export,
+                    ),
+                    NamidaPopupItem(
+                      icon: Broken.trash,
+                      title: lang.delete,
+                      onTap: selection.promptDelete,
+                    ),
+                  ],
+                ],
+                child: const _SelectionBarButton(
+                  icon: Broken.more,
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }

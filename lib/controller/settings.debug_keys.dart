@@ -263,6 +263,7 @@ extension SettingsControllerDebugKeys on _SettingsController {
     artistAlbumsSort,
     artistAlbumsSortReversed,
     playlistsGroupByTags,
+    playlistsCompactLayout,
     ytPlaylistSort,
     ytPlaylistSortReversed,
     indexMinDurationInSec,
