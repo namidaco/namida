@@ -365,13 +365,16 @@ class _StatsChartsSliversState extends State<StatsChartsSlivers> {
     ]);
     final range = _resolveRange();
     final local = await StatsController.inst.local(range);
+    if (!mounted) return;
     final yt = _hasYoutubeHistory ? await StatsController.inst.youtube(range) : null;
+    if (!mounted) return;
 
     HistoryStatsSnapshot<Track>? localPrev;
     HistoryStatsSnapshot<String>? ytPrev;
     if (_mptr != MostPlayedTimeRange.allTime) {
       final prevRange = StatsController.previousRange(range);
       localPrev = await StatsController.inst.localPrevious(prevRange);
+      if (!mounted) return;
       ytPrev = yt == null ? null : await StatsController.inst.youtubePrevious(prevRange);
     }
 
@@ -1031,6 +1034,7 @@ class _StatsChartsSliversState extends State<StatsChartsSlivers> {
     cards.add(
       (context) {
         final oldest = s.oldestFavorite;
+        final newArtists = s.newArtists;
         final newItems = s.newItemsTop;
         final shownNewItems = _shownItemsOf(_ExpandableStatsList.discoveries, newItems);
         final captionStyle = NText.small.of(context).copyWith(fontWeight: FontWeight.w600);
@@ -1049,7 +1053,7 @@ class _StatsChartsSliversState extends State<StatsChartsSlivers> {
                 ),
           copyText: () => [
             '${lang.tracks}: ${s.newItems}',
-            '${lang.artists}: ${s.newArtists}',
+            if (newArtists != null) '${lang.artists}: $newArtists',
             ...s.newArtistsTop.map((e) => '${e.key.name} • ${e.count}'),
           ].join('\n'),
           child: Column(
@@ -1063,11 +1067,12 @@ class _StatsChartsSliversState extends State<StatsChartsSlivers> {
                     label: itemsLabel,
                     value: s.newItems.formatDecimal(),
                   ),
-                  StatsMiniTile(
-                    icon: isYoutube ? Broken.profile_2user : Broken.microphone,
-                    label: artistsLabel,
-                    value: s.newArtists.formatDecimal(),
-                  ),
+                  if (newArtists != null)
+                    StatsMiniTile(
+                      icon: isYoutube ? Broken.profile_2user : Broken.microphone,
+                      label: artistsLabel,
+                      value: newArtists.formatDecimal(),
+                    ),
                 ],
               ),
               if (newItems.isNotEmpty) ...[

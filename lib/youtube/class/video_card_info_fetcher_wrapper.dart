@@ -224,7 +224,7 @@ class VideoCardInfoFetcherWrapper {
   Future<void> _fetchNewInfo(String videoId, {required bool fromNetwork}) async {
     if (!ConnectivityController.inst.hasConnection) return;
     final newInfo = fromNetwork
-        ? await YoutubeInfoController.video.fetchVideoStreams(videoId, forceRequest: false) // uses cache if valid
+        ? await YoutubeInfoController.video.fetchVideoInfo(videoId)
         : await YoutubeInfoController.video.fetchVideoStreamsCache(videoId, infoOnly: true);
     if (_isStale(videoId)) return;
     if (newInfo != null) {

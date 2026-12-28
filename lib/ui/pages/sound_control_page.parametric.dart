@@ -1769,7 +1769,7 @@ class _AudioOutputSection extends StatelessWidget {
                     title: lang.systemDefault,
                     trailing: NamidaCheckMark(
                       size: 18.0,
-                      active: selectedKey == null,
+                      active: !devices.any((d) => d.key == selectedKey),
                     ),
                     onTap: () => select(null),
                   ),

@@ -3278,6 +3278,28 @@ extension YTHomeSourceL10n on YTHomeSource {
   };
 }
 
+extension YoutiPieOperationL10n on YoutiPieOperation {
+  String toText() => switch (this) {
+    YoutiPieOperation.fetchFeed || YoutiPieOperation.fetchFeedNext => lang.home,
+    YoutiPieOperation.fetchHistory || YoutiPieOperation.fetchHistoryNext || YoutiPieOperation.addVideoToHistory => lang.history,
+    YoutiPieOperation.hideNotification || //
+    YoutiPieOperation.optOutNotifications ||
+    YoutiPieOperation.changeChannelNotificationStatus => '${lang.configure} (${lang.notifications})',
+    YoutiPieOperation.changeChannelSubscriptionStatus => lang.subscribe,
+    YoutiPieOperation.editPlaylist => '${lang.edit} (${lang.playlist})',
+    YoutiPieOperation.createPlaylist => lang.createNewPlaylist,
+    YoutiPieOperation.deletePlaylist => lang.deletePlaylist,
+    YoutiPieOperation.getPlaylistsForVideo || YoutiPieOperation.addRemoveVideosPlaylist => lang.addToPlaylist,
+    YoutiPieOperation.addHostedPlaylistToLibrary => lang.saveToLibrary,
+    YoutiPieOperation.removeHostedPlaylistFromLibrary => lang.removeFromLibrary,
+    YoutiPieOperation.createComment || YoutiPieOperation.editComment || YoutiPieOperation.deleteComment => lang.comment,
+    YoutiPieOperation.createReply || YoutiPieOperation.editReply || YoutiPieOperation.deleteReply => lang.reply,
+    YoutiPieOperation.changeVideoLikeStatus => lang.like,
+    YoutiPieOperation.changeCommentLikeStatus || YoutiPieOperation.changeReplyLikeStatus => '${lang.like} (${lang.comment})',
+    _ => name,
+  };
+}
+
 extension YTHomePagesL10n on YTHomePages {
   String toText() => switch (this) {
     YTHomePages.home => lang.home,

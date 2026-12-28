@@ -8,6 +8,7 @@ void main() {
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
   const color = Color(0xFF0000FF);
   const ja = Locale('ja', 'JP');
+  const zhCN = Locale('zh', 'CN');
   const zhHans = Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hans', countryCode: 'CN');
   const zhHant = Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant', countryCode: 'TW');
   const ko = Locale('ko', 'KR');
@@ -33,9 +34,10 @@ void main() {
       (en, [en, zhHant], zhHant),
       (en, [en, ko, ja], ko),
       (de, [de, ja], ja),
-      (const Locale('ja'), [en, zhHans], null),
-      (const Locale('zh'), [en, ja], null),
-      (const Locale('ko'), [ja], null),
+      (ja, [en, zhHans], ja),
+      (zhCN, [en, ja], zhCN),
+      (zhCN, [en, zhHant], zhCN),
+      (ko, [ja], ko),
     ];
     for (final (uiLocale, systemLocales, expected) in cases) {
       final resolved = resolve(uiLocale, systemLocales);
@@ -53,9 +55,13 @@ void main() {
       expect(textTheme.displaySmall?.locale, ja);
     }
 
-    resolve(const Locale('ja'), [en, ja]);
+    resolve(zhCN, [en, ja]);
     final cjkUiTextTheme = AppThemes.inst.getAppTheme(color, true).textTheme;
-    expect(cjkUiTextTheme.bodyMedium?.locale, null);
+    expect(cjkUiTextTheme.bodyMedium?.locale, zhCN);
+
+    resolve(en, [en]);
+    final noCjkTextTheme = AppThemes.inst.getAppTheme(color, true).textTheme;
+    expect(noCjkTextTheme.bodyMedium?.locale, null);
 
     resolve(en, [en, zhHant]);
     final zhHantTextTheme = AppThemes.inst.getAppTheme(color, false).textTheme;

@@ -60,9 +60,29 @@ class _SubsonicWebServer extends MusicWebServer {
   }
 
   @override
-  Future<void> _reportPlayback(String id, _PlaybackReport report, int positionMS) async {
+  Future<void> _reportPlayback(String id, _PlaybackReport report, int positionMS, double speed) async {
     final client = _client;
     if (client == null) return;
+    final supportsPlaybackReport = await _supportsExtension(_kSubsonicPlaybackReportExtension);
+    if (supportsPlaybackReport) {
+      final state = switch (report) {
+        _PlaybackReport.started || _PlaybackReport.resumed || _PlaybackReport.progress => 'playing',
+        _PlaybackReport.paused => 'paused',
+        _PlaybackReport.stopped => 'stopped',
+      };
+      await client.get<void>(
+        '/rest/reportPlayback',
+        queryParameters: {
+          'mediaId': id,
+          'mediaType': 'song',
+          'positionMs': positionMS,
+          'state': state,
+          'playbackRate': speed,
+          'ignoreScrobble': true, // -- [_reportListens] counts the plays
+        },
+      );
+      return;
+    }
     final isNowPlaying = switch (report) {
       _PlaybackReport.started || _PlaybackReport.resumed => true,
       _PlaybackReport.paused || _PlaybackReport.progress || _PlaybackReport.stopped => false,
@@ -159,14 +179,11 @@ class _SubsonicWebServer extends MusicWebServer {
     return null;
   }
 
-  Future<bool>? _supportsSongLyrics;
-
   @override
   Future<String?> _fetchLyricsOnPlay(String id) async {
     final api = _api;
     if (api == null) return null;
-    final supportsSongLyricsFuture = _supportsSongLyrics ??= _checkSupportsSongLyrics();
-    final supportsSongLyrics = await supportsSongLyricsFuture;
+    final supportsSongLyrics = await _supportsExtension(_kSubsonicSongLyricsExtension);
     if (!supportsSongLyrics) return null;
     try {
       final res = await api.api.getLyricsBySongId(id);
@@ -180,21 +197,29 @@ class _SubsonicWebServer extends MusicWebServer {
     }
   }
 
-  Future<bool> _checkSupportsSongLyrics() async {
+  Future<List<String>>? _extensionNames;
+
+  Future<bool> _supportsExtension(String name) async {
+    final extensionNamesFuture = _extensionNames ??= _fetchExtensionNames();
+    final extensionNames = await extensionNamesFuture;
+    return extensionNames.contains(name);
+  }
+
+  Future<List<String>> _fetchExtensionNames() async {
     final client = _client;
-    if (client == null) return false;
+    if (client == null) return const [];
     try {
       final res = await client.get<Map<String, dynamic>>('/rest/getOpenSubsonicExtensions');
       final body = res.data?['subsonic-response'] as Map?;
       final extensions = body?['openSubsonicExtensions'] as List?;
-      if (extensions == null) return false;
-      return extensions.any((e) => (e as Map)['name'] == _kSubsonicSongLyricsExtension);
+      if (extensions == null) return const [];
+      return extensions.map((e) => (e as Map)['name'] as String).toFixedList();
     } on DioException catch (e) {
       // -- unreachable server, check again next time
-      if (e.response == null) _supportsSongLyrics = null;
-      return false;
+      if (e.response == null) _extensionNames = null;
+      return const [];
     } catch (_) {
-      return false;
+      return const [];
     }
   }
 
@@ -599,6 +624,7 @@ String? _releaseDateText(AlbumModel? album, int? songYear) {
 
 const _kSubsonicComposerRole = 'composer';
 const _kSubsonicSongLyricsExtension = 'songLyrics';
+const _kSubsonicPlaybackReportExtension = 'playbackReport';
 const _kSubsonicMainLyricsKind = 'main';
 
 @visibleForTesting

@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:basic_audio_handler/basic_audio_handler.dart';
 import 'package:flutter_scrollbar_modified/flutter_scrollbar_modified.dart';
 import 'package:history_manager/history_manager.dart';
+import 'package:path/path.dart' as p;
 import 'package:youtipie/core/http.dart';
 
 import 'package:namida/base/settings_file_writer.dart';
@@ -94,9 +95,16 @@ class _SettingsController extends _SettingsKeysWriter {
   @override
   bool get syncable => true;
 
-  /// scan folders of both sides stay when a backup is applied.
+  /// scan and lyrics folders of both sides stay when a backup is applied.
   @override
   Object? _backupJsonFor(String name, Object? backupJson) {
+    final isSingleFolder = name == defaultBackupLocation.name || name == defaultFolderStartupLocation.name || name == defaultFolderStartupLocationVideos.name;
+    if (isSingleFolder) return _backupFolderFor(name, backupJson);
+    if (name == lyricsFolders.name && backupJson is List) {
+      // -- lyrics are saved in the first one
+      final usableFolders = backupJson.whereType<String>().where(_SettingsKeysWriter._canFolderBeHere);
+      return <Object?>{...usableFolders, ...lyricsFolders.value, ...backupJson}.toFixedList();
+    }
     if (name != directoriesToScan.name || backupJson is! List) return backupJson;
     final backupDirs = backupJson.map(const _DirectoryIndexCodec().decode).toSet();
     return [

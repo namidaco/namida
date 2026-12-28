@@ -80,6 +80,7 @@ import 'package:namida/ui/widgets/volume_slider.dart';
 import 'package:namida/ui/widgets/zoomable_image.dart';
 import 'package:namida/youtube/class/youtube_id.dart';
 import 'package:namida/youtube/controller/youtube_info_controller.dart';
+import 'package:namida/youtube/pages/user/youtube_account_manage_page.dart';
 
 import 'custom_reorderable_list.dart';
 
@@ -1076,6 +1077,7 @@ class NamidaButton extends StatelessWidget {
   final double? iconSize;
   final String? text;
   final bool animateText;
+  final bool scaleDownText;
   final double fontSizeMultiplier;
   final Color? colorScheme;
   final double? minHeight;
@@ -1107,6 +1109,7 @@ class NamidaButton extends StatelessWidget {
     this.iconSize = 20.0,
     this.text,
     this.animateText = false,
+    this.scaleDownText = false,
     this.fontSizeMultiplier = 1.0,
     this.colorScheme,
     this.minHeight,
@@ -1298,7 +1301,12 @@ class NamidaButton extends StatelessWidget {
             },
           if (textChild != null)
             Flexible(
-              child: textChild,
+              child: scaleDownText
+                  ? FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: textChild,
+                    )
+                  : textChild,
             ),
         ],
       ),
@@ -5657,9 +5665,8 @@ class NamidaTracksList extends StatelessWidget {
 
 class NamidaSupportButton extends StatelessWidget {
   final String? title;
-  final bool closeDialog;
   final Widget? iconWidget;
-  const NamidaSupportButton({super.key, this.title, this.closeDialog = true, this.iconWidget});
+  const NamidaSupportButton({super.key, this.title, this.iconWidget});
 
   @override
   Widget build(BuildContext context) {
@@ -5667,10 +5674,7 @@ class NamidaSupportButton extends StatelessWidget {
       icon: Broken.heart,
       iconWidget: iconWidget,
       text: title ?? lang.support,
-      onTap: () {
-        closeDialog.closeDialog();
-        NamidaLinkUtils.openLink(AppSocial.DONATE_BUY_ME_A_COFFEE);
-      },
+      onTap: const YoutubeManageSubscriptionPage().navigate,
     );
   }
 }

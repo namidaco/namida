@@ -7,6 +7,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 
 import 'package:namida/class/eggs_data.dart';
+import 'package:namida/class/route.dart';
 import 'package:namida/controller/eggs_controller.dart';
 import 'package:namida/controller/navigator_controller.dart';
 import 'package:namida/controller/settings_controller.dart';
@@ -22,6 +23,7 @@ import 'package:namida/core/utils.dart';
 import 'package:namida/ui/widgets/custom_widgets.dart';
 import 'package:namida/ui/widgets/floating_image.dart';
 import 'package:namida/ui/widgets/settings_card.dart';
+import 'package:namida/youtube/pages/user/youtube_account_manage_page.dart';
 
 part 'eggs.festival.dart';
 part 'eggs.painters.dart';
@@ -190,10 +192,7 @@ class _UwuDialogState extends State<UwuDialog> with TickerProviderStateMixin {
                     ),
                     NamidaButton(
                       text: lang.support.toUpperCase(),
-                      onTap: () {
-                        NamidaNavigator.inst.closeDialog();
-                        NamidaLinkUtils.openLink(AppSocial.DONATE_BUY_ME_A_COFFEE);
-                      },
+                      onTap: const YoutubeManageSubscriptionPage().navigate,
                     ),
                   ],
                 ),

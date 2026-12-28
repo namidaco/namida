@@ -42,7 +42,13 @@ class NowPlayingBroadcaster {
 
   final _sinks = <_NowPlayingSink>[];
   MediaItem? _lastMedia;
-  final _serverReporter = ServerNowPlayingReporter();
+  final _serverReporter = ServerNowPlayingReporter(
+    () => (
+      isPlaying: Player.inst.playWhenReady.value,
+      positionMS: Player.inst.nowPlayingPosition.value,
+      speed: Player.inst.currentSpeed.value,
+    ),
+  );
   _DiscordPresenceSink? _discordSink;
 
   void _rebuildSinks() {
@@ -162,6 +168,15 @@ class NowPlayingBroadcaster {
     discordSink.onSeek(reportedPositionMS);
   }
 
+  /// seeks, a song starting over and speed changes.
+  void onProgressChanged() => _serverReporter.scheduleSync();
+
+  void onPlayerStopped() => _serverReporter.stop();
+
+  void onPlayerDisposed() => _serverReporter.end();
+
+  Future<void> waitForServerReports() => _serverReporter.waitForReports();
+
   /// a live position sits somewhere in the stream window (hours in on android), so it goes out as the time watched.
   static int _reportedPositionMS(MediaItem media, int positionMS) {
     if (media.isLive != true) return positionMS;
@@ -210,15 +225,10 @@ class _ServerReportSink extends _NowPlayingSink {
 
   @override
   void send(_NowPlayingEvent event) {
-    switch (event.type) {
-      case WebhookEvent.trackChanged || WebhookEvent.favouriteChanged:
-        final media = event.media;
-        final path = media.extras?[NowPlayingExtras.path] as String?;
-        final durationMS = media.duration?.inMilliseconds;
-        reporter.onItemChanged(path, isPlaying: event.isPlaying, positionMS: event.positionMS, durationMS: durationMS);
-      case WebhookEvent.play || WebhookEvent.pause:
-        reporter.onPlayingChanged(event.isPlaying, positionMS: event.positionMS);
-    }
+    final media = event.media;
+    final path = media.extras?[NowPlayingExtras.path] as String?;
+    final durationMS = media.duration?.inMilliseconds;
+    reporter.onItemChanged(path, durationMS: durationMS);
   }
 }
 

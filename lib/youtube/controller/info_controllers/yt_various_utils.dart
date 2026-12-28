@@ -39,6 +39,48 @@ class _YoutubeInfoUtils {
     return map;
   }
 
+  /// Not kept in memory, hold it only while needed.
+  Future<YTSavedVideosInfo> readSavedVideosInfo() {
+    final params = (databasesDir: AppDirs.YOUTIPIE_CACHE, accountId: YoutiPie.activeAccountDetails.value?.id);
+    return _readSavedVideosInfoIsolate.thready(params);
+  }
+
+  static YTSavedVideosInfo _readSavedVideosInfoIsolate(({String databasesDir, String? accountId}) params) {
+    final accountId = params.accountId;
+    final channelNames = <String, String>{};
+    final durationsSeconds = <String, int>{};
+
+    void fillFromDb(YoutiPieSection section, List<String> jsonPaths, String? accountId) {
+      try {
+        CacheDetailsBase(section, null, () => accountId).loadEverythingExtractedSync(
+          jsonPaths,
+          (videoId, values) {
+            final channelName = values[0];
+            final durationSeconds = values[1];
+            if (channelName is String && channelName.isNotEmpty) channelNames[videoId] ??= channelName;
+            if (durationSeconds is int && durationSeconds > 0) durationsSeconds[videoId] ??= durationSeconds;
+          },
+        );
+      } catch (_) {
+        // -- not every section has a db
+      }
+    }
+
+    void fillFromSection(YoutiPieSection section, {required String channelNamePath, required String durationPath}) {
+      final jsonPaths = [channelNamePath, durationPath];
+      if (accountId != null && accountId.isNotEmpty) fillFromDb(section, jsonPaths, accountId);
+      fillFromDb(section, jsonPaths, null);
+    }
+
+    YoutiPie.cacheManagerSync.init(params.databasesDir);
+    fillFromSection(YoutiPieSection.streamInfoItem, channelNamePath: r'$.channel.title', durationPath: r'$.durSeconds');
+    fillFromSection(YoutiPieSection.videoStreams, channelNamePath: r'$.info.channelName', durationPath: r'$.info.durSeconds');
+    fillFromSection(YoutiPieSection.missingInfo, channelNamePath: r'$.channelName', durationPath: r'$.durSeconds');
+    YoutiPie.cacheManagerSync.closeAll();
+
+    return YTSavedVideosInfo(channelNames, durationsSeconds);
+  }
+
   Future<VideoStreamInfo> buildOrUseVideoStreamInfo(String videoId, VideoStreamsResult? streams) async {
     VideoStreamInfo? streamInfo = streams?.info;
     final streamInfoCache = await YoutubeInfoController.utils.buildVideoStreamInfoFromCache(videoId);
@@ -373,6 +415,13 @@ extension _StringChecker on String {
 
     return this;
   }
+}
+
+class YTSavedVideosInfo {
+  final Map<String, String> channelNames;
+  final Map<String, int> durationsSeconds;
+
+  const YTSavedVideosInfo(this.channelNames, this.durationsSeconds);
 }
 
 /// just a fancier way to fetch values from both internal library map and local map

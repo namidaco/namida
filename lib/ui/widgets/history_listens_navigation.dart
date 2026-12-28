@@ -61,6 +61,7 @@ class _ListensNavigationRow extends StatelessWidget {
   });
 
   static const _kMaxWidth = 460.0;
+  static const _kCounterBaseWidth = 58.0;
 
   @override
   Widget build(BuildContext context) {
@@ -86,6 +87,7 @@ class _ListensNavigationRow extends StatelessWidget {
         ),
       );
     }
+    final counterWidth = MediaQuery.textScalerOf(context).scale(_kCounterBaseWidth);
     return Container(
       constraints: const BoxConstraints(maxWidth: _kMaxWidth),
       padding: const EdgeInsets.only(right: 8.0),
@@ -101,9 +103,15 @@ class _ListensNavigationRow extends StatelessWidget {
               listen: navigation.newerListen,
               onTap: onTap,
             ),
-            NamidaText(
-              '${navigation.index + 1}/${listens.length}',
-              style: const NText(.small, weight: FontWeight.w600),
+            SizedBox(
+              width: counterWidth,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: NamidaText(
+                  '${navigation.index + 1}/${listens.length}',
+                  style: const NText(.small, weight: FontWeight.w600),
+                ),
+              ),
             ),
             _ListenJumpButton(
               icon: Broken.arrow_bottom,

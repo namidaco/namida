@@ -46,6 +46,7 @@ import 'package:namida/ui/widgets/namida_markdown.dart';
 import 'package:namida/ui/widgets/settings/extra_settings.dart';
 import 'package:namida/ui/widgets/settings_card.dart';
 import 'package:namida/ui/widgets/stats.dart';
+import 'package:namida/youtube/pages/user/youtube_account_manage_page.dart';
 
 class AboutPage extends StatefulWidget with NamidaRouteWidget {
   @override
@@ -348,6 +349,13 @@ class _AboutPageState extends State<AboutPage> {
             icon: Broken.heart_circle,
             title: lang.donate,
             subtitle: lang.donateSubtitle,
+            trailing: NamidaButton(
+              dense: true,
+              colors: NamidaButtonColors.mid,
+              icon: Broken.ticket_star,
+              text: lang.membership,
+              onTap: const YoutubeManageSubscriptionPage().navigate,
+            ),
             child: Padding(
               padding: const EdgeInsets.all(8.0),
               child: Row(

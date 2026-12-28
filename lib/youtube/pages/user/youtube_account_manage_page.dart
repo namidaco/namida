@@ -284,7 +284,7 @@ class YoutubeAccountManagePage extends StatelessWidget with NamidaRouteWidget {
             borderR: 12.0,
             onTap: const YoutubeManageSubscriptionPage().navigate,
             dense: compact,
-            title: hasMembership ? lang.membershipManage : lang.signingInAllowsBasicUsage,
+            title: hasMembership ? lang.membershipManage : lang.membership,
             subtitle: hasMembership ? null : lang.signingInAllowsBasicUsageSubtitle,
             icon: Broken.money_3,
             bgColor: Color.alphaBlend(

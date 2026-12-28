@@ -40,7 +40,8 @@ enum ListenerType {
 
     // -- everything is new when the history has just started
     final hasOlderHistory = previous != null && previous.totalListens * 10 >= snapshot.totalListens;
-    if (hasOlderHistory) check(explorer, snapshot.newArtists, snapshot.uniqueArtists, minPercentage: 40);
+    final newArtists = snapshot.newArtists;
+    if (hasOlderHistory && newArtists != null) check(explorer, newArtists, snapshot.uniqueArtists, minPercentage: 40);
     check(loyal, snapshot.computeMostPlayedListens(itemsPercentage: topItemsPercentage), snapshot.totalListens, minPercentage: 55);
     check(nightOwl, _listensAtHours(snapshot, nightHours), snapshot.totalListens, minPercentage: 25);
     check(earlyBird, _listensAtHours(snapshot, morningHours), snapshot.totalListens, minPercentage: 20);

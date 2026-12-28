@@ -94,7 +94,10 @@ class CustomMPVPlayer implements AVPlayer {
       _audioFilters.onMissingFilter(missingFilter);
     });
 
-    _playerAudioDevicesStreamSub = _player.stream.audioDevices.listen((devices) => outputDevices.value = devices);
+    _playerAudioDevicesStreamSub = _player.stream.audioDevices.listen((devices) {
+      outputDevices.value = devices;
+      _applyAudioDevice();
+    });
 
     _playerPlaylistStreamSub = _player.stream.playlist.listen(_onPlaylistChanged);
 
@@ -979,8 +982,7 @@ class CustomMPVPlayer implements AVPlayer {
   Future<void> setAudioOutput(String? device, {required bool bitPerfect, required bool exclusive, required bool mono}) async {
     if (device != _audioDevice) {
       _audioDevice = device;
-      final mpvDevice = device ?? 'auto';
-      await _setMpvProperty('audio-device', mpvDevice);
+      await _applyAudioDevice();
     }
     // -- mpv's own downmix, lavfi's `pan` is missing from the bundled builds
     final isMonoApplied = mono && !bitPerfect;
@@ -1003,6 +1005,14 @@ class CustomMPVPlayer implements AVPlayer {
       _applyVolume(),
     ].execute();
     if (!bitPerfect) _audioFilters.refresh();
+  }
+
+  /// mpv plays to nothing when the device is missing.
+  Future<void> _applyAudioDevice() {
+    final devices = outputDevices.value;
+    final isMissing = devices.isNotEmpty && !devices.any((d) => d.name == _audioDevice);
+    final availableDevice = isMissing ? null : _audioDevice;
+    return _setMpvProperty('audio-device', availableDevice ?? 'auto');
   }
 
   static const _kNullAudioDriver = 'null';

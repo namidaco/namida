@@ -123,6 +123,9 @@ class RomanizerEngine {
     final pinyin = hasKana || !isChineseEnabled ? null : _pinyin;
     if (isChinese && pinyin != null) return pinyin.romanize(text, plain);
     if (!isJapaneseEnabled) return text;
+    // -- half romanized text is only good for sorting
+    final canOnlyRomanizeKana = _japanese == null && hasKana && flags & _han != 0;
+    if (canOnlyRomanizeKana && !plain) return text;
     final japanese = _japanese ?? _JapaneseRomanizer.kanaOnly;
     final romanized = japanese.romanize(text);
     // -- han unknown to the japanese dictionary is most likely chinese

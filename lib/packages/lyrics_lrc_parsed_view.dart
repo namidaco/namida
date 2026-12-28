@@ -2137,12 +2137,17 @@ class _LyricsListState extends State<_LyricsList> {
     super.dispose();
   }
 
+  double _computeOffsetOf(int index, ScrollPosition position) {
+    // ignore: invalid_use_of_visible_for_testing_member
+    final offset = _listController.getOffsetToReveal(index, _LyricsEffects.listAlignment);
+    return offset.clampDouble(position.minScrollExtent, position.maxScrollExtent);
+  }
+
   // -- [ListController.animateToItem] spawns an animation that outlives the list, crashing on unmount.
   // -- [ScrollPosition.animateTo] is cancelled when the position is disposed.
   void scrollToIndex(int index, {required bool jump}) {
     final position = _scrollController.position;
-    // ignore: invalid_use_of_visible_for_testing_member
-    final offset = _listController.getOffsetToReveal(index, _LyricsEffects.listAlignment).clampDouble(position.minScrollExtent, position.maxScrollExtent);
+    final offset = _computeOffsetOf(index, position);
     if (offset == position.pixels) return;
     if (jump) {
       position.jumpTo(offset);
@@ -2150,10 +2155,10 @@ class _LyricsListState extends State<_LyricsList> {
     }
     final plan = _LyricsScrollPlan.forDelta(offset - position.pixels, position.viewportDimension, seekGlide: widget.seekGlide);
     if (position is ScrollPositionWithSingleContext) {
-      final activity = _TappableDrivenScrollActivity(
+      final activity = _LyricsScrollActivity(
         position,
-        from: position.pixels,
-        to: offset,
+        fromOffset: position.pixels,
+        computeTargetOffset: () => _computeOffsetOf(index, position),
         duration: plan.duration,
         curve: plan.curve,
         vsync: position.context.vsync,
@@ -2181,15 +2186,26 @@ class _LyricsListState extends State<_LyricsList> {
 
 // by claude
 /// [DrivenScrollActivity] ignores pointers, so a line tapped while the list glides to the next one would miss.
-class _TappableDrivenScrollActivity extends DrivenScrollActivity {
-  _TappableDrivenScrollActivity(
+/// lines not built yet have guessed heights, so the target gets corrected while scrolling.
+class _LyricsScrollActivity extends DrivenScrollActivity {
+  final double fromOffset;
+  final double Function() computeTargetOffset;
+
+  _LyricsScrollActivity(
     super.delegate, {
-    required super.from,
-    required super.to,
+    required this.fromOffset,
+    required this.computeTargetOffset,
     required super.duration,
     required super.curve,
     required super.vsync,
-  });
+  }) : super(from: 0.0, to: 1.0);
+
+  @override
+  bool applyMoveTo(double value) {
+    final targetOffset = computeTargetOffset();
+    final offset = ui.lerpDouble(fromOffset, targetOffset, value)!;
+    return super.applyMoveTo(offset);
+  }
 
   @override
   bool get shouldIgnorePointer => false;

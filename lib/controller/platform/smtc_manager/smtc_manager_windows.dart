@@ -38,7 +38,7 @@ class _SMTCManagerWindows extends NamidaSMTCManager {
           case swin.PressedButton.previous:
             Player.inst.previous();
           case swin.PressedButton.stop:
-            Player.inst.pause().whenComplete(Player.inst.dispose);
+            Player.inst.pauseAndHideSMTC();
           case swin.PressedButton.fastForward:
             Player.inst.seekSecondsForward();
           case swin.PressedButton.rewind:
@@ -59,6 +59,7 @@ class _SMTCManagerWindows extends NamidaSMTCManager {
 
   void _ensureEnabled() {
     if (_isEnabled) return;
+    _isEnabled = true;
     smtc?.enableSmtc();
   }
 

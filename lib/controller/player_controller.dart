@@ -28,6 +28,7 @@ import 'package:namida/controller/party/party_player_gate.dart';
 import 'package:namida/controller/pip_controller.dart';
 import 'package:namida/controller/queue_controller.dart';
 import 'package:namida/controller/settings_controller.dart';
+import 'package:namida/controller/smtc_controller.dart';
 import 'package:namida/controller/sync_manager/sync_manager.dart';
 import 'package:namida/controller/vibrator_controller.dart';
 import 'package:namida/controller/video_controller.dart';
@@ -1054,9 +1055,7 @@ class Player {
     }
   }
 
-  Future<void> dispose() async {
-    await _audioHandler.onDispose();
-  }
+  Future<void> pauseAndHideSMTC() => pause().whenComplete(() => SMTCController.instance?.onStop());
 
   Future<void> clearQueue() async {
     if (_audioHandler.partyGate?.interceptQueueRewrite(.clear) == true) return;

@@ -2,69 +2,84 @@
 part of 'music_web_server_base.dart';
 
 /// keeps the server of the playing item informed: now playing displays, and the play state jellyfin counts plays from.
+/// any change only schedules a sync, which compares the player with what the server was last told and reports the difference.
 /// requests go out one after another, so a quick skip can't reach the server before the start it ends.
 class ServerNowPlayingReporter {
+  static const _kSyncDelay = Duration(seconds: 1);
   static const _kRequestTimeout = Duration(seconds: 15);
+  static const _kExitTimeout = Duration(seconds: 1);
+
+  final ServerPlayerState Function() _getPlayerState;
+
+  ServerNowPlayingReporter(this._getPlayerState);
 
   _NowPlayingSession? _session;
+  Timer? _syncTimer;
   Timer? _progressTimer;
   Future<void> _lastReport = Future.value();
 
-  void onItemChanged(String? path, {required bool isPlaying, required int positionMS, required int? durationMS}) {
-    final session = _session;
-    if (session != null && session.path == path) {
-      // -- same item published again (artwork, favourite, duration)
-      _onPlayingChanged(session, isPlaying, positionMS);
-      return;
+  void onItemChanged(String? path, {required int? durationMS}) {
+    if (_session?.path != path) {
+      end();
+      if (path != null) _session = _NowPlayingSession.tryCreate(path, durationMS);
     }
-    end();
-    if (path == null) return;
-    final newSession = _NowPlayingSession.tryCreate(path, durationMS);
-    if (newSession == null) return;
-    _session = newSession;
-    _onPlayingChanged(newSession, isPlaying, positionMS);
+    scheduleSync();
   }
 
-  void onPlayingChanged(bool isPlaying, {required int positionMS}) {
+  void scheduleSync() {
+    if (_session == null) return;
+    _syncTimer ??= Timer(_kSyncDelay, _sync);
+  }
+
+  /// the item stays, playing it again is not another play.
+  void stop() {
+    _cancelTimers();
     final session = _session;
-    if (session != null) _onPlayingChanged(session, isPlaying, positionMS);
+    if (session == null || !session.isShown) return;
+    final positionMS = session.estimatePositionMS(currentTimeMS);
+    _report(session, _PlaybackReport.stopped, positionMS, session.speed);
   }
 
   void end() {
-    _progressTimer?.cancel();
-    _progressTimer = null;
-    final session = _session;
-    if (session == null) return;
+    stop();
     _session = null;
-    if (!session.didStart) return;
-    final positionMS = session.estimatePositionMS(currentTimeMS);
-    _send(session, _PlaybackReport.stopped, positionMS);
   }
 
-  void _onPlayingChanged(_NowPlayingSession session, bool isPlaying, int positionMS) {
-    final report = session.updateState(isPlaying, positionMS, currentTimeMS);
-    if (report == null) return;
-    _send(session, report, positionMS);
+  Future<void> waitForReports() => _lastReport.timeout(_kExitTimeout, onTimeout: () {});
+
+  void _cancelTimers() {
+    _syncTimer?.cancel();
+    _syncTimer = null;
+    _progressTimer?.cancel();
+    _progressTimer = null;
+  }
+
+  void _sync({bool isProgressDue = false}) {
+    _syncTimer?.cancel();
+    _syncTimer = null;
+    final session = _session;
+    if (session == null) return;
+    final player = _getPlayerState();
+    final changeReport = session.computeChangeReport(player, currentTimeMS);
+    if (changeReport == null && !isProgressDue) return;
+    final report = changeReport ?? _PlaybackReport.progress;
+    _report(session, report, player.positionMS, player.speed);
     _progressTimer?.cancel();
     _progressTimer = null;
     final interval = session.server._playbackProgressInterval;
-    if (isPlaying && interval != null) {
-      _progressTimer = Timer.periodic(interval, (_) => _sendProgress(session));
+    if (report.isPlaying && interval != null) {
+      _progressTimer = Timer(interval, () => _sync(isProgressDue: true));
     }
   }
 
-  void _sendProgress(_NowPlayingSession session) {
-    final positionMS = session.estimatePositionMS(currentTimeMS);
-    _send(session, _PlaybackReport.progress, positionMS);
+  void _report(_NowPlayingSession session, _PlaybackReport report, int positionMS, double speed) {
+    session.setReported(report, positionMS, speed, currentTimeMS);
+    _lastReport = _lastReport.then((_) => _sendNow(session, report, positionMS, speed));
   }
 
-  void _send(_NowPlayingSession session, _PlaybackReport report, int positionMS) {
-    _lastReport = _lastReport.then((_) => _sendNow(session, report, positionMS));
-  }
-
-  Future<void> _sendNow(_NowPlayingSession session, _PlaybackReport report, int positionMS) async {
+  Future<void> _sendNow(_NowPlayingSession session, _PlaybackReport report, int positionMS, double speed) async {
     try {
-      await session.server._reportPlayback(session.id, report, positionMS).timeout(_kRequestTimeout);
+      await session.server._reportPlayback(session.id, report, positionMS, speed).timeout(_kRequestTimeout);
     } catch (_) {
       // -- best effort, the next report replaces a missed one
     }
@@ -220,27 +235,41 @@ class _NowPlayingSession {
     return _NowPlayingSession._(server, itemId, path, durationMS);
   }
 
-  bool didStart = false;
-  bool _isPlaying = false;
+  static const _kMaxDriftMS = 2000;
+
+  _PlaybackReport? _lastReport;
   int _positionMS = 0;
   int _positionAtMS = 0;
+  double speed = 1.0;
 
-  /// null when the state didn't change.
-  _PlaybackReport? updateState(bool isPlaying, int positionMS, int nowMS) {
-    final wasPlaying = _isPlaying;
-    _isPlaying = isPlaying;
+  bool get _isPlaying => _lastReport?.isPlaying ?? false;
+  bool get isShown => _lastReport != null && _lastReport != _PlaybackReport.stopped;
+
+  void setReported(_PlaybackReport report, int positionMS, double speed, int nowMS) {
+    _lastReport = report;
     _positionMS = positionMS;
     _positionAtMS = nowMS;
-    if (isPlaying == wasPlaying) return null;
-    if (!isPlaying) return _PlaybackReport.paused;
-    final report = didStart ? _PlaybackReport.resumed : _PlaybackReport.started;
-    didStart = true;
-    return report;
+    this.speed = speed;
   }
 
+  /// null when the server already shows what [player] is doing.
+  _PlaybackReport? computeChangeReport(ServerPlayerState player, int nowMS) {
+    final wasPlaying = _isPlaying;
+    if (player.isPlaying != wasPlaying) {
+      if (!player.isPlaying) return _PlaybackReport.paused;
+      return _lastReport == null ? _PlaybackReport.started : _PlaybackReport.resumed;
+    }
+    if (!isShown) return null;
+    final driftMS = (player.positionMS - estimatePositionMS(nowMS)).abs();
+    final didSpeedChange = wasPlaying && player.speed != speed;
+    if (driftMS <= _kMaxDriftMS && !didSpeedChange) return null;
+    return wasPlaying ? _PlaybackReport.progress : _PlaybackReport.paused;
+  }
+
+  /// where the server thinks the player is.
   int estimatePositionMS(int nowMS) {
-    final elapsedMS = _isPlaying ? nowMS - _positionAtMS : 0;
-    final positionMS = _positionMS + elapsedMS;
+    final elapsedMS = _isPlaying ? (nowMS - _positionAtMS) * speed : 0;
+    final positionMS = _positionMS + elapsedMS.round();
     final durationMS = this.durationMS;
     if (durationMS == null || durationMS <= 0) return positionMS;
     return positionMS.withMaximum(durationMS);
@@ -248,11 +277,15 @@ class _NowPlayingSession {
 }
 
 enum _PlaybackReport {
-  started,
-  resumed,
-  paused,
-  progress,
-  stopped,
+  started(isPlaying: true),
+  resumed(isPlaying: true),
+  paused(isPlaying: false),
+  progress(isPlaying: true),
+  stopped(isPlaying: false),
+  ;
+
+  final bool isPlaying;
+  const _PlaybackReport({required this.isPlaying});
 }
 
 enum _ListensReportResult {
@@ -271,3 +304,5 @@ enum _ListensReportResult {
 }
 
 typedef _ServerListen = ({String id, int dateMS});
+
+typedef ServerPlayerState = ({bool isPlaying, int positionMS, double speed});

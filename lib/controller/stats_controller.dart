@@ -21,7 +21,6 @@ class StatsController {
   static const youtubeListenTimeKeys = [LibraryCategory.youtube];
 
   static const _localResolver = _TrackStatsResolver();
-  static const _youtubeResolver = _YoutubeStatsResolver();
 
   final _localCache = _SnapshotCache<Track>();
   final _youtubeCache = _SnapshotCache<String>();
@@ -42,6 +41,16 @@ class StatsController {
     _youtubeCache.clear();
     _localPrevCache.clear();
     _youtubePrevCache.clear();
+    _youtubeResolver = null;
+  }
+
+  Future<_YoutubeStatsResolver>? _youtubeResolver;
+
+  Future<_YoutubeStatsResolver> _getYoutubeResolver() async {
+    final history = YoutubeHistoryController.inst;
+    await history.waitForHistoryAndMostPlayedLoad;
+    if (history.historyMap.value.isEmpty) return const _YoutubeStatsResolver(null);
+    return _youtubeResolver ??= YoutubeInfoController.utils.readSavedVideosInfo().then(_YoutubeStatsResolver.new);
   }
 
   Future<HistoryStatsSnapshot<Track>> local(DateRange range, {int? monthlyTopYear}) {
@@ -66,10 +75,11 @@ class StatsController {
     );
   }
 
-  Future<HistoryStatsSnapshot<String>> youtubePrevious(DateRange range) {
+  Future<HistoryStatsSnapshot<String>> youtubePrevious(DateRange range) async {
+    final resolver = await _getYoutubeResolver();
     return _compute(
       history: YoutubeHistoryController.inst,
-      resolver: _youtubeResolver,
+      resolver: resolver,
       cache: _youtubePrevCache,
       keys: youtubeListenTimeKeys,
       range: range,
@@ -77,10 +87,11 @@ class StatsController {
     );
   }
 
-  Future<HistoryStatsSnapshot<String>> youtube(DateRange range, {int? monthlyTopYear}) {
+  Future<HistoryStatsSnapshot<String>> youtube(DateRange range, {int? monthlyTopYear}) async {
+    final resolver = await _getYoutubeResolver();
     return _compute(
       history: YoutubeHistoryController.inst,
-      resolver: _youtubeResolver,
+      resolver: resolver,
       cache: _youtubeCache,
       keys: youtubeListenTimeKeys,
       range: range,
@@ -241,17 +252,19 @@ class _TrackStatsResolver extends HistoryStatsResolver<Track> {
 }
 
 class _YoutubeStatsResolver extends HistoryStatsResolver<String> {
-  const _YoutubeStatsResolver();
+  final YTSavedVideosInfo? _savedInfo;
+
+  const _YoutubeStatsResolver(this._savedInfo);
 
   @override
   bool isValid(String item) => !item.isDummyVideoId;
 
   @override
-  int durationSeconds(String item) => YoutubeInfoController.utils.getVideoDurationSecondsSyncTemp(item) ?? 0;
+  int durationSeconds(String item) => YoutubeInfoController.utils.getVideoDurationSecondsSyncTemp(item) ?? _savedInfo?.durationsSeconds[item] ?? 0;
 
   @override
   List<ArtistIdentifier> artists(String item) {
-    final name = YoutubeInfoController.utils.getVideoChannelNameSync(item, checkFromStorage: false);
+    final name = YoutubeInfoController.utils.getVideoChannelNameSync(item, checkFromStorage: false) ?? _savedInfo?.channelNames[item];
     return name == null ? const [] : [ArtistIdentifier(name)];
   }
 

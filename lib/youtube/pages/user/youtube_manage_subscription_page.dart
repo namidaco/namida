@@ -530,12 +530,30 @@ class _YoutubeManageSubscriptionPageState extends State<YoutubeManageSubscriptio
                 rx: _isSigningInPatreon,
                 builder: (context, isSigningIn) => isSigningIn
                     ? _buildPatreonWaiting(context)
-                    : NamidaInkWellButton(
-                        sizeMultiplier: 1.1,
-                        paddingMultiplier: 1.5,
-                        icon: Broken.login_1,
-                        text: lang.signIn,
-                        onTap: () => _onPatreonLoginTap(context, signInDecision: SignInDecision.forceSignIn),
+                    : Row(
+                        children: [
+                          Expanded(
+                            child: NamidaButton(
+                              dense: true,
+                              scaleDownText: true,
+                              colors: NamidaButtonColors.dimmed,
+                              icon: Broken.export_1,
+                              text: lang.subscribe,
+                              onTap: () => NamidaLinkUtils.openLink(AppSocial.DONATE_PATREON),
+                            ),
+                          ),
+                          const SizedBox(width: 8.0),
+                          Expanded(
+                            child: NamidaButton(
+                              dense: true,
+                              scaleDownText: true,
+                              colors: NamidaButtonColors.saturated,
+                              icon: Broken.login_1,
+                              text: lang.signIn,
+                              onTap: () => _onPatreonLoginTap(context, signInDecision: SignInDecision.forceSignIn),
+                            ),
+                          ),
+                        ],
                       ),
               ),
               const SizedBox(height: 4.0),
@@ -547,27 +565,32 @@ class _YoutubeManageSubscriptionPageState extends State<YoutubeManageSubscriptio
             status: '${patreonMS?.name.capitalizeFirst() ?? lang.none}${_patreonAmountText(userPatreonTier)}',
             statusColor: _isDeclined(userPatreonTier) ? _warningColor(context) : null,
             isEffective: isEffective,
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                NamidaInkWellButton(
-                  bgColor: Colors.transparent,
-                  sizeMultiplier: 0.85,
-                  icon: Broken.export_1,
-                  text: 'patreon.com',
-                  onTap: () => NamidaLinkUtils.openLink(AppSocial.DONATE_PATREON),
-                ),
-                if (isStale)
-                  IconButton(
+            trailing: signedIn && _hasMembership(patreonMS)
+                ? NamidaInkWellButton(
+                    bgColor: Colors.transparent,
+                    sizeMultiplier: 0.85,
+                    icon: Broken.export_1,
+                    text: 'patreon.com',
+                    onTap: () => NamidaLinkUtils.openLink(AppSocial.DONATE_PATREON),
+                  )
+                : signedIn
+                ? NamidaButton(
+                    dense: true,
+                    colors: NamidaButtonColors.mid,
+                    icon: Broken.export_1,
+                    text: lang.subscribe,
+                    onTap: () => NamidaLinkUtils.openLink(AppSocial.DONATE_PATREON),
+                  )
+                : isStale
+                ? IconButton(
                     tooltip: lang.clear,
                     onPressed: _onPatreonSignOut,
                     icon: const Icon(
                       Broken.broom,
                       size: 20.0,
                     ),
-                  ),
-              ],
-            ),
+                  )
+                : null,
             children: children,
           );
         },
@@ -590,32 +613,32 @@ class _YoutubeManageSubscriptionPageState extends State<YoutubeManageSubscriptio
               status: '${supabaseMS?.name.capitalizeFirst() ?? lang.none}${_expiryText(userSupabaseSub)}',
               statusColor: _isExpiringSoon(userSupabaseSub) ? _warningColor(context) : null,
               isEffective: isEffective,
-              trailing: userSupabaseSub != null
-                  ? Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        IconButton(
-                          tooltip: lang.refresh,
-                          onPressed: _refreshSupabase,
-                          icon: const Icon(
-                            Broken.refresh,
-                            size: 20.0,
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: lang.clear,
-                          onPressed: _onSupabaseClearTap,
-                          icon: const Icon(
-                            Broken.broom,
-                            size: 20.0,
-                          ),
-                        ),
-                      ],
-                    )
-                  : null,
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _DonateButton(isIconOnly: userSupabaseSub != null),
+                  if (userSupabaseSub != null) ...[
+                    IconButton(
+                      tooltip: lang.refresh,
+                      onPressed: _refreshSupabase,
+                      icon: const Icon(
+                        Broken.refresh,
+                        size: 20.0,
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: lang.clear,
+                      onPressed: _onSupabaseClearTap,
+                      icon: const Icon(
+                        Broken.broom,
+                        size: 20.0,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
               children: [
-                const SizedBox(height: 8.0),
-                const SizedBox(height: 12.0),
+                const SizedBox(height: 16.0),
                 CustomTagTextField(
                   controller: _codeController,
                   hintText: lang.membershipCode,
@@ -644,8 +667,10 @@ class _YoutubeManageSubscriptionPageState extends State<YoutubeManageSubscriptio
                     rx: _isClaiming,
                     builder: (context, isClaiming) {
                       final enabled = !isChecking && !isClaiming;
-                      return Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
+                      return Wrap(
+                        alignment: WrapAlignment.end,
+                        spacing: 8.0,
+                        runSpacing: 8.0,
                         children: [
                           NamidaButton(
                             enabled: enabled,
@@ -659,7 +684,6 @@ class _YoutubeManageSubscriptionPageState extends State<YoutubeManageSubscriptio
                             },
                             text: lang.check,
                           ),
-                          const SizedBox(width: 8.0),
                           NamidaButton(
                             enabled: enabled,
                             isLoading: isClaiming,
@@ -726,6 +750,47 @@ class _YoutubeManageSubscriptionPageState extends State<YoutubeManageSubscriptio
           ],
         ),
       ),
+    );
+  }
+}
+
+class _DonateButton extends StatelessWidget {
+  final bool isIconOnly;
+
+  const _DonateButton({required this.isIconOnly});
+
+  @override
+  Widget build(BuildContext context) {
+    return NamidaPopupWrapper(
+      openOnLongPress: false,
+      childrenDefault: () => [
+        NamidaPopupItem(
+          icon: Broken.heart,
+          title: 'Ko-fi',
+          onTap: () => NamidaLinkUtils.openLink(AppSocial.DONATE_KOFI),
+        ),
+        NamidaPopupItem(
+          icon: Broken.coffee,
+          title: 'Buy me a coffee',
+          onTap: () => NamidaLinkUtils.openLink(AppSocial.DONATE_BUY_ME_A_COFFEE),
+        ),
+      ],
+      childBuilder: (openMenu) => isIconOnly
+          ? IconButton(
+              tooltip: lang.donate,
+              onPressed: openMenu,
+              icon: const Icon(
+                Broken.heart,
+                size: 20.0,
+              ),
+            )
+          : NamidaButton(
+              dense: true,
+              colors: NamidaButtonColors.mid,
+              icon: Broken.heart,
+              text: lang.donate,
+              onTap: openMenu,
+            ),
     );
   }
 }
@@ -872,7 +937,7 @@ class _BenefitsList extends StatelessWidget {
                 sizeMultiplier: 0.8,
                 icon: Broken.export_1,
                 text: lang.learnMore,
-                onTap: () => NamidaLinkUtils.openLink(AppSocial.PATREON_BENEFITS_POST),
+                onTap: AppDocsLinks.MEMBERSHIP.launch,
               ),
             ),
           ],

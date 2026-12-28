@@ -43,9 +43,9 @@ class AppThemes {
   Locale? get cjkTextLocale => _cjkTextLocale;
   Locale? _cjkTextLocale;
 
-  // -- picks ja/zh/ko glyph shapes. a CJK ui language already does it through MaterialApp, otherwise system languages decide like native android
+  // -- picks ja/zh/ko glyph shapes. a CJK ui language decides, otherwise system languages like native android
   void refreshCJKTextLocale(Locale uiLocale) {
-    final cjkTextLocale = _isCJK(uiLocale) ? null : WidgetsBinding.instance.platformDispatcher.locales.firstWhereEff(_isCJK);
+    final cjkTextLocale = _isCJK(uiLocale) ? uiLocale : WidgetsBinding.instance.platformDispatcher.locales.firstWhereEff(_isCJK);
     if (cjkTextLocale == _cjkTextLocale) return;
     _cjkTextLocale = cjkTextLocale;
     _textThemeLight = null;

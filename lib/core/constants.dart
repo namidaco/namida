@@ -1386,8 +1386,7 @@ class AppDirs {
 class AppSocial {
   static const DONATE_KOFI = 'https://ko-fi.com/namidaco';
   static const DONATE_BUY_ME_A_COFFEE = 'https://www.buymeacoffee.com/namidaco';
-  static const DONATE_PATREON = 'https://www.patreon.com/namidaco';
-  static const PATREON_BENEFITS_POST = 'https://www.patreon.com/namidaco/posts/namida-yt-112913142';
+  static const DONATE_PATREON = 'https://www.patreon.com/namidaco/membership';
   static const GITHUB = 'https://github.com/namidaco/namida';
   static const GITHUB_SNAPSHOTS = 'https://github.com/namidaco/namida-snapshots';
   static const GITHUB_ISSUES = '$GITHUB/issues';
@@ -1428,6 +1427,7 @@ class AppDocsLinks {
   static const FAQ = AppDocsLinks._('$_BASE_RAW/faq/');
   static const NOT_PLANNED = AppDocsLinks._('$_BASE_RAW/not-planned/');
   static const PERMISSIONS = AppDocsLinks._('$_BASE_RAW/permissions/');
+  static const MEMBERSHIP = AppDocsLinks._('$_BASE_RAW/membership/#get');
 
   static const SETTINGS = AppDocsLinks._(_SETTINGS_RAW);
   static const SETTINGS_THEME = AppDocsLinks._('${_SETTINGS_RAW}1-theme-settings/');

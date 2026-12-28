@@ -19,6 +19,7 @@ class NamidaLanguage {
 
   final String? countryCodeOnly;
 
+  /// always has a country if known, windows mixes chinese fonts without it.
   final Locale locale;
 
   const NamidaLanguage._({
@@ -81,13 +82,14 @@ class NamidaLanguage {
         name = nameAndCountry;
       }
     }
+    final localeCountryCode = countryCodeOnly ?? _allLocalizedLanguagePrefferredNamesWithCountryMap[codeOnly]?.split('_').last;
     return NamidaLanguage._(
       code: code,
       name: name?.capitalizeFirst() ?? nameAndCountry?.capitalizeFirst() ?? '?',
       country: country ?? '',
       codeOnly: codeOnly,
       countryCodeOnly: countryCodeOnly,
-      locale: Locale(codeOnly, countryCodeOnly),
+      locale: Locale(codeOnly, localeCountryCode),
     );
   }
 

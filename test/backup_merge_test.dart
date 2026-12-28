@@ -175,6 +175,55 @@ void main() {
       expect(settings.directoriesToScan.value.length, 5);
     });
 
+    group('folders', () {
+      final storageRoot = p.join(Directory.systemTemp.path, 'namida_storage_root');
+      final ownFolder = p.join(storageRoot, 'own');
+      final sameDeviceFolder = p.join(storageRoot, 'not created yet');
+      final foreignFolders = [
+        if (Platform.isWindows) '/storage/emulated/0/Namida' else r'C:\Namida',
+        if (Platform.isWindows) r'Q:\Namida' else '/storage/emulated/0/Namida',
+        '/var/mobile/Containers/Data/Application/X/Documents',
+        '/home/someone else/Namida',
+      ];
+      setUp(() => kStoragePaths.add(storageRoot));
+      tearDown(kStoragePaths.clear);
+
+      test("a single folder takes the backup's unless it's from another device", () async {
+        final existingFolder = root.path; // -- outside the storages
+        for (final backupFolder in [sameDeviceFolder, existingFolder, ...foreignFolders]) {
+          final isForeign = foreignFolders.contains(backupFolder);
+          for (final own in [ownFolder, null]) {
+            await load(settings, {'_v': 2, 'defaultBackupLocation_v2': ?own, 'defaultFolderStartupLocation': ?own, 'defaultFolderStartupLocationVideos': ?own});
+            await load(settings.youtube, {'_v': 2, 'ytDownloadLocation': ?own});
+            settings.applyBackupJson({
+              '_v': 2,
+              'defaultBackupLocation_v2': backupFolder,
+              'defaultFolderStartupLocation': backupFolder,
+              'defaultFolderStartupLocationVideos': backupFolder,
+            });
+            settings.youtube.applyBackupJson({'_v': 2, 'ytDownloadLocation': backupFolder});
+            for (final key in [settings.defaultBackupLocation, settings.defaultFolderStartupLocation, settings.defaultFolderStartupLocationVideos]) {
+              expect(key.value, isForeign ? own ?? key.fallback : backupFolder, reason: '${key.name} $own $backupFolder');
+            }
+            final downloads = settings.youtube.ytDownloadLocation;
+            expect(downloads.value, isForeign ? own ?? downloads.fallback : backupFolder, reason: '$own $backupFolder');
+          }
+        }
+      });
+
+      test('lyrics folders of both sides are kept, the first one is usable here', () async {
+        for (final (own, backup, merged) in [
+          ([ownFolder], [sameDeviceFolder, ownFolder], [sameDeviceFolder, ownFolder]),
+          ([ownFolder], [foreignFolders.first], [ownFolder, foreignFolders.first]),
+          ([ownFolder], [foreignFolders.first, sameDeviceFolder], [sameDeviceFolder, ownFolder, foreignFolders.first]),
+        ]) {
+          await load(settings, {'_v': 2, 'lyricsFolders': own});
+          settings.applyBackupJson({'_v': 2, 'lyricsFolders': backup});
+          expect(settings.lyricsFolders.value, merged);
+        }
+      });
+    });
+
     test('sync identity stays local, known devices of both sides are kept', () async {
       await load(settings.sync, {
         '_v': 2,

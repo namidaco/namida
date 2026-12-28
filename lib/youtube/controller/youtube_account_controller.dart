@@ -19,6 +19,7 @@ import 'package:namida/controller/navigator_controller.dart';
 import 'package:namida/controller/sensitive_data_key.dart';
 import 'package:namida/core/constants.dart';
 import 'package:namida/core/extensions.dart';
+import 'package:namida/core/namida_converter_ext.dart';
 import 'package:namida/core/translations/language.dart';
 import 'package:namida/core/utils.dart';
 import 'package:namida/youtube/pages/user/youtube_account_manage_page.dart';
@@ -76,7 +77,7 @@ class YoutubeAccountController {
     final currentMSMessage = lang.yourCurrentMembershipIs(name: "`${ms?.name ?? MembershipType.unknown.name}`");
     if (operation == null) return currentMSMessage;
 
-    final operationMessage = lang.operationRequiresMembership(name: '`${MembershipType.cutie.name}`', operation: '`${operation.name}`');
+    final operationMessage = lang.operationRequiresMembership(name: '`${MembershipType.cutie.name}`', operation: '`${operation.toText()}`');
     return '$operationMessage. $currentMSMessage';
   }
 
@@ -108,7 +109,7 @@ class YoutubeAccountController {
         if (current.activeAccountChannel.value == null) {
           // -- no account
           if (_canShowOperationError(operation)) {
-            _showError(lang.operationRequiresAccount(name: '`${operation.name}`'), manageAccountButton: true);
+            _showError(lang.operationRequiresAccount(name: '`${operation.toText()}`'), manageAccountButton: true);
           }
           return false;
         } else {
@@ -131,7 +132,7 @@ class YoutubeAccountController {
     YoutiPie.onOperationFailNoAccount = (operation) {
       if (current.activeAccountChannel.value == null) {
         if (_canShowOperationError(operation)) {
-          _showError(lang.operationRequiresAccount(name: '`${operation.name}`'), manageAccountButton: true);
+          _showError(lang.operationRequiresAccount(name: '`${operation.toText()}`'), manageAccountButton: true);
         }
         return true;
       }
@@ -426,7 +427,11 @@ class _CurrentMembership {
 
   Future<void> checkPatreon() async {
     final tier = await NamicoSubscriptionManager.patreon.refreshUserSupportTier();
-    if (tier == null) return;
+    if (tier == null) {
+      userMembershipTypePatreon.value ??= MembershipType.none;
+      _updateGlobal();
+      return;
+    }
     _assignPatreonTier(tier);
   }
 
@@ -439,7 +444,7 @@ class _CurrentMembership {
 
   void signOutPatreon() {
     NamicoSubscriptionManager.cacheManager.deletePatreonCache();
-    const ms = MembershipType.unknown;
+    const ms = MembershipType.none;
     userPatreonTier.value = null;
     userMembershipTypePatreon.value = ms;
     _updateGlobal();
@@ -466,7 +471,7 @@ class _CurrentMembership {
 
   void _clearSupabaseSub() {
     _supabaseEndTimer?.cancel();
-    const ms = MembershipType.unknown;
+    const ms = MembershipType.none;
     userSupabaseSub.value = null;
     userMembershipTypeSupabase.value = ms;
     _updateGlobal();

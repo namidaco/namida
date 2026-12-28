@@ -2566,6 +2566,9 @@ class Indexer<T extends Track> {
   Future<void> clearImageCache() async {
     await Directory(AppDirs.ARTWORKS).delete(recursive: true);
     await Directory(AppDirs.ARTWORKS).create();
+    artworksBytesMap.clear();
+    ArtworkWidget.refreshAllImageFiles();
+    if (Platform.isAndroid) AudioService.evictArtworkCache();
     Indexer.createDefaultNamidaArtworkIfRequired();
     calculateAllImageSizesInStorage();
   }

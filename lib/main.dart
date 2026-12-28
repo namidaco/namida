@@ -608,6 +608,7 @@ class Namida extends StatefulWidget {
       ShortcutsController.instance?.dispose(),
       SearchSortController.inst.disposeResources(),
       NamicoDBWrapper.dispose(),
+      NowPlayingBroadcaster.inst.waitForServerReports(),
       SMTCController.instance?.dispose(),
       AppSingleInstanceBase.instance?.dispose(),
     ].executeAllAndSilentReportErrors();
@@ -794,7 +795,7 @@ class _NamidaState extends State<Namida> {
                       // -- we use custom logic for translations, but the locale is still required for
                       // -- region-specific glyphs, ex: CJK ideographs are rendered differently per locale.
                       locale: language?.locale,
-                      supportedLocales: Namida._supportedLocales,
+                      supportedLocales: [?language?.locale, ...Namida._supportedLocales],
                       localizationsDelegates: Namida._localizationsDelegates,
                       builder: (context, widget) {
                         Brightness platformBrightness = MediaQuery.platformBrightnessOf(context);

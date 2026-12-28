@@ -405,6 +405,11 @@ class VideoController {
 
     configToUpdate.resetAll();
     if (track == null || track == kDummyTrack) return null;
+    if (!returnEarly && !_allVideosLoadedCompleter.isCompleted) {
+      await _cacheVideosLoadedCompleter.future;
+      if (!_hasReadyVideoFor(track)) await _allVideosLoadedCompleter.future;
+      if (!_canExecuteForCurrentTrackOnly(track)) return null;
+    }
     if (!settings.enableVideoPlayback.value) return null;
     if (track is Video) {
       configToUpdate.isNoVideosAvailable.value = false;
@@ -909,11 +914,17 @@ class VideoController {
     });
   }
 
+  final _cacheVideosLoadedCompleter = Completer<void>();
+  final _allVideosLoadedCompleter = Completer<void>();
+
   Future<void> initialize() async {
     await [
-      fetchAndCheckCacheVideos(),
+      fetchAndCheckCacheVideos().whenComplete(_cacheVideosLoadedCompleter.completeIfWasnt),
       _fetchAndCheckLocalVideos(), // this will get paths only and disables extracting whole local videos on startup
     ].executeAllAndSilentReportErrors();
+
+    // -- the player applies the video of the startup item itself
+    if (!_allVideosLoadedCompleter.isCompleted) return _allVideosLoadedCompleter.complete();
 
     if (Player.inst.videoPlayerInfo.value?.isInitialized != true) await updateCurrentVideo(Player.inst.currentTrack?.track);
   }

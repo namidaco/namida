@@ -21,6 +21,7 @@ import 'package:namida/core/dimensions.dart';
 import 'package:namida/core/enums.dart';
 import 'package:namida/core/extensions.dart';
 import 'package:namida/core/icon_fonts/broken_icons.dart';
+import 'package:namida/core/namida_converter_ext.dart';
 import 'package:namida/core/ntheme.dart';
 import 'package:namida/core/translations/language.dart';
 import 'package:namida/core/utils.dart';
@@ -510,13 +511,13 @@ class _YoutubePageState<W extends YoutiPieListWrapper<T>, T extends MapSerializa
               } else if (YoutubeAccountController.operationBlockedByMembership(widget.operation, membership)) {
                 blockedPage = _BlockedPage(
                   icon: Broken.ticket_star,
-                  title: lang.operationRequiresMembership(name: MembershipType.cutie.name, operation: widget.operation.name),
+                  title: lang.operationRequiresMembership(name: MembershipType.cutie.name, operation: widget.operation.toText()),
                   subtitle: lang.yourCurrentMembershipIs(name: (membership ?? MembershipType.unknown).name),
                   buttonIcon: Broken.money_3,
                   buttonText: lang.membershipManage,
                   onButtonTap: const YoutubeManageSubscriptionPage().navigate,
                   secondaryText: lang.learnMore,
-                  onSecondaryTap: () => NamidaLinkUtils.openLink(AppSocial.PATREON_BENEFITS_POST),
+                  onSecondaryTap: AppDocsLinks.MEMBERSHIP.launch,
                 );
               }
             }

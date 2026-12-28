@@ -93,6 +93,11 @@ void main() {
     expect(displayedLines('[00:01.00]かたくさいかいを\n[00:01.00]$sibling\n[00:05.00]さくら'), ['かたくさいかいを', sibling, 'iturururu (kataku saikai o)', 'さくら', 'sakura']);
   });
 
+  test('kana next to kanji gets no half romanized copy without the dictionary', () {
+    const lrc = '[00:01.00]逃げ出した僕の青さの\n[00:02.00]さくら\n[00:03.00]사랑\n[00:03.00]愛';
+    expect(displayedLines(lrc), ['逃げ出した僕の青さの', 'さくら', 'sakura', '사랑', 'sarang', '愛']);
+  });
+
   test('latin synced lyrics get no romanizer', () {
     expect(Romanizer.inst.lyricsRomanizer(Lrc.parse('[00:01.00]hello\n[00:02.00]world')), null);
   });

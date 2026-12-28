@@ -183,7 +183,7 @@ class _CustomMPRISService extends MPRISService {
 
   @override
   Future<void> onStop() async {
-    await Player.inst.pause().whenComplete(Player.inst.dispose);
+    await Player.inst.pauseAndHideSMTC();
   }
 
   @override

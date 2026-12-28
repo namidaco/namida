@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:logger/logger.dart';
 import 'package:namico_db_wrapper/namico_db_wrapper.dart';
 import 'package:queue/queue.dart';
+import 'package:youtipie/class/cache_details.dart';
 import 'package:youtipie/class/channels/channel_page_about.dart';
 import 'package:youtipie/class/channels/channel_page_result.dart';
 import 'package:youtipie/class/channels/channel_tab.dart';

@@ -70,6 +70,16 @@ class YoutubeSettings extends SettingSubpageProvider {
     [
       SettingCustom(
         title: () => lang.manageYourAccounts,
+        aliases: () => [
+          lang.membership,
+          'Patreon',
+          lang.coupon,
+          lang.donate,
+          'Ko-fi',
+          'Buy me a coffee',
+          'BuyMeACoffee',
+          'BMAC',
+        ],
         tile: (args) => _NavigationTile(
           bgColor: args.bgColor,
           icon: Broken.user_edit,

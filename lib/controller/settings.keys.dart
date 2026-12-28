@@ -262,6 +262,18 @@ sealed class _SettingsKeysWriter with SettingsFileWriter {
   /// what the key named [name] gets when a backup sets [backupJson].
   Object? _backupJsonFor(String name, Object? backupJson) => backupJson;
 
+  /// keeps ours when [backupJson] is a folder of another device.
+  Object? _backupFolderFor(String name, Object? backupJson) {
+    final isForeign = backupJson is String && backupJson.isNotEmpty && !_canFolderBeHere(backupJson);
+    return isForeign ? _raw[name] : backupJson;
+  }
+
+  static bool _canFolderBeHere(String path) {
+    final directory = Directory(path);
+    if (!directory.isAbsolute) return false;
+    return kStoragePaths.any((storagePath) => p.isWithin(storagePath, path)) || directory.existsSync();
+  }
+
   bool _isMigratingDetached = false;
 
   /// runs the format migrations over [json], this file from elsewhere, leaving this writer's own state as it was.

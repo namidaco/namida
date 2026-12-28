@@ -153,6 +153,7 @@ class NamidaAudioVideoHandler<Q extends Playable> extends BasicAudioHandler<Q> w
       NowPlayingBroadcaster.inst.onPlayingChanged(ye, positionMS: currentPositionMS.value);
       _displayPlaying.value = _forcedPlaying ?? ye;
     });
+    currentSpeed.addListener(() => NowPlayingBroadcaster.inst.onProgressChanged());
     _displayPlaying.addListener(() => _refreshPlatformStatusDependersIsPlaying(_displayPlaying.value));
 
     YtVideoLikeManager.current.currentVideoLikeStatus.addListener(() {
@@ -618,7 +619,7 @@ class NamidaAudioVideoHandler<Q extends Playable> extends BasicAudioHandler<Q> w
                 ThumbnailToolbarButton(
                   getIco(trayIcons.stop),
                   lang.stop,
-                  () => Player.inst.pause().whenComplete(Player.inst.dispose),
+                  Player.inst.pauseAndHideSMTC,
                   mode: ThumbnailToolbarButtonMode.dismissionClick,
                 ),
               ],
@@ -2683,6 +2684,7 @@ class NamidaAudioVideoHandler<Q extends Playable> extends BasicAudioHandler<Q> w
 
   @override
   Future<void> onItemLastPositionReport(Q? currentItem, int currentPositionMs) async {
+    NowPlayingBroadcaster.inst.onProgressChanged();
     final itemEndMS = getCurrentItemEndMS();
     await currentItem?.execute(
       selectable: (finalItem) => _updateTrackLastPosition(finalItem.track, currentPositionMs, itemEndMS),
@@ -3105,7 +3107,14 @@ class NamidaAudioVideoHandler<Q extends Playable> extends BasicAudioHandler<Q> w
   }
 
   @override
+  Future<void> stop() {
+    NowPlayingBroadcaster.inst.onPlayerStopped();
+    return super.stop();
+  }
+
+  @override
   Future<void> onDispose() async {
+    NowPlayingBroadcaster.inst.onPlayerDisposed();
     mediaItem.add(null);
     VideoController.inst.dropVideoFrameHold();
     await [

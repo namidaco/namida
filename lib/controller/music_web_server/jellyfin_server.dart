@@ -165,7 +165,7 @@ class _JellyfinServer extends MusicWebServer {
 
   /// jellyfin counts plays from these reports itself.
   @override
-  Future<void> _reportPlayback(String id, _PlaybackReport report, int positionMS) {
+  Future<void> _reportPlayback(String id, _PlaybackReport report, int positionMS, double speed) {
     final endpoint = switch (report) {
       _PlaybackReport.started => '/Sessions/Playing',
       _PlaybackReport.resumed || _PlaybackReport.paused || _PlaybackReport.progress => '/Sessions/Playing/Progress',

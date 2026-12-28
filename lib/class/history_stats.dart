@@ -141,7 +141,9 @@ class HistoryStatsSnapshot<E> {
   final int listenSeconds;
   final bool listenSecondsExact;
   final int newItems;
-  final int newArtists;
+
+  /// null when none of the [newItems] has a known artist.
+  final int? newArtists;
 
   /// most listened items first heard in this range.
   final List<StatsFirstListen<E>> newItemsTop;
@@ -583,6 +585,7 @@ class HistoryStatsSnapshot<E> {
     int oldestFavMS = 0;
     int oldestFavCount = 0;
     final artistsInRange = <ArtistIdentifier>{};
+    bool hasNewItemWithKnownArtist = false;
 
     int itemIndex = 0;
     for (final e in counts.entries) {
@@ -644,7 +647,8 @@ class HistoryStatsSnapshot<E> {
           }
         }
       }
-      for (final a in resolver.artists(item)) {
+      final itemArtists = resolver.artists(item);
+      for (final a in itemArtists) {
         artistsCount[a] = (artistsCount[a] ?? 0) + count;
         artistsInRange.add(a);
       }
@@ -660,6 +664,7 @@ class HistoryStatsSnapshot<E> {
       if (firstMS != null) {
         if (firstMS >= rangeStartMS) {
           newItems++;
+          if (itemArtists.isNotEmpty) hasNewItemWithKnownArtist = true;
           newItemsAll.add(StatsFirstListen(item, firstMS, count));
         } else if (count >= 2 && (oldestFavItem == null || firstMS < oldestFavMS)) {
           oldestFavItem = item;
@@ -670,9 +675,9 @@ class HistoryStatsSnapshot<E> {
     }
 
     // ---- new artists need all-time first listen per artist ----
-    int newArtists = 0;
+    int? newArtists = newItems == 0 ? 0 : null;
     var newArtistsTop = const <StatsRankEntry<ArtistIdentifier>>[];
-    if (artistsInRange.isNotEmpty) {
+    if (hasNewItemWithKnownArtist) {
       final artistFirstMS = <ArtistIdentifier, int>{};
       for (final e in allTimeListens.entriesSortedByValue) {
         final firstMS = e.value.firstOrNull;

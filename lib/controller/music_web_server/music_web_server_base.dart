@@ -97,7 +97,7 @@ abstract class MusicWebServer {
   /// for servers that can't give lyrics while indexing. '' when the track has none, null when unsupported or failed.
   Future<String?> _fetchLyricsOnPlay(String id) async => null;
 
-  Future<void> _reportPlayback(String id, _PlaybackReport report, int positionMS) async {}
+  Future<void> _reportPlayback(String id, _PlaybackReport report, int positionMS, double speed) async {}
   Duration? get _playbackProgressInterval => null;
   Future<_ListensReportResult> _reportListens(List<_ServerListen> listens) async => _ListensReportResult.rejected;
   int get _listensBatchSize => 50;
@@ -349,7 +349,7 @@ MusicWebServer? debugCreateServer(DirectoryIndexServer dir, String password) {
     subdir: null,
     legacyAuth: true,
   );
-  return _MusicWebServerAuthManager._createServerOf(authDetails);
+  return _MusicWebServerAuthManager._cachedServers[dir] = _MusicWebServerAuthManager._createServerOf(authDetails);
 }
 
 class BasicAuth {

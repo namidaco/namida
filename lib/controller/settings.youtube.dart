@@ -41,6 +41,10 @@ class _YoutubeSettings extends _SettingsKeysWriter {
   late final preferLikeButtonOverFavourite = _key('preferLikeButtonOverFavourite', true);
 
   late final ytDownloadLocation = _key('ytDownloadLocation', AppDirs.YOUTUBE_DOWNLOADS_DEFAULT, sync: false);
+
+  @override
+  Object? _backupJsonFor(String name, Object? backupJson) => name == ytDownloadLocation.name ? _backupFolderFor(name, backupJson) : backupJson;
+
   late final ytMiniplayerDimAfterSeconds = _key('ytMiniplayerDimAfterSeconds', isKuru ? 0 : 15);
   late final ytMiniplayerDimOpacity = _key('ytMiniplayerDimOpacity', isKuru ? 0.6 : 0.5);
   late final youtubeStyleMiniplayer = _key('youtubeStyleMiniplayer', true);

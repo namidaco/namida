@@ -105,7 +105,9 @@ class _YourYearPageState extends State<YourYearPage> with SingleTickerProviderSt
     final isYoutube = _isYoutube;
     final range = StatsController.yearRange(year);
     final local = await StatsController.inst.local(range, monthlyTopYear: year);
+    if (!mounted) return;
     final yt = await StatsController.inst.youtube(range, monthlyTopYear: year);
+    if (!mounted) return;
     final prevRange = StatsController.previousYearRange(year);
     final HistoryStatsSnapshot prev = isYoutube ? await StatsController.inst.youtubePrevious(prevRange) : await StatsController.inst.localPrevious(prevRange);
     if (id != _requestId || !mounted) return;
@@ -477,6 +479,7 @@ class _YourYearPageState extends State<YourYearPage> with SingleTickerProviderSt
       // -- discoveries
       if (s.newItems > 0 || s.oldestFavorite != null) {
         final oldest = s.oldestFavorite;
+        final newArtists = s.newArtists;
         final newItemsShown = s.newItemsTop.length > 5 ? s.newItemsTop.sublist(0, 5) : s.newItemsTop;
         pages.add(
           _StoryPage(
@@ -509,9 +512,14 @@ class _YourYearPageState extends State<YourYearPage> with SingleTickerProviderSt
                     Expanded(
                       child: _BigStat(value: s.newItems.formatDecimal(), label: a.itemsLabel, style: style),
                     ),
-                    Expanded(
-                      child: _BigStat(value: s.newArtists.formatDecimal(), label: a.artistsLabel, style: style),
-                    ),
+                    if (newArtists != null)
+                      Expanded(
+                        child: _BigStat(
+                          value: newArtists.formatDecimal(),
+                          label: a.artistsLabel,
+                          style: style,
+                        ),
+                      ),
                   ],
                 ),
                 if (newItemsShown.isNotEmpty) ...[
