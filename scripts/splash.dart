@@ -292,6 +292,22 @@ final _appIcons = [
     ],
   ),
   _IconDetails.create(
+    'yukida',
+    ext: _ImgExtension.webp,
+    authorInfos: [
+      const _AuthorInfo('Tsuune', 'tsuuneki', _AuthorPlatform.discord, null),
+      const _AuthorInfo('Tsuune', 'TsunekiHouse', _AuthorPlatform.telegram, null),
+    ],
+  ),
+  _IconDetails.create(
+    'cozyda',
+    ext: _ImgExtension.webp,
+    authorInfos: [
+      const _AuthorInfo('Tsuune', 'tsuuneki', _AuthorPlatform.discord, null),
+      const _AuthorInfo('Tsuune', 'TsunekiHouse', _AuthorPlatform.telegram, null),
+    ],
+  ),
+  _IconDetails.create(
     'cutsieda',
     ext: _ImgExtension.webp,
     authorInfos: [

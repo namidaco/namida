@@ -44,10 +44,11 @@ SILHOUETTE_BACKGROUNDS = {
     'retro': (18, 14, 22),
     'space': (181, 29, 2),
 }
-# -- the bigger image each round asset was cut from, and the box that takes the circle's size of the other icons
+# -- the bigger image each round asset was cut from, and the box it was cut at, so the app icon matches the round asset
 FULL_BLEED_SOURCES = {
     'jellyda': ('assets/jellyda/jellyda_v2.webp', (517, 106, 1262, 851)),
-    'namiween': ('assets/disposables/namiween_original/namiween.jpg', (246, 146, 1065, 965)),
+    'namiween': ('assets/disposables/namiween_original/namiween.jpg', (179, 79, 1131, 1031)),
+    'yukida': ('assets/disposables/yukida_original/yukida.webp', (139, 14, 1073, 948)),
 }
 FULL_SQUARE_ICONS = {'cutsie'}
 TOP_LEFT_LIGHTNESS_FACTOR = 1.1
@@ -232,7 +233,7 @@ def android_background_name(name: str) -> str:
 
 def android_foreground(name: str, art: Image.Image, layer_px: int) -> Image.Image:
     if name in FULL_BLEED_SOURCES:
-        art_ratio = ANDROID_CIRCLE_DP / ANDROID_LAYER_DP
+        art_ratio = ANDROID_VISIBLE_DP / ANDROID_LAYER_DP
         return full_bleed_square(name, art_ratio, layer_px)
 
     layer = Image.new('RGBA', (layer_px, layer_px), (0, 0, 0, 0))
@@ -417,7 +418,7 @@ def write_android_badged_icons(names: list[str]) -> None:
 
 def ios_icon(name: str, art: Image.Image, base_color: tuple[int, int, int]) -> Image.Image:
     if name in FULL_BLEED_SOURCES:
-        square = full_bleed_square(name, IOS_ART_RATIO, IOS_SIZE)
+        square = full_bleed_square(name, 1, IOS_SIZE)
         return square.convert('RGB')
 
     opaque_color = base_color + (255,)

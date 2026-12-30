@@ -4,6 +4,8 @@
 
 #define IDI_APP_ICON_CUTSIE 28507
 #define IDI_APP_ICON_JELLYDA 30897
+#define IDI_APP_ICON_YUKIDA 10621
+#define IDI_APP_ICON_COZYDA 3721
 #define IDI_APP_ICON_CUTSIEDA 13538
 #define IDI_APP_ICON_KYUNDA 1061
 #define IDI_APP_ICON_DOKIDA 3035
@@ -32,6 +34,8 @@ struct AppIconResource {
 inline constexpr AppIconResource kAppIconResources[] = {
     {"cutsie", IDI_APP_ICON_CUTSIE},
     {"jellyda", IDI_APP_ICON_JELLYDA},
+    {"yukida", IDI_APP_ICON_YUKIDA},
+    {"cozyda", IDI_APP_ICON_COZYDA},
     {"cutsieda", IDI_APP_ICON_CUTSIEDA},
     {"kyunda", IDI_APP_ICON_KYUNDA},
     {"dokida", IDI_APP_ICON_DOKIDA},

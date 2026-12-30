@@ -243,6 +243,8 @@ class NamidaMainActivity : FlutterActivity() {
             "namida" -> LauncherIcon.DEFAULT
             "cutsie" -> LauncherIcon.CUTSIE
             "jellyda" -> LauncherIcon.JELLYDA
+            "yukida" -> LauncherIcon.YUKIDA
+            "cozyda" -> LauncherIcon.COZYDA
             "cutsieda" -> LauncherIcon.CUTSIEDA
             "kyunda" -> LauncherIcon.KYUNDA
             "dokida" -> LauncherIcon.DOKIDA

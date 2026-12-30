@@ -3,6 +3,8 @@
 
 IDI_APP_ICON_CUTSIE ICON "resources\\app_icon_cutsie.ico"
 IDI_APP_ICON_JELLYDA ICON "resources\\app_icon_jellyda.ico"
+IDI_APP_ICON_YUKIDA ICON "resources\\app_icon_yukida.ico"
+IDI_APP_ICON_COZYDA ICON "resources\\app_icon_cozyda.ico"
 IDI_APP_ICON_CUTSIEDA ICON "resources\\app_icon_cutsieda.ico"
 IDI_APP_ICON_KYUNDA ICON "resources\\app_icon_kyunda.ico"
 IDI_APP_ICON_DOKIDA ICON "resources\\app_icon_dokida.ico"

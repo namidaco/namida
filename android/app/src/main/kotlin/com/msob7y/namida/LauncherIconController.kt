@@ -56,6 +56,8 @@ enum class LauncherIcon(
   DEFAULT("DefaultIcon", "namida", R.mipmap.ic_launcher),
   CUTSIE("CutsieIcon", "cutsie", R.mipmap.ic_launcher_cutsie),
   JELLYDA("JellydaIcon", "jellyda", R.mipmap.ic_launcher_jellyda),
+  YUKIDA("YukidaIcon", "yukida", R.mipmap.ic_launcher_yukida),
+  COZYDA("CozydaIcon", "cozyda", R.mipmap.ic_launcher_cozyda),
   CUTSIEDA("CutsiedaIcon", "cutsieda", R.mipmap.ic_launcher_cutsieda),
   KYUNDA("KyundaIcon", "kyunda", R.mipmap.ic_launcher_kyunda),
   DOKIDA("DokidaIcon", "dokida", R.mipmap.ic_launcher_dokida),
