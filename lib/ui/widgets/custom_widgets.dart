@@ -3362,13 +3362,18 @@ class SubpageInfoContainer extends StatelessWidget {
                     child: NamidaHero(
                       enabled: textHeroEnabled,
                       tag: '${pauseHero}line1_$heroTag',
-                      child: Text(
-                        title,
-                        textAlign: textAlign,
-                        style: NText.large.of(context).copyWith(fontSize: titleFontSize),
-                        maxLines: titleMaxLines,
-                        softWrap: titleMaxLines != 1,
-                        overflow: titleMaxLines == null ? null : TextOverflow.ellipsis,
+                      child: FullTextOnTap(
+                        title: source.toText(),
+                        icon: type.toIcon(),
+                        text: title,
+                        child: Text(
+                          title,
+                          textAlign: textAlign,
+                          style: NText.large.of(context).copyWith(fontSize: titleFontSize),
+                          maxLines: titleMaxLines,
+                          softWrap: titleMaxLines != 1,
+                          overflow: titleMaxLines == null ? null : TextOverflow.ellipsis,
+                        ),
                       ),
                     ),
                   ),
@@ -3810,23 +3815,13 @@ class _SubpageDescription extends StatelessWidget {
     required this.fontSize,
   });
 
-  void _openFullText() {
-    NamidaNavigator.inst.navigateDialog(
-      dialog: CustomBlurryDialog(
-        title: title,
-        normalTitleStyle: true,
-        icon: Broken.note_text,
-        actions: const [DoneButton()],
-        child: NamidaSelectableAutoLinkText(text: text),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final shownText = isCompact ? text.trimAll() : text;
-    return TapDetector(
-      onTap: _openFullText,
+    return FullTextOnTap(
+      title: title,
+      icon: Broken.note_text,
+      text: text,
       child: Text(
         shownText,
         textAlign: textAlign,
@@ -5044,6 +5039,41 @@ class NamidaSelectableAutoLinkText extends StatelessWidget {
       ),
       scrollPhysics: const NeverScrollableScrollPhysics(),
       onTap: (url) async => await NamidaLinkUtils.openLinkPreferNamida(url, theme: theme),
+    );
+  }
+}
+
+class FullTextOnTap extends StatelessWidget {
+  final String title;
+  final IconData icon;
+  final String text;
+  final Widget child;
+
+  const FullTextOnTap({
+    super.key,
+    required this.title,
+    required this.icon,
+    required this.text,
+    required this.child,
+  });
+
+  void _openFullText() {
+    NamidaNavigator.inst.navigateDialog(
+      dialog: CustomBlurryDialog(
+        title: title,
+        normalTitleStyle: true,
+        icon: icon,
+        actions: const [DoneButton()],
+        child: NamidaSelectableAutoLinkText(text: text),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return TapDetector(
+      onTap: _openFullText,
+      child: child,
     );
   }
 }

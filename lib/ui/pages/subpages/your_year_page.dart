@@ -72,13 +72,16 @@ class _YourYearPageState extends State<YourYearPage> with SingleTickerProviderSt
   final _hasYoutubeHistory = YoutubeHistoryController.inst.historyMap.value.isNotEmpty;
 
   bool _loading = true;
+  late Future<void> _computing;
   int _requestId = 0;
   int _currentPage = 0;
   List<_StoryPage> _pages = const [];
   late _StoryYear _storyYear;
   _YearMix? _mix;
 
-  Map<int, GlobalKey>? _exporting;
+  _StoryKind? get _currentKind => _pages.elementAtOrNull(_currentPage)?.kind;
+
+  Map<_StoryPage, GlobalKey>? _exporting;
   double _cardWidth = 0.0;
 
   @override
@@ -98,34 +101,62 @@ class _YourYearPageState extends State<YourYearPage> with SingleTickerProviderSt
     super.dispose();
   }
 
-  Future<void> _compute() async {
+  void _compute() {
+    final stats = StatsController.inst;
+    _computing = _isYoutube
+        ? _computePages(stats.youtube, stats.youtubePrevious, const _YoutubeStoryAdapter(), stats.local, const _TrackStoryAdapter())
+        : _computePages(stats.local, stats.localPrevious, const _TrackStoryAdapter(), stats.youtube, const _YoutubeStoryAdapter());
+  }
+
+  /// shows the pages once their own source is ready, the page of the other source joins later.
+  Future<void> _computePages<E, O>(
+    _YearStatsCallback<E> computeStats,
+    Future<HistoryStatsSnapshot<E>> Function(DateRange range) computePrevious,
+    _StoryAdapter<E> adapter,
+    _YearStatsCallback<O> computeOther,
+    _StoryAdapter<O> otherAdapter,
+  ) async {
     final id = ++_requestId;
+    bool isOutdated() => id != _requestId || !mounted;
+
     if (!_loading) setState(() => _loading = true);
     final year = _year;
-    final isYoutube = _isYoutube;
     final range = StatsController.yearRange(year);
-    final local = await StatsController.inst.local(range, monthlyTopYear: year);
-    if (!mounted) return;
-    final yt = await StatsController.inst.youtube(range, monthlyTopYear: year);
-    if (!mounted) return;
+    final s = await computeStats(range, monthlyTopYear: year);
+    if (isOutdated()) return;
     final prevRange = StatsController.previousYearRange(year);
-    final HistoryStatsSnapshot prev = isYoutube ? await StatsController.inst.youtubePrevious(prevRange) : await StatsController.inst.localPrevious(prevRange);
-    if (id != _requestId || !mounted) return;
-    final pages = isYoutube
-        ? _buildPages(year, yt, const _YoutubeStoryAdapter(), local, const _TrackStoryAdapter(), prev)
-        : _buildPages(year, local, const _TrackStoryAdapter(), yt, const _YoutubeStoryAdapter(), prev);
-    final months = isYoutube ? yt.months : local.months;
-    final mix = isYoutube ? _YearMix(yt.topItems, const _YoutubeStoryAdapter()) : _YearMix(local.topItems, const _TrackStoryAdapter());
-    final previousKind = _pages.elementAtOrNull(_currentPage)?.kind;
-    final pageIndex = previousKind == null ? 0 : _StoryKind.pageIndexOf(pages, previousKind);
-    setState(() {
-      _pages = pages;
-      _storyYear = _StoryYear(year: year, months: months);
-      _mix = mix;
-      _loading = false;
-      _currentPage = pageIndex;
-    });
-    if (_pageController.hasClients) _pageController.jumpToPage(pageIndex);
+    final prev = await computePrevious(prevRange);
+    if (isOutdated()) return;
+
+    final pages = _buildPages(year, s, adapter, prev);
+    final storyYear = _StoryYear(year: year, months: s.months);
+    final mix = _YearMix(s.topItems, adapter);
+    void showPages(List<_StoryPage> newPages) {
+      final previousKind = _currentKind;
+      final pageIndex = previousKind == null ? 0 : _StoryKind.pageIndexOf(newPages, previousKind);
+      final didIndexChange = pageIndex != _currentPage;
+      setState(() {
+        _pages = newPages;
+        _storyYear = storyYear;
+        _mix = mix;
+        _loading = false;
+        _currentPage = pageIndex;
+      });
+      if (didIndexChange && _pageController.hasClients) _pageController.jumpToPage(pageIndex);
+    }
+
+    final shouldWaitForOther = pages.isEmpty || _currentKind == _StoryKind.otherSource;
+    if (!shouldWaitForOther) showPages(pages);
+
+    final other = await computeOther(range, monthlyTopYear: year);
+    if (isOutdated()) return;
+    if (!other.isEmpty) {
+      final otherPage = _buildOtherSourcePage(other, otherAdapter);
+      final otherPageIndex = pages.isEmpty ? 0 : _StoryKind.pageIndexOf(pages, otherPage.kind);
+      showPages([...pages]..insert(otherPageIndex, otherPage));
+    } else if (shouldWaitForOther) {
+      showPages(pages);
+    }
   }
 
   void _onPageChanged(int index) {
@@ -229,17 +260,13 @@ class _YourYearPageState extends State<YourYearPage> with SingleTickerProviderSt
     _slideTimer?.forward();
   }
 
-  List<_StoryPage> _buildPages<E, O>(
+  List<_StoryPage> _buildPages<E>(
     int year,
     HistoryStatsSnapshot<E> s,
     _StoryAdapter<E> a,
-    HistoryStatsSnapshot<O> other,
-    _StoryAdapter<O> otherAdapter,
     HistoryStatsSnapshot? prev,
   ) {
     final pages = <_StoryPage>[];
-    if (s.isEmpty && other.isEmpty) return pages;
-
     final topItem = s.topItems.firstOrNull?.key;
     final yearText = year.toString();
     final rangeMS = (HistoryManager.daysSince1970ToMilliseconds(s.firstDay), HistoryManager.daysSince1970ToMilliseconds(s.lastDay + 1) - 1);
@@ -746,50 +773,6 @@ class _YourYearPageState extends State<YourYearPage> with SingleTickerProviderSt
       );
     }
 
-    // -- other source
-    if (!other.isEmpty) {
-      final shown = other.topItems.length > 5 ? other.topItems.sublist(0, 5) : other.topItems;
-      pages.add(
-        _StoryPage(
-          kind: _StoryKind.otherSource,
-          builder: (context, style) => Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                otherAdapter.isYoutube ? lang.youtube : lang.local,
-                style: style.title,
-              ),
-              const SizedBox(height: 16.0),
-              Row(
-                children: [
-                  Expanded(
-                    child: _BigStat(value: other.totalListens.formatDecimal(), label: lang.totalListens, style: style),
-                  ),
-                  Expanded(
-                    child: _BigStat(value: StatsFormat.listenTime(other), label: lang.totalListenTime, style: style),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12.0),
-              Row(
-                children: [
-                  Expanded(
-                    child: _BigStat(value: other.uniqueItems.formatDecimal(), label: otherAdapter.itemsLabel, style: style),
-                  ),
-                  Expanded(
-                    child: _BigStat(value: other.uniqueArtists.formatDecimal(), label: otherAdapter.artistsLabel, style: style),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16.0),
-              otherAdapter.list(shown),
-            ],
-          ),
-        ),
-      );
-    }
-
     // -- summary
     if (!s.isEmpty) {
       final isYearRunning = year == DateTime.now().year;
@@ -920,6 +903,47 @@ class _YourYearPageState extends State<YourYearPage> with SingleTickerProviderSt
     return pages;
   }
 
+  _StoryPage _buildOtherSourcePage<O>(HistoryStatsSnapshot<O> other, _StoryAdapter<O> otherAdapter) {
+    final shown = other.topItems.length > 5 ? other.topItems.sublist(0, 5) : other.topItems;
+    return _StoryPage(
+      kind: _StoryKind.otherSource,
+      builder: (context, style) => Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            otherAdapter.isYoutube ? lang.youtube : lang.local,
+            style: style.title,
+          ),
+          const SizedBox(height: 16.0),
+          Row(
+            children: [
+              Expanded(
+                child: _BigStat(value: other.totalListens.formatDecimal(), label: lang.totalListens, style: style),
+              ),
+              Expanded(
+                child: _BigStat(value: StatsFormat.listenTime(other), label: lang.totalListenTime, style: style),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12.0),
+          Row(
+            children: [
+              Expanded(
+                child: _BigStat(value: other.uniqueItems.formatDecimal(), label: otherAdapter.itemsLabel, style: style),
+              ),
+              Expanded(
+                child: _BigStat(value: other.uniqueArtists.formatDecimal(), label: otherAdapter.artistsLabel, style: style),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16.0),
+          otherAdapter.list(shown),
+        ],
+      ),
+    );
+  }
+
   static String _listenerText(ListenerType type, int percentage, _StoryAdapter adapter) {
     String hoursText((int, int) hours) => '${statsMinuteOfDay(hours.$1 * 60)} - ${statsMinuteOfDay(hours.$2 * 60 + 59)}';
     final reasonText = switch (type) {
@@ -961,7 +985,7 @@ class _YourYearPageState extends State<YourYearPage> with SingleTickerProviderSt
 
   Future<void> _exportPages(List<int> indices) async {
     if (_loading || _exporting != null || indices.isEmpty) return;
-    final exporting = {for (final i in indices) i: GlobalKey()};
+    final exporting = {for (final i in indices) _pages[i]: GlobalKey()};
     setState(() => _exporting = exporting);
     final year = _year;
     final paths = await StatsExport.capture(exporting.values.toList(), (i) => 'namida_${year}_${indices[i] + 1}.png');
@@ -969,7 +993,10 @@ class _YourYearPageState extends State<YourYearPage> with SingleTickerProviderSt
     await StatsExport.share(paths);
   }
 
-  Future<void> _exportAll() => _exportPages(List.generate(_pages.length, (i) => i));
+  Future<void> _exportAll() async {
+    await _computing;
+    if (mounted) await _exportPages(List.generate(_pages.length, (i) => i));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1070,8 +1097,7 @@ class _YourYearPageState extends State<YourYearPage> with SingleTickerProviderSt
                               child: Column(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  for (final e in exporting.entries)
-                                    if (e.key < _pages.length) _pages[e.key].buildForExport(context, _storyYear, _cardWidth, e.value),
+                                  for (final e in exporting.entries) e.key.buildForExport(context, _storyYear, _cardWidth, e.value),
                                 ],
                               ),
                             ),
@@ -2346,3 +2372,5 @@ class _MonthCell extends StatelessWidget {
     );
   }
 }
+
+typedef _YearStatsCallback<E> = Future<HistoryStatsSnapshot<E>> Function(DateRange range, {int? monthlyTopYear});

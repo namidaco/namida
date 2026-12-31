@@ -6,7 +6,9 @@ import 'package:history_manager/history_manager.dart';
 import 'package:intl/intl.dart';
 import 'package:paged_vertical_calendar/paged_vertical_calendar.dart';
 
+import 'package:namida/class/route.dart';
 import 'package:namida/class/track.dart';
+import 'package:namida/class/tracks_info.dart';
 import 'package:namida/controller/current_color.dart';
 import 'package:namida/controller/history_controller.dart';
 import 'package:namida/controller/navigator_controller.dart';
@@ -19,6 +21,7 @@ import 'package:namida/core/ntheme.dart';
 import 'package:namida/core/themes.dart';
 import 'package:namida/core/translations/language.dart';
 import 'package:namida/core/utils.dart';
+import 'package:namida/ui/pages/memory_map_page.dart';
 import 'package:namida/ui/widgets/custom_widgets.dart';
 
 void showTrackListensDialog(Track track, {List<int> datesOfListen = const [], Color? colorScheme}) {
@@ -32,12 +35,34 @@ void showTrackListensDialog(Track track, {List<int> datesOfListen = const [], Co
     colorSchemeFunction: () => CurrentColor.inst.getTrackDelightnedColor(track, null),
     colorSchemeFunctionSync: () => CurrentColor.inst.getTrackDelightnedColorSync(track, null),
     onListenTap: (listen) => NamidaOnTaps.inst.onHistoryPlaylistTap(initialListen: listen, listensToNavigate: listens),
-    onTopListensRangeTap: (customRange) {
-      NamidaOnTaps.inst.onMostPlayedPlaylistTap(
-        mptr: .custom,
-        dateCustom: customRange,
-      );
+    onTopListensRangeTap: _onTopListensRangeTap,
+    onMemoryMapTap: () => MemoryMapPage.ofTrack(track).navigate(),
+  );
+}
+
+/// [listens] are sorted oldest first.
+void showTracksListensDialog(List<TrackListen> listens, String title) {
+  final datesOfListen = listens.map((e) => e.ms).toFixedList();
+  showListensDialog(
+    datesOfListen: datesOfListen,
+    subtitle: title,
+    colorScheme: null,
+    colorSchemeFunction: null,
+    colorSchemeFunctionSync: null,
+    toListenTitle: (index) => listens[index].track.toTrackExt().title,
+    onListenTap: (listen) => NamidaOnTaps.inst.onHistoryPlaylistTap(initialListen: listen, listensToNavigate: datesOfListen),
+    onTopListensRangeTap: _onTopListensRangeTap,
+    onMemoryMapTap: () {
+      final tracks = listens.map((e) => e.track).toSet();
+      MemoryMapPage.ofTracks(tracks, title).navigate();
     },
+  );
+}
+
+void _onTopListensRangeTap(DateRange customRange) {
+  NamidaOnTaps.inst.onMostPlayedPlaylistTap(
+    mptr: .custom,
+    dateCustom: customRange,
   );
 }
 
@@ -47,8 +72,10 @@ void showListensDialog({
   required Future<Color?> Function()? colorSchemeFunction,
   required Color? Function()? colorSchemeFunctionSync,
   required Color? colorScheme,
+  String Function(int index)? toListenTitle,
   required void Function(int listen) onListenTap,
   required void Function(DateRange customRange) onTopListensRangeTap,
+  required void Function() onMemoryMapTap,
 }) async {
   if (datesOfListen.isEmpty) return;
 
@@ -163,11 +190,33 @@ void showListensDialog({
                             onPressed: () => settings.reverseListensView.save(!settings.reverseListensView.value),
                           ),
                         ),
-                      NamidaIconButton(
-                        horizontalPadding: 6.0,
-                        icon: heatmapListensView ? Broken.row_vertical : Broken.calendar_1,
-                        iconSize: heatmapListensView ? 18.0 : 20.0,
-                        onPressed: () => settings.heatmapListensView.save(!settings.heatmapListensView.value),
+                      NamidaPopupWrapper(
+                        childrenDefault: () => [
+                          NamidaPopupItem(
+                            icon: Broken.row_vertical,
+                            title: lang.list,
+                            selected: !heatmapListensView,
+                            onTap: () => settings.heatmapListensView.save(false),
+                          ),
+                          NamidaPopupItem(
+                            icon: Broken.calendar_1,
+                            title: lang.calendar,
+                            selected: heatmapListensView,
+                            onTap: () => settings.heatmapListensView.save(true),
+                          ),
+                          NamidaPopupItem(
+                            icon: Broken.map,
+                            title: lang.memoryMap,
+                            hasDividerAbove: true,
+                            onTap: onMemoryMapTap,
+                          ),
+                        ],
+                        childBuilder: (openMenu) => NamidaIconButton(
+                          horizontalPadding: 6.0,
+                          icon: heatmapListensView ? Broken.calendar_1 : Broken.row_vertical,
+                          iconSize: heatmapListensView ? 20.0 : 18.0,
+                          onPressed: openMenu,
+                        ),
                       ),
                     ],
                   ),
@@ -268,11 +317,14 @@ void showListensDialog({
                         itemBuilder: (context, indexPre) {
                           final i = reverseListensView ? datesOfListen.length - indexPre - 1 : indexPre;
                           final t = datesOfListen[i];
+                          final dateText = t.dateAndClockFormattedOriginal;
+                          final timeAgoText = TimeAgoController.dateMSSEFromNow(t);
+                          final listenTitle = toListenTitle?.call(i);
                           return SmallListTile(
                             key: ValueKey(i),
                             borderRadius: 14.0,
-                            title: t.dateAndClockFormattedOriginal,
-                            subtitle: TimeAgoController.dateMSSEFromNow(t),
+                            title: listenTitle ?? dateText,
+                            subtitle: listenTitle == null ? timeAgoText : '$dateText • $timeAgoText',
                             onTap: () => onListenTap(t),
                             leading: NDecoratedBox(
                               decoration: (colors) => BoxDecoration(

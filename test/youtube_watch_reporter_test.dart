@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:namico_db_wrapper/namico_db_wrapper.dart';
@@ -14,6 +15,7 @@ import 'package:youtipie/class/videos/video_playability.dart';
 import 'package:youtipie/class/youtipie_feed/user_channel_info.dart';
 import 'package:youtipie/youtipie.dart' hide logger;
 
+import 'package:namida/controller/connectivity.dart';
 import 'package:namida/youtube/controller/youtube_info_controller.dart';
 
 void main() {
@@ -34,7 +36,12 @@ void main() {
     currentUrls = urls;
     hasConnection = true;
     send = (report) async => reports.add(report);
-    reporter = YoutubeWatchReporter(() => accountId, () => currentUrls, () => hasConnection, (report) => send(report));
+    reporter = YoutubeWatchReporter(
+      getAccountId: () => accountId,
+      getStatsUrls: () => currentUrls,
+      hasConnection: () => hasConnection,
+      send: (report) => send(report),
+    );
     positionMS = 0;
     seekCount = 0;
   });
@@ -270,7 +277,7 @@ void main() {
       return pending.values.map((e) => e['segments'] == null ? 'start' : '${e['segments']}').toList();
     }
 
-    void playOffline(int seconds) {
+    void playSeconds(int seconds) {
       for (int i = 1; i <= seconds; i++) {
         history.watchReporter.onSecondPlayed(i * 1000, 0);
       }
@@ -286,9 +293,9 @@ void main() {
     test('offline reports in the same millisecond', () async {
       setAccount('A');
       history.watchReporter.onItemStarted(videoId);
-      playOffline(5);
+      playSeconds(5);
       history.watchReporter.reportPlayedParts();
-      playOffline(3);
+      playSeconds(3);
       history.watchReporter.onItemChanged();
       expect(await pendingOf('A'), ['start', '[[1000, 5000]]', '[[1000, 3000]]']);
     });
@@ -296,12 +303,33 @@ void main() {
     test('account switched while playing', () async {
       setAccount('B');
       history.watchReporter.onItemStarted(videoId);
-      playOffline(5);
+      playSeconds(5);
       expect(await pendingOf('B'), ['start']);
       setAccount('C');
       history.watchReporter.onItemChanged();
       expect(await pendingOf('C'), isEmpty);
       expect(await pendingOf('B'), ['start']);
+    });
+
+    test('failed reports are tried once more then dropped', () async {
+      const channel = MethodChannel('dev.fluttercommunity.plus/connectivity');
+      final messenger = TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (_) async => ['wifi']);
+      await ConnectivityController.inst.initialize();
+      int attempts = 0;
+      YoutiPie.checkHasConnection = () {
+        attempts++;
+        throw StateError('failed');
+      };
+
+      setAccount('D');
+      history.watchReporter.onItemStarted(videoId);
+      playSeconds(5);
+      expect(await pendingOf('D'), ['start']);
+      expect(attempts, 1);
+      history.watchReporter.onItemChanged();
+      expect(await pendingOf('D'), ['[[1000, 5000]]']);
+      expect(attempts, 3);
     });
   });
 }

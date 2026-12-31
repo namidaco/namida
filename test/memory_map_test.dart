@@ -16,9 +16,13 @@ void main() {
     ]..sort();
   }
 
-  MemoryMap mapOfListens(List<List<int>> itemsListens) => MemoryMap.of(MemoryMap.packListens(itemsListens));
+  MemoryMap mapOfListens(List<List<int>> itemsListens, {int? focusItemIndex, int minListens = MemoryMap.kMinListens}) {
+    return MemoryMap.of((packedListens: MemoryMap.packListens(itemsListens), focusItemIndex: focusItemIndex, minListens: minListens));
+  }
 
-  MemoryMap mapOf(List<Map<(int, int), int>> items) => mapOfListens(items.map(listensAt).toList());
+  MemoryMap mapOf(List<Map<(int, int), int>> items, {int? focusItemIndex, int minListens = MemoryMap.kMinListens}) {
+    return mapOfListens(items.map(listensAt).toList(), focusItemIndex: focusItemIndex, minListens: minListens);
+  }
 
   Map<int, List<(int, int, int)>> visitsOf(MemoryMap map) {
     final visits = <int, List<(int, int, int)>>{};
@@ -150,6 +154,54 @@ void main() {
     expect(busyMonth.spots.length, MemoryMap.kMaxItemsPerMonth);
     expect(busyMonth.spots.first.item.index, 0);
     expect(visitsOf(map)[40], [(2023, 3, 10)]);
+  });
+
+  test('focused item with few listens', () {
+    final items = [
+      {(2022, 3): 30, (2022, 9): 2},
+      {(2022, 9): 2, (2023, 6): 1, (2024, 6): 1},
+    ];
+    expect(visitsOf(mapOf(items, focusItemIndex: 1)), {
+      0: [(2022, 3, 30)],
+      1: [(2022, 9, 2)],
+    });
+    expect(
+      visitsOf(
+        mapOf([
+          {(2021, 3): 1},
+        ], focusItemIndex: 0),
+      ),
+      {
+        0: [(2021, 3, 1)],
+      },
+    );
+  });
+
+  test('focused item in a full month', () {
+    final items = [
+      for (int i = 0; i < 40; i++) {(2022, 3): 100 - i},
+    ];
+    final spots = mapOf(items, focusItemIndex: 35).months.single.spots;
+    expect(spots.map((e) => e.item.index), [for (int i = 0; i < MemoryMap.kMaxItemsPerMonth; i++) i, 35]);
+    expect(spots.last.item.visits, [(month: 0, listens: 65)]);
+    final shownSpots = mapOf(items, focusItemIndex: 5).months.single.spots;
+    expect(shownSpots.length, MemoryMap.kMaxItemsPerMonth);
+  });
+
+  test('focused item whose listens belong to another one', () {
+    final shared = listensAt({(2022, 8): 9});
+    expect(visitsOf(mapOfListens([shared, shared], focusItemIndex: 1)), {
+      0: [(2022, 8, 9)],
+      1: [(2022, 8, 9)],
+    });
+  });
+
+  test('single listens', () {
+    final map = mapOf([
+      {(2022, 3): 6, (2023, 5): 3},
+      for (int i = 0; i < 12; i++) {(2022, 3): 1},
+    ], minListens: 1);
+    expect(map.months.map((e) => e.spots.length), [13, 0]);
   });
 
   test('weeks count every listen, and show their most played item', () {

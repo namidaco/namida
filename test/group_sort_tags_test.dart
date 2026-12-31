@@ -1,11 +1,16 @@
 // by claude
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:namida/class/faudiomodel.dart';
+import 'package:namida/class/sort_chain.dart';
 import 'package:namida/class/split_config.dart';
 import 'package:namida/class/track.dart';
 import 'package:namida/controller/indexer_controller.dart';
 import 'package:namida/controller/search_sort_controller.dart';
+import 'package:namida/controller/settings_controller.dart';
+import 'package:namida/core/constants.dart';
 import 'package:namida/core/enums.dart';
 import 'package:namida/core/extensions.dart';
 
@@ -17,6 +22,13 @@ void main() {
     albumConfig: AlbumsSplitConfig(separators: const [';'], separatorsBlacklist: const []),
     generalConfig: GeneralSplitConfig(),
   );
+
+  late Directory dir;
+  setUpAll(() {
+    dir = Directory.systemTemp.createTempSync('namida_group_sort_tags');
+    AppDirs.USER_DATA = '${dir.path}${Platform.pathSeparator}';
+  });
+  tearDownAll(() => dir.deleteSync(recursive: true));
 
   int pathCounter = 0;
 
@@ -143,33 +155,51 @@ void main() {
   });
 
   group('artists pages own sort tag', () {
+    String? labelOf(MediaType artistType, GroupSortType sort, String name, List<Track> tracks) {
+      final artist = ArtistIdentifier(name);
+      Indexer.inst.getArtistMapFor(artistType).value[artist] = tracks;
+      settings.updateGroupSorting(artistType, SortChain.of([sort]));
+      return SearchSortController.inst.getArtistsSortLabelResolver(artistType)?.call(artist);
+    }
+
     test('comes only from tracks credited to that artist alone', () {
       final benFoldsTracks = [
         trackOf(artist: 'Adele & Ben Folds', sortInfo: FTagsSortInfo.orNull(artist: 'Adele & Folds, Ben')),
         trackOf(artist: 'Ben Folds', sortInfo: FTagsSortInfo.orNull(artist: 'Folds, Ben')),
       ];
-      final resolver = SearchSortController.inst.getArtistsExtraTextResolver(MediaType.artist, GroupSortType.artistSort);
-      expect(resolver?.call(ArtistIdentifier('Ben Folds'), benFoldsTracks), 'Folds, Ben');
-      expect(resolver?.call(ArtistIdentifier('Ben Folds'), benFoldsTracks.sublist(0, 1)), isNull);
+      expect(labelOf(MediaType.artist, GroupSortType.artistSort, 'Ben Folds', benFoldsTracks), 'F');
+      expect(labelOf(MediaType.artist, GroupSortType.artistSort, 'Ben Folds', benFoldsTracks.sublist(0, 1)), 'B');
     });
 
     test('album artist and composer pages read their own single credits', () {
       final tracks = [
-        trackOf(albumArtist: 'Ben Folds', composer: 'Bach', sortInfo: FTagsSortInfo.orNull(albumArtist: 'Folds, Ben', composer: 'Bach, Johann Sebastian')),
+        trackOf(albumArtist: 'Ben Folds', composer: 'Johann Bach', sortInfo: FTagsSortInfo.orNull(albumArtist: 'Folds, Ben', composer: 'Bach, Johann')),
       ];
-      final albumArtistResolver = SearchSortController.inst.getArtistsExtraTextResolver(MediaType.albumArtist, GroupSortType.albumArtistSort);
-      final composerResolver = SearchSortController.inst.getArtistsExtraTextResolver(MediaType.composer, GroupSortType.composerSort);
-      expect(albumArtistResolver?.call(ArtistIdentifier('Ben Folds'), tracks), 'Folds, Ben');
-      expect(composerResolver?.call(ArtistIdentifier('Bach'), tracks), 'Bach, Johann Sebastian');
+      expect(labelOf(MediaType.albumArtist, GroupSortType.albumArtistSort, 'Ben Folds', tracks), 'F');
+      expect(labelOf(MediaType.composer, GroupSortType.composerSort, 'Johann Bach', tracks), 'B');
     });
+  });
 
-    test('another sort tag on an artists page reads the group first track', () {
-      final tracks = [
-        trackOf(artist: 'Ben Folds', album: 'Rockin', sortInfo: FTagsSortInfo.orNull(album: 'Rockin (sort)')),
-      ];
-      final resolver = SearchSortController.inst.getArtistsExtraTextResolver(MediaType.artist, GroupSortType.albumSort);
-      expect(resolver?.call(ArtistIdentifier('Ben Folds'), tracks), 'Rockin (sort)');
-    });
+  test('sort tag sorts show the normal names', () {
+    final tracks = [
+      trackOf(
+        artist: 'Ben Folds',
+        album: 'Rockin',
+        albumArtist: 'Various',
+        composer: 'Johann Bach',
+        sortInfo: FTagsSortInfo.orNull(artist: 'Folds, Ben', album: 'Rockin (sort)', albumArtist: 'ZZZZZ Tribute', composer: 'Bach, Johann'),
+      ),
+    ];
+    const shownNames = {
+      GroupSortType.artistSort: 'Ben Folds',
+      GroupSortType.albumSort: 'Rockin',
+      GroupSortType.albumArtistSort: 'Various',
+      GroupSortType.composerSort: 'Johann Bach',
+    };
+    for (final e in shownNames.entries) {
+      final resolver = SearchSortController.inst.getGroupSortExtraTextResolver(e.key);
+      expect(resolver?.call(tracks), e.value, reason: '${e.key}');
+    }
   });
 
   group('sort lists', () {

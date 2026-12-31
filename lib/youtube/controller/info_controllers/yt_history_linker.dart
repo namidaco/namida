@@ -118,11 +118,8 @@ class _YoutubeHistoryLinker {
 
           final key = e.key;
           final value = e.value;
-          bool added = false;
-          try {
-            final report = YTWatchReport.fromJson(accountId, key, value);
-            added = await _requestWatchReport(report, forceRequest: true);
-          } catch (_) {}
+          final report = YTWatchReport.fromJson(accountId, key, value);
+          final added = await _requestWatchReport(report, forceRequest: true);
           if (didAccountChange()) return; // -- db is closed
           if (added || _hasConnection) {
             // had connection but didnt mark. idc
@@ -147,7 +144,12 @@ class _YoutubeHistoryLinker {
     _pendingRequestsCompleter = null;
   }
 
-  late final watchReporter = YoutubeWatchReporter(_getReportingAccountId, _getCurrentStatsUrls, () => _hasConnection, _sendWatchReport);
+  late final watchReporter = YoutubeWatchReporter(
+    getAccountId: _getReportingAccountId,
+    getStatsUrls: _getCurrentStatsUrls,
+    hasConnection: () => _hasConnection,
+    send: _sendWatchReport,
+  );
 
   String? _getReportingAccountId() => settings.youtube.markVideoWatched.value ? _dbOpenedAccId : null;
 
@@ -181,28 +183,32 @@ class _YoutubeHistoryLinker {
   }
 
   Future<bool> _requestWatchReport(YTWatchReport report, {required bool forceRequest}) async {
-    String? statsUrl = report.statsUrl;
-    final segments = report.segments;
-    if (segments != null) {
-      if (statsUrl == null) return false;
-      return YoutiPie.history.addWatchTime(
-        statsWatchtimeUrl: statsUrl,
+    try {
+      String? statsUrl = report.statsUrl;
+      final segments = report.segments;
+      if (segments != null) {
+        if (statsUrl == null) return false;
+        return await YoutiPie.history.addWatchTime(
+          statsWatchtimeUrl: statsUrl,
+          playbackId: report.playbackId,
+          positionMS: report.positionMS,
+          segments: segments,
+        );
+      }
+
+      if (statsUrl == null) {
+        final streamsRes = await YoutubeInfoController.video.fetchVideoStreams(report.videoId, forceRequest: forceRequest);
+        statsUrl = streamsRes?.statsPlaybackUrl;
+        if (statsUrl == null || report.accountId != _dbOpenedAccId) return false;
+      }
+      return await YoutiPie.history.addVideoToHistory(
+        statsPlaybackUrl: statsUrl,
         playbackId: report.playbackId,
         positionMS: report.positionMS,
-        segments: segments,
       );
+    } catch (_) {
+      return false;
     }
-
-    if (statsUrl == null) {
-      final streamsRes = await YoutubeInfoController.video.fetchVideoStreams(report.videoId, forceRequest: forceRequest);
-      statsUrl = streamsRes?.statsPlaybackUrl;
-      if (statsUrl == null || report.accountId != _dbOpenedAccId) return false;
-    }
-    return YoutiPie.history.addVideoToHistory(
-      statsPlaybackUrl: statsUrl,
-      playbackId: report.playbackId,
-      positionMS: report.positionMS,
-    );
   }
 
   Future<YoutiPieHistoryResult?> fetchHistory({ExecuteDetails? details}) {

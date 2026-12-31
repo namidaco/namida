@@ -1275,6 +1275,8 @@ void main() {
       settings.equalizer.putConfigPreset(slowed.copyWith(config: defaults.copyWith(speed: 0.8, pitch: 0.8)));
       settings.equalizer.putConfigPreset(night.copyWith(name: 'Late'), replacing: 'Night');
       expect(settings.equalizer.configPresets.value.map((e) => e.name), ['Slowed', 'Late']);
+      expect(settings.equalizer.hasConfigPreset('Late'), true);
+      expect(settings.equalizer.hasConfigPreset('Night'), false);
       expect(settings.equalizer.configPresets.value.first.config.speed, 0.8);
 
       final json = settings.equalizer.buildJson();

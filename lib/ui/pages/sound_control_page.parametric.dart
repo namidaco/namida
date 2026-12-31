@@ -963,6 +963,7 @@ class _EqualizerPresetsRow extends StatelessWidget {
         title: lang.rename,
         onTap: () => _PresetNameSheet.show(
           initialName: preset.name,
+          isNameTaken: settings.equalizer.hasPreset,
           onName: (name) {
             final renamed = preset.copyWith(name: name);
             settings.equalizer.putPreset(renamed, replacing: preset.name);
@@ -1062,14 +1063,23 @@ class _EqualizerPresetsRow extends StatelessWidget {
 }
 
 abstract final class _PresetNameSheet {
-  static void show({required String initialName, required void Function(String name) onName}) {
+  static void show({
+    required String initialName,
+    bool Function(String name)? isNameTaken,
+    required void Function(String name) onName,
+  }) {
     showNamidaBottomSheetWithTextField(
       title: lang.saveAsPreset,
       textfieldConfig: BottomSheetTextFieldConfig(
         hintText: lang.name,
         labelText: lang.name,
         initalControllerText: initialName,
-        validator: (text) => text == null || text.trim().isEmpty ? lang.emptyValue : null,
+        validator: (text) {
+          final name = text?.trim();
+          if (name == null || name.isEmpty) return lang.emptyValue;
+          if (name != initialName && isNameTaken?.call(name) == true) return '${lang.alreadyExists}: $name';
+          return null;
+        },
       ),
       buttonText: lang.save,
       onButtonTap: (text) {

@@ -28,6 +28,7 @@ import 'package:namida/ui/dialogs/edit_tags_dialog.dart';
 import 'package:namida/ui/dialogs/general_popup_dialog.dart';
 import 'package:namida/ui/dialogs/tracks_info_dialog.dart';
 import 'package:namida/ui/widgets/custom_widgets.dart';
+import 'package:namida/ui/widgets/history_listens_navigation.dart';
 
 void main() {
   late Directory root;
@@ -385,9 +386,15 @@ void main() {
     final listens = (await TracksInfo.compute([a, b])).listens;
     expect(listens.peakMonth, (month: DateTime(2024, 3), listens: 3, firstListenDay: DateTime(2024, 3).toDaysSince1970()));
     expect(listens.collectListensOfMonth(DateTime(2024, 3)), [msOf(3, 1), msOf(3, 9), msOf(3, 31)]);
+    expect(listens.collectListens().map((e) => e.track), [a, a, b, a, b, b]);
 
     final sameMonth = addTrack('peak_c', listens: [msOf(7, 1), msOf(7, 2)]);
     expect((await TracksInfo.compute([sameMonth])).listens.peakMonth, null);
+  });
+
+  test('newer listen skips the ones shared by several tracks', () {
+    expect(HistoryListensNavigation.of([1, 2, 2, 3], 2)?.findNewerListen(), 3);
+    expect(HistoryListensNavigation.of([1, 2, 2], 2)?.findNewerListen(), null);
   });
 
   test('forgotten tracks were played more than the others, but not lately', () async {

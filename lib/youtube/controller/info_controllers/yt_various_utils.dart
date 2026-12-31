@@ -40,19 +40,21 @@ class _YoutubeInfoUtils {
   }
 
   /// Not kept in memory, hold it only while needed.
-  Future<YTSavedVideosInfo> readSavedVideosInfo() {
-    final params = (databasesDir: AppDirs.YOUTIPIE_CACHE, accountId: YoutiPie.activeAccountDetails.value?.id);
+  Future<YTSavedVideosInfo> readSavedVideosInfo(List<String> videoIds) {
+    final params = (databasesDir: AppDirs.YOUTIPIE_CACHE, accountId: YoutiPie.activeAccountDetails.value?.id, videoIds: videoIds);
     return _readSavedVideosInfoIsolate.thready(params);
   }
 
-  static YTSavedVideosInfo _readSavedVideosInfoIsolate(({String databasesDir, String? accountId}) params) {
+  static YTSavedVideosInfo _readSavedVideosInfoIsolate(({String databasesDir, String? accountId, List<String> videoIds}) params) {
     final accountId = params.accountId;
+    List<String> remainingIds = params.videoIds;
     final channelNames = <String, String>{};
     final durationsSeconds = <String, int>{};
 
     void fillFromDb(YoutiPieSection section, List<String> jsonPaths, String? accountId) {
       try {
-        CacheDetailsBase(section, null, () => accountId).loadEverythingExtractedSync(
+        CacheDetailsBase(section, null, () => accountId).readAllExtractedSync(
+          remainingIds,
           jsonPaths,
           (videoId, values) {
             final channelName = values[0];
@@ -64,6 +66,7 @@ class _YoutubeInfoUtils {
       } catch (_) {
         // -- not every section has a db
       }
+      remainingIds = remainingIds.where((id) => channelNames[id] == null || durationsSeconds[id] == null).toFixedList();
     }
 
     void fillFromSection(YoutiPieSection section, {required String channelNamePath, required String durationPath}) {
@@ -128,7 +131,7 @@ class _YoutubeInfoUtils {
 
   /// bumped once a lazily resolved name/channel becomes available in memory.
   final lazyInfoRefresh = 0.obs;
-  final _lazyResolvingIds = <String>{};
+  final _lazyResolvings = <String, Future<void>>{};
   final _lazyResolvedMissingIds = <String>{};
 
   /// memory only, resolves from storage in the background and bumps [lazyInfoRefresh] when found.
@@ -145,8 +148,8 @@ class _YoutubeInfoUtils {
   }
 
   void _resolveInfoLazy(String videoId) {
-    if (_lazyResolvedMissingIds.contains(videoId) || !_lazyResolvingIds.add(videoId)) return;
-    (getVideoName(videoId), getVideoChannelName(videoId)).wait
+    if (_lazyResolvedMissingIds.contains(videoId) || _lazyResolvings.containsKey(videoId)) return;
+    _lazyResolvings[videoId] = (getVideoName(videoId), getVideoChannelName(videoId)).wait
         .then(
           (res) {
             if (res.$1 != null || res.$2 != null) {
@@ -159,7 +162,19 @@ class _YoutubeInfoUtils {
             _lazyResolvedMissingIds.add(videoId);
           },
         )
-        .whenComplete(() => _lazyResolvingIds.remove(videoId));
+        .whenComplete(() {
+          _lazyResolvings.remove(videoId);
+        });
+  }
+
+  /// a name asked for before it was known would stay missing otherwise.
+  void onVideoInfoFetched(String videoId, VideoStreamInfo info) async {
+    await _lazyResolvings[videoId];
+    final wasMissing = _lazyResolvedMissingIds.remove(videoId);
+    if (!wasMissing) return;
+    _tempInfoTitle[videoId] ??= info.title.nullifyTitle();
+    _tempInfoChannelTitle[videoId] ??= info.channelName?.nullifyEmpty();
+    lazyInfoRefresh.value++;
   }
 
   StreamInfoItem? getStreamInfoSync(String videoId) {

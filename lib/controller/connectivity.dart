@@ -21,6 +21,8 @@ class ConnectivityController {
     return hasHighConnection ? settings.youtube.dataSaverMode.value : settings.youtube.dataSaverModeMobile.value;
   }
 
+  DataSaverMode get dataSaverModeR => hasHighConnectionR ? settings.youtube.dataSaverMode.valueR : settings.youtube.dataSaverModeMobile.valueR;
+
   StreamSubscription<List<ConnectivityResult>>? _streamSub;
   StreamSubscription<DBusSignal>? _portalSub;
 

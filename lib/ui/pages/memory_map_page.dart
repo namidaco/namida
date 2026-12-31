@@ -53,14 +53,30 @@ class MemoryMapPage extends StatefulWidget with NamidaRouteWidget {
   RouteType get route => RouteType.PAGE_memoryMap;
 
   @override
-  String? get name => isYoutube ? 'yt' : null;
+  String? get name => isYoutube ? 'yt' : _tracksTitle;
+
+  @override
+  Object? get routeData => _focusItem ?? _tracks;
 
   final bool isYoutube;
 
   /// the newest month when null.
   final DateTime? focusDate;
 
-  const MemoryMapPage({super.key, required this.isYoutube, this.focusDate});
+  /// track or video id.
+  final Object? _focusItem;
+
+  /// the whole history when null.
+  final Set<Track>? _tracks;
+  final String? _tracksTitle;
+
+  const MemoryMapPage({super.key, required this.isYoutube, this.focusDate}) : _focusItem = null, _tracks = null, _tracksTitle = null;
+
+  const MemoryMapPage.ofTrack(Track this._focusItem, {super.key}) : isYoutube = false, focusDate = null, _tracks = null, _tracksTitle = null;
+
+  const MemoryMapPage.ofVideo(String this._focusItem, {super.key}) : isYoutube = true, focusDate = null, _tracks = null, _tracksTitle = null;
+
+  const MemoryMapPage.ofTracks(Set<Track> this._tracks, String this._tracksTitle, {super.key}) : isYoutube = false, focusDate = null, _focusItem = null;
 
   static final _openedViews = <_MemoryMapViewState>[];
 
@@ -73,6 +89,7 @@ class MemoryMapPage extends StatefulWidget with NamidaRouteWidget {
 
 class _MemoryMapPageState extends State<MemoryMapPage> {
   _MemoryData? _data;
+  int? _focusItemIndex;
 
   @override
   void initState() {
@@ -82,12 +99,15 @@ class _MemoryMapPageState extends State<MemoryMapPage> {
 
   Future<void> _load() async {
     final itemsListens = <List<int>>[];
+    final focusItem = widget._focusItem;
+    final onlyTracks = widget._tracks;
     final _MemorySource source;
     if (widget.isYoutube) {
       await YoutubeHistoryController.inst.waitForHistoryAndMostPlayedLoad;
       final videoIds = <String>[];
       for (final e in YoutubeHistoryController.inst.topTracksMapListens.value.entriesSortedByValue) {
         if (e.key.isDummyVideoId) continue;
+        if (e.key == focusItem) _focusItemIndex = videoIds.length;
         videoIds.add(e.key);
         itemsListens.add(e.value);
       }
@@ -96,13 +116,20 @@ class _MemoryMapPageState extends State<MemoryMapPage> {
       await HistoryController.inst.waitForHistoryAndMostPlayedLoad;
       final tracks = <Track>[];
       for (final e in HistoryController.inst.topTracksMapListens.value.entriesSortedByValue) {
+        if (onlyTracks != null && !onlyTracks.contains(e.key)) continue;
+        if (e.key == focusItem) _focusItemIndex = tracks.length;
         tracks.add(e.key);
         itemsListens.add(e.value);
       }
       source = _TracksMemorySource(tracks);
     }
     final packedListens = MemoryMap.packListens(itemsListens);
-    final map = await MemoryMap.of.thready(packedListens);
+    final MemoryMapParams params = (
+      packedListens: packedListens,
+      focusItemIndex: _focusItemIndex,
+      minListens: onlyTracks == null ? MemoryMap.kMinListens : 1,
+    );
+    final map = await MemoryMap.of.thready(params);
     if (mounted) setState(() => _data = _MemoryData.of(map, packedListens, source));
   }
 
@@ -124,6 +151,8 @@ class _MemoryMapPageState extends State<MemoryMapPage> {
           : _MemoryMapView(
               data: data,
               focusDate: widget.focusDate,
+              focusItemIndex: _focusItemIndex,
+              opensInMonths: widget.routeData != null,
             ),
     );
   }
@@ -132,8 +161,17 @@ class _MemoryMapPageState extends State<MemoryMapPage> {
 class _MemoryMapView extends StatefulWidget {
   final _MemoryData data;
   final DateTime? focusDate;
+  final int? focusItemIndex;
 
-  const _MemoryMapView({required this.data, required this.focusDate});
+  /// instead of the groups, they can be missing the opened songs.
+  final bool opensInMonths;
+
+  const _MemoryMapView({
+    required this.data,
+    required this.focusDate,
+    required this.focusItemIndex,
+    required this.opensInMonths,
+  });
 
   @override
   State<_MemoryMapView> createState() => _MemoryMapViewState();
@@ -179,6 +217,12 @@ class _MemoryMapViewState extends State<_MemoryMapView> with SingleTickerProvide
   void initState() {
     super.initState();
     MemoryMapPage._openedViews.add(this);
+    if (widget.opensInMonths && _view == MemoryMapView.groups) _view = MemoryMapView.months;
+    final focusItemIndex = widget.focusItemIndex;
+    if (focusItemIndex != null) {
+      _selection.value = (item: widget.data.itemOf(focusItemIndex), month: null);
+      _keepSelectionInMonths();
+    }
     _loadForView();
     _revealShownMonthAfterBuild();
     _scrollController.addListener(_onScroll);

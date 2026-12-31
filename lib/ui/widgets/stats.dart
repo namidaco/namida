@@ -309,32 +309,35 @@ class _StatsChartsSliversState extends State<StatsChartsSlivers> {
   final _isListensLineCumulative = ValueNotifier(true);
   final _isBitrateShown = ValueNotifier(false);
   bool _isYoutube = false;
-  bool _loading = true;
+  late Future<void> _computing;
   final _shownCounts = <_ExpandableStatsList, int>{};
   bool _sharingAll = false;
   int _requestId = 0;
 
-  HistoryStatsSnapshot<Track>? _local;
-  HistoryStatsSnapshot<String>? _youtube;
+  final _local = ValueNotifier<HistoryStatsSnapshot<Track>?>(null);
+  final _youtube = ValueNotifier<HistoryStatsSnapshot<String>?>(null);
   HistoryStatsSnapshot<Track>? _localPrev;
   HistoryStatsSnapshot<String>? _youtubePrev;
   List<ForgottenTrack> _forgottenTracks = const [];
   List<Track> _neverPlayedTracks = const [];
 
   bool get _hasYoutubeHistory => YoutubeHistoryController.inst.historyMap.value.isNotEmpty;
+  bool get _loading => (_isYoutube ? _youtube.value : _local.value) == null;
 
   @override
   void initState() {
     super.initState();
     _isYoutube = widget.isYoutube;
     StatsController.inst.registerShareAll(_shareAll);
-    _compute();
+    _computing = _compute();
   }
 
   @override
   void dispose() {
     StatsController.inst.unregisterShareAll(_shareAll);
     StatsController.inst.clearCache();
+    _local.dispose();
+    _youtube.dispose();
     _donutType.dispose();
     _isListensLineCumulative.dispose();
     _isBitrateShown.dispose();
@@ -358,47 +361,56 @@ class _StatsChartsSliversState extends State<StatsChartsSlivers> {
 
   Future<void> _compute() async {
     final id = ++_requestId;
-    if (!_loading) setState(() => _loading = true);
+    bool isOutdated() => id != _requestId || !mounted;
+
     await Future.wait([
       HistoryController.inst.waitForHistoryAndMostPlayedLoad,
       YoutubeHistoryController.inst.waitForHistoryAndMostPlayedLoad,
     ]);
+    if (isOutdated()) return;
     final range = _resolveRange();
-    final local = await StatsController.inst.local(range);
-    if (!mounted) return;
-    final yt = _hasYoutubeHistory ? await StatsController.inst.youtube(range) : null;
-    if (!mounted) return;
+    final isAllTime = _mptr == MostPlayedTimeRange.allTime;
+    final prevRange = isAllTime ? null : StatsController.previousRange(range);
 
-    HistoryStatsSnapshot<Track>? localPrev;
-    HistoryStatsSnapshot<String>? ytPrev;
-    if (_mptr != MostPlayedTimeRange.allTime) {
-      final prevRange = StatsController.previousRange(range);
-      localPrev = await StatsController.inst.localPrevious(prevRange);
-      if (!mounted) return;
-      ytPrev = yt == null ? null : await StatsController.inst.youtubePrevious(prevRange);
+    Future<void> computeLocal() async {
+      final local = await StatsController.inst.local(range);
+      if (isOutdated()) return;
+      final localPrev = prevRange == null ? null : await StatsController.inst.localPrevious(prevRange);
+      if (isOutdated()) return;
+      // -- about the whole history, other periods would show it out of place
+      _forgottenTracks = isAllTime ? ForgottenTracksCollector.ofWholeHistory() : const [];
+      final allTimeListens = HistoryController.inst.topTracksMapListens.value;
+      _neverPlayedTracks = Indexer.inst.tracksInfoList.value.where((e) => allTimeListens[e] == null).toFixedList();
+      _localPrev = localPrev;
+      _local.value = local;
+      if (!_isYoutube) setState(() {});
     }
 
-    if (id != _requestId || !mounted) return;
-    // -- about the whole history, other periods would show it out of place
-    final forgottenTracks = _mptr == MostPlayedTimeRange.allTime ? ForgottenTracksCollector.ofWholeHistory() : const <ForgottenTrack>[];
-    final allTimeListens = HistoryController.inst.topTracksMapListens.value;
-    final neverPlayedTracks = Indexer.inst.tracksInfoList.value.where((e) => allTimeListens[e] == null).toFixedList();
-    setState(() {
-      _forgottenTracks = forgottenTracks;
-      _neverPlayedTracks = neverPlayedTracks;
-      _local = local;
-      _youtube = yt;
-      _localPrev = localPrev;
-      _youtubePrev = ytPrev;
-      _loading = false;
-    });
+    Future<void> computeYoutube() async {
+      final youtube = await StatsController.inst.youtube(range);
+      if (isOutdated()) return;
+      final youtubePrev = prevRange == null ? null : await StatsController.inst.youtubePrevious(prevRange);
+      if (isOutdated()) return;
+      _youtubePrev = youtubePrev;
+      _youtube.value = youtube;
+      if (_isYoutube) setState(() {});
+    }
+
+    final isYoutubeFirst = _isYoutube;
+    await (isYoutubeFirst ? computeYoutube() : computeLocal());
+    if (isOutdated()) return;
+    await (isYoutubeFirst ? computeLocal() : computeYoutube());
   }
 
   void _selectPeriod(MostPlayedTimeRange mptr, [DateRange? custom]) {
-    _mptr = mptr;
-    _custom = custom;
-    _shownCounts.clear();
-    _compute();
+    setState(() {
+      _mptr = mptr;
+      _custom = custom;
+      _shownCounts.clear();
+      _local.value = null;
+      _youtube.value = null;
+    });
+    _computing = _compute();
   }
 
   int _shownCountOf(_ExpandableStatsList list) => _shownCounts[list] ?? list.initialCount;
@@ -428,7 +440,8 @@ class _StatsChartsSliversState extends State<StatsChartsSlivers> {
   }
 
   Future<void> _shareAll() async {
-    if (_loading || _sharingAll) return;
+    await _computing;
+    if (!mounted || _loading || _sharingAll) return;
     _sharingAll = true;
     final cards = _buildCards();
     final width = (context.findRenderObject() as RenderSliver).constraints.crossAxisExtent;
@@ -569,9 +582,8 @@ class _StatsChartsSliversState extends State<StatsChartsSlivers> {
   };
 
   List<Widget Function(BuildContext)> _buildCards() {
-    final local = _local;
-    final yt = _youtube;
-    final HistoryStatsSnapshot? s = _isYoutube ? yt : local;
+    final local = _local.value;
+    final HistoryStatsSnapshot? s = _isYoutube ? _youtube.value : local;
     if (s == null || s.isEmpty) return [(context) => const StatsEmptyHint()];
 
     final isYoutube = _isYoutube;
@@ -730,16 +742,19 @@ class _StatsChartsSliversState extends State<StatsChartsSlivers> {
     // -- listens line, local vs youtube
     late final peakMonth = HistoryStatsSnapshot.peakMonthOf(s.listensPerDay, s.firstDay);
     cards.add(
-      (context) {
-        final series = <ChartSeries>[];
-        int firstDay = s.firstDay;
-        if (local != null && !local.isEmpty && local.firstDay < firstDay) firstDay = local.firstDay;
-        if (yt != null && !yt.isEmpty && yt.firstDay < firstDay) firstDay = yt.firstDay;
-        if (local != null && !local.isEmpty) series.add(ChartSeries(label: lang.local, perDay: _aligned(local, firstDay, s.lastDay)));
-        if (yt != null && !yt.isEmpty) series.add(ChartSeries(label: lang.youtube, perDay: _aligned(yt, firstDay, s.lastDay)));
-        return ValueListenableBuilder(
-          valueListenable: _isListensLineCumulative,
-          builder: (context, isCumulative, _) => StatsChartCard(
+      (context) => ListenableBuilder(
+        listenable: Listenable.merge([_isListensLineCumulative, _local, _youtube]),
+        builder: (context, _) {
+          final isCumulative = _isListensLineCumulative.value;
+          final local = _local.value;
+          final yt = _youtube.value;
+          final series = <ChartSeries>[];
+          int firstDay = s.firstDay;
+          if (local != null && !local.isEmpty && local.firstDay < firstDay) firstDay = local.firstDay;
+          if (yt != null && !yt.isEmpty && yt.firstDay < firstDay) firstDay = yt.firstDay;
+          if (local != null && !local.isEmpty) series.add(ChartSeries(label: lang.local, perDay: _aligned(local, firstDay, s.lastDay)));
+          if (yt != null && !yt.isEmpty) series.add(ChartSeries(label: lang.youtube, perDay: _aligned(yt, firstDay, s.lastDay)));
+          return StatsChartCard(
             title: isCumulative ? lang.totalListens : '${lang.totalListens} • ${lang.daily}',
             subtitle: StatsFormat.rangeText(s),
             icon: isCumulative ? Broken.trend_up : Broken.activity,
@@ -769,9 +784,9 @@ class _StatsChartsSliversState extends State<StatsChartsSlivers> {
                 ),
               ],
             ),
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
 
     // -- heatmap

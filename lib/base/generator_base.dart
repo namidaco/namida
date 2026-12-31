@@ -152,6 +152,7 @@ abstract class NamidaGeneratorBase<T extends ItemWithDate, E> {
       for (final listenMSSE in listens) {
         final utcDay = listenMSSE ~/ Duration.millisecondsPerDay;
         if (utcDay >= daysWindows.length) break;
+        if (utcDay < 0) continue; // -- old imports saved unknown dates before 1970
         if (daysWindows[utcDay] == 0) continue;
         final shiftedMS = listenMSSE + timeZoneOffsets.offsetMSOf(listenMSSE) + dayShiftMS;
         final day = shiftedMS ~/ Duration.millisecondsPerDay;

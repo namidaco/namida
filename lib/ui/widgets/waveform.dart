@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
 import 'package:namida/class/track.dart';
+import 'package:namida/controller/chapters_controller.dart';
 import 'package:namida/controller/current_color.dart';
 import 'package:namida/controller/miniplayer_controller.dart';
 import 'package:namida/controller/player_controller.dart';
@@ -116,6 +117,7 @@ class WaveformComponentState extends State<WaveformComponent> with TickerProvide
     final barRadius = Radius.circular(5.0.multipliedRadius);
     const frontOpacity = 0.43;
     final barColorBehind = colors.onSurface.withOpacityExt(0.16);
+    final chapterColor = colors.onSurface.withOpacityExt(0.3);
     final barColorFront = colors.onSurface.withOpacityExt(frontOpacity);
     final playedColors = [
       Color.alphaBlend(CurrentColor.inst.miniplayerColor.withOpacityExt(0.71), colors.onSurface).withOpacityExt(frontOpacity),
@@ -124,10 +126,14 @@ class WaveformComponentState extends State<WaveformComponent> with TickerProvide
     final jelly = _jelly;
     return LayoutWidthProvider(
       builder: (context, maxWidth) {
-        return ObxO(
-          rx: WaveformController.inst.currentWaveformUIRx,
-          builder: (context, downscaled) {
+        return Obx(
+          (context) {
+            final downscaled = WaveformController.inst.currentWaveformUIRx.valueR;
+            final chapters = ChaptersController.inst.currentChapters.valueR;
+            final durationMS = Player.inst.currentItemDuration.valueR?.inMilliseconds ?? 0;
+            final chapterStartsMS = ChaptersController.seekbarStartsMS(chapters, durationMS, maxWidth);
             final barsLayout = WaveformBarsLayout(maxWidth, downscaled.length, pixelRatio);
+            final chapterBars = barsLayout.getChapterBars(chapterStartsMS, durationMS);
             return Center(
               child: AnimatedBuilder(
                 animation: _animation,
@@ -140,6 +146,8 @@ class WaveformComponentState extends State<WaveformComponent> with TickerProvide
                     barsLayout: barsLayout,
                     barMinHeight: widget.barsMinHeight,
                     barMaxHeight: widget.barsMaxHeight,
+                    chapterBars: chapterBars,
+                    chapterColor: chapterColor,
                     jelly: jelly,
                   );
                   return Stack(
@@ -164,6 +172,7 @@ class WaveformComponentState extends State<WaveformComponent> with TickerProvide
                               barMaxHeight: widget.barsMaxHeight,
                               playedPercentage: percentage,
                               playedColors: playedColors,
+                              chapterColor: chapterColor,
                               jelly: jelly,
                             );
                           },
@@ -191,6 +200,8 @@ class _NamidaWaveBars extends StatelessWidget {
   final double heightPercentage;
   final double? playedPercentage;
   final List<Color>? playedColors;
+  final List<bool>? chapterBars;
+  final Color chapterColor;
   final _WaveformJelly? jelly;
 
   const _NamidaWaveBars({
@@ -203,6 +214,8 @@ class _NamidaWaveBars extends StatelessWidget {
     required this.heightPercentage,
     this.playedPercentage,
     this.playedColors,
+    this.chapterBars,
+    required this.chapterColor,
     required this.jelly,
   });
 
@@ -222,6 +235,8 @@ class _NamidaWaveBars extends StatelessWidget {
         heightPercentage: heightPercentage,
         playedPercentage: playedPercentage,
         playedColors: playedColors,
+        chapterBars: chapterBars,
+        chapterColor: chapterColor,
         jelly: jelly,
       ),
     );
@@ -242,6 +257,8 @@ class _NamidaWaveBarsPainter extends CustomPainter {
   final double heightPercentage;
   final double? playedPercentage;
   final List<Color>? playedColors;
+  final List<bool>? chapterBars;
+  final Color chapterColor;
   final _WaveformJelly? jelly;
 
   _NamidaWaveBarsPainter({
@@ -254,6 +271,8 @@ class _NamidaWaveBarsPainter extends CustomPainter {
     required this.heightPercentage,
     required this.playedPercentage,
     required this.playedColors,
+    required this.chapterBars,
+    required this.chapterColor,
     required this.jelly,
   }) : super(repaint: jelly);
 
@@ -293,6 +312,9 @@ class _NamidaWaveBarsPainter extends CustomPainter {
     // -- one draw for all bars, impeller gives each drawRRect its own render pass
     // -- skia merges same-paint drawRRects into one draw, a many-contour path is heavier there
     final barsPath = _isImpeller ? Path() : null;
+    final chapterBars = this.chapterBars;
+    final chapterPaint = chapterBars == null ? paint : (Paint()..color = chapterColor);
+    final chaptersPath = chapterBars != null && _isImpeller ? Path() : null;
     for (int i = 0; i < count; i++) {
       final left = barsLayout.leftAt(i);
       if (left > maxLeft) break;
@@ -310,13 +332,16 @@ class _NamidaWaveBarsPainter extends CustomPainter {
       }
       final halfHeight = barHeight / 2;
       final barRRect = RRect.fromLTRBR(barLeft, centerY - halfHeight, barRight, centerY + halfHeight, barRadius);
-      if (barsPath != null) {
-        barsPath.addRRect(barRRect);
+      final isChapterBar = chapterBars != null && chapterBars[i];
+      final path = isChapterBar ? chaptersPath : barsPath;
+      if (path != null) {
+        path.addRRect(barRRect);
       } else {
-        canvas.drawRRect(barRRect, paint);
+        canvas.drawRRect(barRRect, isChapterBar ? chapterPaint : paint);
       }
     }
     if (barsPath != null) canvas.drawPath(barsPath, paint);
+    if (chaptersPath != null) canvas.drawPath(chaptersPath, chapterPaint);
   }
 
   @override
@@ -330,6 +355,8 @@ class _NamidaWaveBarsPainter extends CustomPainter {
         playedPercentage != oldDelegate.playedPercentage ||
         !identical(playedColors, oldDelegate.playedColors) ||
         !identical(waveList, oldDelegate.waveList) ||
+        !identical(chapterBars, oldDelegate.chapterBars) ||
+        chapterColor != oldDelegate.chapterColor ||
         !identical(jelly, oldDelegate.jelly);
   }
 }
@@ -399,6 +426,17 @@ class WaveformBarsLayout {
   double leftAt(int index) => (_firstLeftPx + index * _pitchPx).roundToDouble() / _pixelRatio;
 
   int sourceIndexAt(int index) => (index + 0.5) * sourceCount ~/ barsCount;
+
+  /// null when there are no chapters.
+  List<bool>? getChapterBars(List<int> chapterStartsMS, int durationMS) {
+    if (chapterStartsMS.isEmpty) return null;
+    final chapterBars = List<bool>.filled(barsCount, false);
+    for (final startMS in chapterStartsMS) {
+      final barIndex = startMS * barsCount ~/ durationMS;
+      chapterBars[barIndex] = true;
+    }
+    return chapterBars;
+  }
 }
 
 // by claude

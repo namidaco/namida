@@ -736,7 +736,7 @@ void main() {
     final search = SettingsSearchController.inst;
     search.onSearchTap(isOpen: true);
     addTearDown(search.closeSearch);
-    for (final query in [lang.style, lang.karaoke, lang.effects]) {
+    for (final query in [lang.style, lang.karaoke, lang.effects, '${lang.lyrics} ${lang.style}', lang.lineSpacing]) {
       search.onSearchChanged(query);
       final results = search.searchResults.value[SettingSubpageEnum.extra] ?? [];
       final result = results.singleWhere((e) => e.titles[0] == lang.style);

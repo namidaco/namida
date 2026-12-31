@@ -1176,8 +1176,9 @@ TEMPLATE_HELP = """{c} known topics, reuse one so the commits merge into a singl
 {c}                       5 highlight, 4 major, 3 notable, 2 normal, 1 minor,
 {c}                       0 hidden, folded into "various fixes and tweaks"
 {c}
-{c}   closes: #123        one per line, a comma list only closes the first one
-{c}   ref: #123           or namidaco/namida-snapshots#12, cross repo never closes
+{c}   closes: #123        or namidaco/namida-snapshots#12, both close on push.
+{c}                       one per line, a comma list only closes the first one
+{c}   ref: #123           only related, or an issue in any other repo
 {c}
 {c}   amends: <hash>      this commit fixes or finishes <hash>, which is not released yet.
 {c}                       its hash joins that entry and this text is dropped, so the release

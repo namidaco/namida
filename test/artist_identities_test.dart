@@ -170,6 +170,18 @@ void main() {
       expect(describe(group.mainMapAlbumArtists.value), artists);
     });
 
+    test('the text of a split credit is not a name of the artist', () {
+      final group = groupOf([
+        trackOf(1, 'Bill Evans', artistId: 'be'),
+        for (final id in [2, 3, 4]) trackOf(id, 'Herbie Mann, The Bill Evans Trio', artistId: 'be'),
+      ]);
+      expect(describe(group.mainMapArtists.value), {
+        'Bill Evans (be)': ['1', '2', '3', '4'],
+        'Herbie Mann': ['2', '3', '4'],
+      });
+      expect(group.mainMapArtists.value.keys.first.aliases, ['The Bill Evans Trio']);
+    });
+
     test('without ids the maps are the same as by name', () {
       final group = groupOf([trackOf(1, 'A, b'), trackOf(2, 'a'), trackOf(3, 'B')]);
       expect(describe(group.mainMapArtists.value), {
@@ -211,9 +223,55 @@ void main() {
     }
   });
 
+  group('ids in split credits', () {
+    const cases = {
+      'a longer name': (artist: 'Herbie Mann, The Bill Evans Trio', artists: null, ids: 'be', expected: ['Herbie Mann', 'Bill Evans (be)']),
+      'a longer name first': (artist: 'Bill Evans Trio with Lee Konitz, Warne Marsh', artists: null, ids: 'be', expected: ['Bill Evans (be)', 'Warne Marsh']),
+      'a longer name next to paired ones': (
+        artist: 'Bill Evans Trio with Lee Konitz, Warne Marsh',
+        artists: 'Bill Evans; Lee Konitz; Warne Marsh',
+        ids: 'be; lk; wm',
+        expected: ['Bill Evans (be)', 'Warne Marsh (wm)'],
+      ),
+      'the exact name wins over a longer one': (artist: 'Anna, Ann', artists: null, ids: 'ann', expected: ['Anna', 'Ann (ann)']),
+      'the main name wins over an alias': (artist: 'Annie, Ann', artists: null, ids: 'ann', expected: ['Annie', 'Ann (ann)']),
+      'a name shared by two artists': (artist: 'Ann, Nico', artists: null, ids: 'ann; n2', expected: ['Ann (ann)', 'Nico (n2)']),
+      'ids in another order': (artist: 'Nico, Ann', artists: null, ids: 'ann; n1', expected: ['Nico (n1)', 'Ann (ann)']),
+      'a joined text that was not split': (artist: 'Bill Evans feat. Ann', artists: 'Bill Evans; Ann', ids: 'be; ann', expected: ['Bill Evans feat. Ann']),
+      'no name of the id': (artist: 'Someone, Other', artists: null, ids: 'be', expected: ['Someone', 'Other']),
+      'an id that is never alone': (artist: 'Someone, Other', artists: null, ids: 'x', expected: ['Someone', 'Other']),
+      'a longer name without the id': (artist: 'Herbie Mann, The Bill Evans Trio', artists: null, ids: null, expected: ['Herbie Mann', 'The Bill Evans Trio']),
+    };
+    final aloneTracks = [
+      trackOf(2, 'Bill Evans', artistId: 'be'),
+      trackOf(3, 'Ann', artistId: 'ann'),
+      trackOf(4, 'Annie', artistId: 'ann'),
+      trackOf(5, 'Nico', artistId: 'n1'),
+      trackOf(6, 'Nico', artistId: 'n2'),
+    ];
+    for (final e in cases.entries) {
+      final (:artist, :artists, :ids, :expected) = e.value;
+      test(e.key, () {
+        final track = trackOf(1, artist, artists: artists, artistId: ids);
+        final identities = ArtistIdentities.of([track, ...aloneTracks]);
+        expect(identities.artistsOf(track).map((artist) => '$artist'), expected);
+
+        final albumTrack = trackOf(1, 'Someone else', albumArtist: artist, albumArtists: artists, albumArtistId: ids);
+        final albumIdentities = ArtistIdentities.of([albumTrack, ...aloneTracks]);
+        expect(albumIdentities.albumArtistsOf(albumTrack).map((artist) => '$artist'), expected);
+      });
+    }
+  });
+
+  test('a featured artist added to the title changes the credits', () {
+    final track = trackOf(1, 'Asu', artistId: '1');
+    final edited = trackOf(1, 'Asu', artistId: '1', title: 'Song (feat. Nico)');
+    expect(ArtistIdentities.didCreditsChange(track, edited), true);
+  });
+
   test('random edits, additions and removals end up like a fresh library', () {
     final random = math.Random(7);
-    const names = ['Nico', 'NICO', 'Asu', 'Kanji', 'Asu, Nico', 'Other'];
+    const names = ['Nico', 'NICO', 'Asu', 'Kanji', 'Asu, Nico', 'Other', 'The Nico Trio, Other', 'Asu Band, Nico'];
     const ids = [null, null, '1', '2', '3', '1; 2'];
     E pick<E>(List<E> items) => items[random.nextInt(items.length)];
     TrackExtended randomTrack(int id) {
@@ -225,7 +283,7 @@ void main() {
         artists: artistId == '1; 2' ? 'Asu; Nico' : null,
         albumArtist: pick(['', 'Nico', 'Kanji']),
         albumArtistId: pick([null, '1', '2']),
-        title: pick(['One', 'Two']),
+        title: pick(['One', 'Two', 'One (feat. Kanji Band)']),
       );
     }
 

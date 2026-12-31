@@ -91,6 +91,24 @@ void main() {
     expect(layout.barsCount, inInclusiveRange(196, 198));
   });
 
+  test('each chapter marks the bar next to its start', () {
+    const durationMS = 606000;
+    const chapterStartsMS = [35000, 70000, 105000, 169000, 197000, 223000, 247000, 264000, 281000, 364000, 459000, 558000];
+    forEachLayout((layout, widthPx, sourceCount, pixelRatio) {
+      expect(layout.getChapterBars(const [], durationMS), isNull);
+      final maxDistancePx = widthPx / layout.barsCount + 1.0;
+      for (final startMS in chapterStartsMS) {
+        final chapterBars = layout.getChapterBars([startMS], durationMS)!;
+        final barIndex = chapterBars.indexOf(true);
+        final centerPx = (layout.leftAt(barIndex) + layout.barWidth / 2) * pixelRatio;
+        final startPx = startMS / durationMS * widthPx;
+        expect(chapterBars.length, layout.barsCount);
+        expect(chapterBars.lastIndexOf(true), barIndex);
+        expect(centerPx, closeTo(startPx, maxDistancePx));
+      }
+    });
+  });
+
   test('an empty waveform does not throw', () {
     final layout = WaveformBarsLayout(300.0, 0, 2.0);
     expect(layout.barsCount, 0);

@@ -112,6 +112,7 @@ class ArtistsPage extends StatelessWidget with NamidaRouteWidget {
               final sortTextIsUseless =
                   sort == GroupSortType.artistsList ||
                   sort == GroupSortType.artistsNameOf(artistType) ||
+                  sort == GroupSortType.artistsNameSortTagOf(artistType) ||
                   (countPerRowResolved == 1 && (sort == GroupSortType.albumsCount || sort == GroupSortType.numberOfTracks || sort == GroupSortType.duration));
               final extraTextResolver = sortTextIsUseless ? null : SearchSortController.inst.getArtistsExtraTextResolver(artistType, sort);
 

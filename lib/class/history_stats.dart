@@ -1,4 +1,5 @@
 // by claude
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -11,6 +12,9 @@ import 'package:namida/core/enums.dart';
 
 abstract class HistoryStatsResolver<E> {
   const HistoryStatsResolver();
+
+  /// loads what the values below need for these days.
+  FutureOr<void> prepare(int firstDay, int lastDay) {}
 
   bool isValid(E item) => true;
 

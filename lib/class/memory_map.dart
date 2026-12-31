@@ -43,9 +43,11 @@ class MemoryMap {
   }
 
   /// needs the most played item first, and the listens of each item sorted from the oldest.
-  static MemoryMap of(MemoryListens packedListens) {
-    final listens = packedListens.listens;
-    final counts = packedListens.counts;
+  static MemoryMap of(MemoryMapParams params) {
+    final listens = params.packedListens.listens;
+    final counts = params.packedListens.counts;
+    final focusItemIndex = params.focusItemIndex;
+    final firstMinListens = params.minListens.toDouble();
     if (listens.isEmpty) return const MemoryMap._([], [], 0);
     int oldestListen = listens[0];
     int newestListen = listens[0];
@@ -73,6 +75,7 @@ class MemoryMap {
     final keptMonths = <int>[];
     int listenIndex = 0;
     for (int itemIndex = 0; itemIndex < counts.length; itemIndex++) {
+      final isFocusItem = itemIndex == focusItemIndex;
       final itemEnd = listenIndex + counts[itemIndex];
       playedMonths.clear();
       playedMonthsListens.clear();
@@ -84,7 +87,7 @@ class MemoryMap {
         final firstIndex = listenIndex;
         int ownListens = 0;
         do {
-          if (takenListens.add(listens[listenIndex])) ownListens++;
+          if (takenListens.add(listens[listenIndex]) || isFocusItem) ownListens++;
           listenIndex++;
         } while (listenIndex < itemEnd && listens[listenIndex] < monthEnd);
         monthsListens[month] += listenIndex - firstIndex;
@@ -93,7 +96,7 @@ class MemoryMap {
         playedMonthsListens.add(ownListens);
       }
 
-      double minListens = kMinListens.toDouble();
+      double minListens = isFocusItem ? 1.0 : firstMinListens;
       MemoryItem? memoryItem;
       for (int i = 0; i < playedMonths.length; i++) {
         final best = _bestMonthIndex(playedMonths, playedMonthsListens, keptMonths);
@@ -109,7 +112,7 @@ class MemoryMap {
         }
         if (memoryItem == null) {
           memoryItem = MemoryItem._(itemIndex);
-          minListens = math.max(minListens, bestListens * kComebackMinShare);
+          minListens = math.max(kMinListens.toDouble(), bestListens * kComebackMinShare);
         }
         final bestMonth = playedMonths[best];
         keptMonths.add(bestMonth);
@@ -142,7 +145,11 @@ class MemoryMap {
       final date = _dateOf(firstMonth + i);
       final spots = monthsSpots[i] ?? <MemorySpot>[];
       spots.sort(_compareSpots);
-      if (spots.length > kMaxItemsPerMonth) spots.length = kMaxItemsPerMonth;
+      if (spots.length > kMaxItemsPerMonth) {
+        final focusSpot = spots.skip(kMaxItemsPerMonth).where((e) => e.item.index == focusItemIndex).firstOrNull;
+        spots.length = kMaxItemsPerMonth;
+        if (focusSpot != null) spots.add(focusSpot);
+      }
       final monthPosition = months.length;
       for (final spot in spots) {
         spot.item.visits.add((month: monthPosition, listens: spot.listens));
@@ -404,6 +411,9 @@ class MemoryMonthLayout {
 
 /// listens of all items in a row, [counts] says how many belong to each one.
 typedef MemoryListens = ({Int64List listens, Int32List counts});
+
+/// the item at [focusItemIndex] is always placed in the month it was played the most, other ones need [minListens] in it.
+typedef MemoryMapParams = ({MemoryListens packedListens, int? focusItemIndex, int minListens});
 typedef MemoryWeeksParams = ({MemoryListens packedListens, DateTime start});
 typedef MemoryVisit = ({int month, int listens});
 typedef MemoryLayoutParams = ({List<List<int>> monthsListens, double width, double labelHeight});

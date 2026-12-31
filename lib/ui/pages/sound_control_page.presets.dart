@@ -58,7 +58,7 @@ class _ConfigPresetChip extends StatelessWidget {
   List<NamidaPopupItem> _getMenuItems() {
     final current = config.target.getConfig();
     final duplicate = settings.equalizer.findConfigPresetDuplicate(current, exceptName: preset.name);
-    final duplicateText = duplicate == null ? '' : '${lang.alreadyExists}: ${duplicate.name}';
+    final duplicateText = duplicate == null ? '' : '${lang.savedIn}: ${duplicate.name}';
     return [
       NamidaPopupItem(
         icon: Broken.document_download,
@@ -75,6 +75,7 @@ class _ConfigPresetChip extends StatelessWidget {
         title: lang.rename,
         onTap: () => _PresetNameSheet.show(
           initialName: preset.name,
+          isNameTaken: settings.equalizer.hasConfigPreset,
           onName: (name) {
             final renamed = preset.copyWith(name: name);
             settings.equalizer.putConfigPreset(renamed, replacing: preset.name);

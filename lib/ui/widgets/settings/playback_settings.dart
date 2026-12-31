@@ -234,7 +234,7 @@ class PlaybackSettings extends SettingSubpageProvider {
           ),
           SettingCustom(
             title: () => lang.style,
-            aliases: () => [lang.smart, lang.beatMatching],
+            aliases: () => [lang.smart, lang.beatMatching, '${lang.crossfade} ${lang.style}'],
             keys: [settings.player.crossfadeMode],
             onReset: () => Player.inst.refreshCrossfadeTransition(),
             tile: (args) => _CrossfadeModeTile(
@@ -339,7 +339,7 @@ class PlaybackSettings extends SettingSubpageProvider {
           ...InterruptionType.values.map(
             (type) => SettingCustom(
               title: () => type.toText(),
-              aliases: () => [lang.duckAudio],
+              aliases: () => [?type.toSubtitle(), lang.duckAudio, lang.pausePlayback],
               keys: [settings.player.onInterrupted],
               tile: (args) => _InterruptionActionTile(
                 type: type,
@@ -363,6 +363,7 @@ class PlaybackSettings extends SettingSubpageProvider {
         children: [
           SettingCustom(
             title: () => lang.wiredDevice,
+            aliases: () => [lang.resumeIfWasPausedByDeviceDisconnect],
             keys: [settings.player.connectWiredResumeThresholdMin],
             tile: (args) => _ResumeThresholdTile(
               bgColor: args.bgColor,
@@ -379,6 +380,7 @@ class PlaybackSettings extends SettingSubpageProvider {
           ),
           SettingCustom(
             title: () => lang.wirelessDevice,
+            aliases: () => ['Bluetooth', lang.resumeIfWasPausedByDeviceDisconnect],
             keys: [settings.player.connectWirelessResumeThresholdMin],
             tile: (args) => _ResumeThresholdTile(
               bgColor: args.bgColor,

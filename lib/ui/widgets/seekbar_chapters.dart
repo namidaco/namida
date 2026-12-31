@@ -1,70 +1,9 @@
 // by claude
 import 'package:flutter/material.dart';
 
-import 'package:namida/class/media_chapter.dart';
-import 'package:namida/controller/chapters_controller.dart';
 import 'package:namida/controller/player_controller.dart';
 import 'package:namida/core/extensions.dart';
 import 'package:namida/core/ntheme.dart';
-import 'package:namida/core/utils.dart';
-
-/// cuts a thin gap into [child] where each chapter of the current item starts.
-class ChapterGapsClip extends StatelessWidget {
-  final Widget child;
-
-  const ChapterGapsClip({
-    super.key,
-    required this.child,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Obx(
-      (context) {
-        final chapters = ChaptersController.inst.currentChapters.valueR;
-        final durationMS = Player.inst.currentItemDuration.valueR?.inMilliseconds ?? 0;
-        final hasGaps = chapters.isNotEmpty && durationMS > 0;
-        // -- same tree either way, so [child] keeps its state when chapters come and go
-        return ClipPath(
-          clipper: hasGaps ? _ChapterGapsClipper(chapters: chapters, durationMS: durationMS) : null,
-          clipBehavior: hasGaps ? Clip.hardEdge : Clip.none,
-          child: child,
-        );
-      },
-    );
-  }
-}
-
-class _ChapterGapsClipper extends CustomClipper<Path> {
-  static const _kGapWidth = 3.0;
-
-  final List<MediaChapter> chapters;
-  final int durationMS;
-
-  const _ChapterGapsClipper({
-    required this.chapters,
-    required this.durationMS,
-  });
-
-  @override
-  Path getClip(Size size) {
-    final path = Path();
-    final width = size.width;
-    final height = size.height;
-    final startsMS = ChaptersController.seekbarStartsMS(chapters, durationMS, width);
-    double previousEnd = 0.0;
-    for (final startMS in startsMS) {
-      final gapStart = startMS / durationMS * width - _kGapWidth / 2;
-      path.addRect(Rect.fromLTRB(previousEnd, 0.0, gapStart, height));
-      previousEnd = gapStart + _kGapWidth;
-    }
-    path.addRect(Rect.fromLTRB(previousEnd, 0.0, width, height));
-    return path;
-  }
-
-  @override
-  bool shouldReclip(_ChapterGapsClipper oldClipper) => !identical(oldClipper.chapters, chapters) || oldClipper.durationMS != durationMS;
-}
 
 class ChapterProgressBar extends StatelessWidget {
   final (int, int) rangeMS;

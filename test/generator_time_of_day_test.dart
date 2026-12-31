@@ -183,6 +183,14 @@ void main() {
       expect(pickPastYears(listensMap, christmas), ['original']);
     });
 
+    test('listens saved before 1970 are skipped', () {
+      final listensMap = {
+        'broken': dailyAt(1969, 12, 20, 14, days: 6),
+        'partlyBroken': [at(1969, 12, 20, 14), ...dailyAt(2024, 12, 20, 14, days: 5)],
+      };
+      expect(pickPastYears(listensMap, christmas), ['partlyBroken']);
+    });
+
     test('works around new year, midnight and feb 29', () {
       final listensMap = {
         'newYearNights': [at(2023, 12, 31, 23), at(2025, 1, 1, 0, 30), at(2025, 1, 3, 1)],

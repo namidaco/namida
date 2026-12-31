@@ -37,20 +37,21 @@ void main() {
     addListen('importedVid', DateTime(2024, 5, 1, 12));
     addListen('importedVid', DateTime(2025, 5, 1, 12));
     addListen('unsavedVide', DateTime(2025, 5, 2, 12));
+    addListen('olderImport', DateTime(2025, 5, 3, 12));
     addListen('importedVid', DateTime(2026, 5, 1, 12));
     addListen('sameChannel', DateTime(2026, 5, 2, 12));
     addListen('feedOnlyVid', DateTime(2026, 5, 3, 12));
     addListen('playedVideo', DateTime(2026, 5, 4, 12));
     addListen('missingVide', DateTime(2026, 5, 5, 12));
 
-    const imported = YoutubeVideoHistory(
-      id: 'importedVid',
-      title: 'importedVid',
+    YoutubeVideoHistory importedVideo(String id) => YoutubeVideoHistory(
+      id: id,
+      title: id,
       channel: 'Old Channel',
       channelUrl: '',
-      watches: [],
+      watches: const [],
     );
-    File('${AppDirs.YT_STATS}a.json').writeAsJsonSync([imported.toJson()]);
+    File('${AppDirs.YT_STATS}a.json').writeAsJsonSync([importedVideo('importedVid').toJson(), importedVideo('olderImport').toJson()]);
     await YoutubeInfoController.utils.fillBackupInfoMap();
     await YoutubeHistoryController.inst.prepareHistoryFile();
   });
@@ -95,6 +96,14 @@ void main() {
         'channel': {'title': ''},
         'durSeconds': 0,
       },
+      'olderImport': {
+        'channel': {'title': 'Old Channel'},
+        'durSeconds': 500,
+      },
+      'neverPlayed': {
+        'channel': {'title': 'Feed Channel'},
+        'durSeconds': 600,
+      },
     });
     writeRows('videoStreams', {
       'feedOnlyVid': {
@@ -107,7 +116,7 @@ void main() {
     });
     // -- `missingInfo` has no db
 
-    final saved = await YoutubeInfoController.utils.readSavedVideosInfo();
+    final saved = await YoutubeInfoController.utils.readSavedVideosInfo(['sameChannel', 'feedOnlyVid', 'playedVideo', 'dummyVideoo', 'missingVide']);
     expect(saved.channelNames, {'sameChannel': 'Old Channel', 'feedOnlyVid': 'Feed Channel', 'playedVideo': 'Played Channel'});
     expect(saved.durationsSeconds, {'sameChannel': 100, 'feedOnlyVid': 200, 'playedVideo': 300});
 
@@ -121,6 +130,17 @@ void main() {
     expect(stats.uniqueArtists, 4);
     // -- the imported video has no duration, it takes the average of the others
     expect(stats.listenSeconds, 100 + 200 + 300 + 400 + 250);
+
+    // -- its channel is known without reading, so only this range asks for its duration
+    final olderDay = DateTime(2025, 5, 3, 12);
+    final older = await StatsController.inst.youtubePrevious(DateRange(oldest: olderDay, newest: olderDay));
+    expect(older.listenSeconds, 500);
+  });
+
+  test('asking again while still computing waits for the same stats', () async {
+    final range = StatsController.yearRange(2026);
+    final results = await Future.wait([StatsController.inst.youtube(range), StatsController.inst.youtube(range)]);
+    expect(identical(results.first, results.last), true);
   });
 
   test('a range without new videos has zero new channels', () async {

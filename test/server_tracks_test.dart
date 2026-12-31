@@ -721,6 +721,14 @@ void main() {
   group('subsonic', () {
     TrackExtended trackOf(MediaModel media, {AlbumModel? album}) => debugSubsonicMediaToTrack(media, album: album, splitConfig: splitConfig, server: server);
 
+    test('streams ask for the original file', () async {
+      const dir = DirectoryIndexServer.raw('https://music.example.com', DirectoryIndexType.subsonic, 'user');
+      final webServer = debugCreateServer(dir, 'password')!;
+      final details = await webServer.getStreamUrl('so1');
+      expect(details?.uri.path, '/rest/stream');
+      expect(details?.uri.queryParameters, containsPair('format', 'raw'));
+    });
+
     test('a fully tagged song is the same after a reload', () {
       final fresh = trackOf(
         MediaModel(

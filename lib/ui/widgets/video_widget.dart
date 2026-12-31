@@ -1546,7 +1546,7 @@ class NamidaVideoControlsState extends State<NamidaVideoControls> with TickerPro
                 if (cached != null) qt = "${cached.resolution}p${cached.framerateText()}";
               }
 
-              final dataSaverMode = ConnectivityController.inst.hasHighConnectionR ? settings.youtube.dataSaverMode.valueR : settings.youtube.dataSaverModeMobile.valueR;
+              final dataSaverMode = ConnectivityController.inst.dataSaverModeR;
               if (Player.inst.currentVideoStream.valueR == null && Player.inst.currentCachedVideo.valueR == null && !dataSaverMode.canFetchNetworkVideoStream) {
                 secondaryIcon = Broken.blur;
               }

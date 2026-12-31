@@ -40,6 +40,8 @@ class _EqualizerSettings extends _SettingsKeysWriter {
     });
   }
 
+  bool hasPreset(String name) => eqPresets.value.any((p) => p.name == name);
+
   void removePreset(String name) {
     transaction(() {
       eqPresets.update((presets) => presets.removeWhere((p) => p.name == name));
@@ -63,6 +65,8 @@ class _EqualizerSettings extends _SettingsKeysWriter {
   PlayerConfigPreset? findConfigPresetDuplicate(PlayerConfig config, {required String exceptName}) {
     return configPresets.value.firstWhereEff((p) => p.name != exceptName && p.config == config);
   }
+
+  bool hasConfigPreset(String name) => configPresets.value.any((p) => p.name == name);
 
   void removeConfigPreset(String name) {
     configPresets.update((presets) => presets.removeWhere((p) => p.name == name));

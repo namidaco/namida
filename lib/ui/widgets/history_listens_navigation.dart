@@ -100,7 +100,7 @@ class _ListensNavigationRow extends StatelessWidget {
             ?timelineWidget,
             _ListenJumpButton(
               icon: Broken.arrow_up_2,
-              listen: navigation.newerListen,
+              listen: navigation.findNewerListen(),
               onTap: onTap,
             ),
             SizedBox(
@@ -171,6 +171,14 @@ class HistoryListensNavigation {
     return HistoryListensNavigation._(listens, index);
   }
 
-  int? get newerListen => index + 1 < listens.length ? listens[index + 1] : null;
+  /// several tracks can share a listen, it has to be a different one to move.
+  int? findNewerListen() {
+    final listen = listens[index];
+    for (int i = index + 1; i < listens.length; i++) {
+      if (listens[i] != listen) return listens[i];
+    }
+    return null;
+  }
+
   int? get olderListen => index > 0 ? listens[index - 1] : null;
 }

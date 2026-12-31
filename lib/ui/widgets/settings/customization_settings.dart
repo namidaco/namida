@@ -520,6 +520,7 @@ class CustomizationSettings extends SettingSubpageProvider {
             children: [
               SettingCustom(
                 title: () => lang.scaleMultiplier,
+                aliases: () => [lang.artwork],
                 keys: [settings.animatingThumbnailScaleMultiplier],
                 tile: (args) => _ScaleMultiplierTile(
                   bgColor: args.bgColor,

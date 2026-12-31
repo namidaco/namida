@@ -122,7 +122,7 @@ abstract class _HomePageStateBase<T extends ItemWithDate, E, S extends StatefulW
   int getItemRating(E item);
   List<E> getFavouritesSample(int count);
 
-  void removeInvalidMixesItems(List<MapEntry<String, List<E>>> mixes) {}
+  void removeInvalidMixesItems(List<MapEntry<String, List<E>?>> mixes) {}
 
   Future<void> fillExtraLists(DateTime timeNow) async {}
   void onTopRecentsUpdated() {}
@@ -131,7 +131,7 @@ abstract class _HomePageStateBase<T extends ItemWithDate, E, S extends StatefulW
   Widget buildRecentListensSliver(BuildContext context, HomePageItems element);
   Widget buildTopRecentListensSliver(BuildContext context, HomePageItems element, Widget daysChips);
   Widget buildLostMemoriesSliver(BuildContext context, HomePageItems element, String subtitle, Widget yearsChips);
-  Widget buildMixesCard(BuildContext context, int index, MapEntry<String, List<E>>? entry);
+  Widget buildMixesCard(BuildContext context, int index, MapEntry<String, List<E>?>? entry);
   Widget buildOtherSectionSliver(BuildContext context, HomePageItems element);
 
   final _shimmerList = List.filled(20, null, growable: true);
@@ -145,7 +145,8 @@ abstract class _HomePageStateBase<T extends ItemWithDate, E, S extends StatefulW
   var _topRecentListened = <MapEntry<E, List<int>>>[];
   var _sameTimeYearAgo = <MapEntry<E, List<int>>>[];
 
-  final _mixes = <MapEntry<String, List<E>>>[];
+  /// null items for a mix that failed.
+  final _mixes = <MapEntry<String, List<E>?>>[];
 
   int? _yourYearSuggestion;
 
@@ -212,10 +213,17 @@ abstract class _HomePageStateBase<T extends ItemWithDate, E, S extends StatefulW
     } catch (e, st) {
       logger.error('Error filling home lists', e: e, st: st);
       if (generation != _fillGeneration) return;
-      // -- all or nothing, a half filled home looks broken
-      _emptyAll();
       _isLoading = false;
       if (mounted) setState(() {});
+    }
+  }
+
+  R? _tryFill<R>(String name, R Function() fill) {
+    try {
+      return fill();
+    } catch (e, st) {
+      logger.error('Error filling home: $name', e: e, st: st);
+      return null;
     }
   }
 
@@ -232,7 +240,7 @@ abstract class _HomePageStateBase<T extends ItemWithDate, E, S extends StatefulW
     final timeNow = DateTime.now();
 
     // -- Recently Added --
-    final allRecentlyAddedItems = getRecentlyAddedItems();
+    final allRecentlyAddedItems = _tryFill('recently added', getRecentlyAddedItems);
     if (allRecentlyAddedItems != null) {
       _recentlyAddedFull = allRecentlyAddedItems;
       _recentlyAdded.addAll(allRecentlyAddedItems.take(40));
@@ -240,27 +248,31 @@ abstract class _HomePageStateBase<T extends ItemWithDate, E, S extends StatefulW
 
     // -- Recent Listens --
     if (_recentListened.isEmpty) {
-      _recentListened.addAll(
-        generator.generateItemsFromHistoryDates(DateTime(timeNow.year, timeNow.month, timeNow.day - 3), timeNow, sortByListensInRangeIfRequired: false).take(40),
-      );
+      _tryFill('recent listens', () {
+        _recentListened.addAll(
+          generator.generateItemsFromHistoryDates(DateTime(timeNow.year, timeNow.month, timeNow.day - 3), timeNow, sortByListensInRangeIfRequired: false).take(40),
+        );
+      });
     }
 
     // -- Top Recents --
     if (_topRecentListened.isEmpty) {
-      _updateTopRecents(3);
+      _tryFill('top recents', () => _updateTopRecents(3));
     }
 
-    final historyYears = historyManager.getHistoryYears();
-    final yearInReviewPre = StatsController.yearInReviewToShow();
-    _yourYearSuggestion = historyYears.contains(yearInReviewPre) ? yearInReviewPre : null;
+    _tryFill('lost memories', () {
+      final historyYears = historyManager.getHistoryYears();
+      final yearInReviewPre = StatsController.yearInReviewToShow();
+      _yourYearSuggestion = historyYears.contains(yearInReviewPre) ? yearInReviewPre : null;
 
-    // -- Lost Memories --
-    _lostMemoriesYears = historyYears..remove(timeNow.year);
-    final oldestYear = _lostMemoriesYears.lastOrNull ?? 0;
+      // -- Lost Memories --
+      _lostMemoriesYears = historyYears..remove(timeNow.year);
+      final oldestYear = _lostMemoriesYears.lastOrNull ?? 0;
 
-    final minusYearClamped = (timeNow.year - 1).withMinimum(oldestYear);
+      final minusYearClamped = (timeNow.year - 1).withMinimum(oldestYear);
 
-    _updateSameTimeNYearsAgo(timeNow, minusYearClamped);
+      _updateSameTimeNYearsAgo(timeNow, minusYearClamped);
+    });
 
     await fillExtraLists(timeNow);
     if (generation != _fillGeneration) return;
@@ -275,7 +287,10 @@ abstract class _HomePageStateBase<T extends ItemWithDate, E, S extends StatefulW
       final newRandom = kScreenshotsMode ? ScreenshotsDriver.inst.newMixesRandom : math.Random.new;
 
       // -- Random --
-      if (_randomItems.isEmpty) _randomItems.addAll(NamidaGeneratorBase.getRandomItems(_allItemsInLibrary, min: 25, max: 26, random: newRandom()));
+      final randomPicks = _tryFill('random picks', () {
+        if (_randomItems.isEmpty) _randomItems.addAll(NamidaGeneratorBase.getRandomItems(_allItemsInLibrary, min: 25, max: 26, random: newRandom()));
+        return _randomItems;
+      });
 
       // -- averaged over what actually exists (previously hardcoded 20)
       int topListensTotal = 0;
@@ -293,42 +308,45 @@ abstract class _HomePageStateBase<T extends ItemWithDate, E, S extends StatefulW
       final int within12MonthsDaysMSSE = timeNow.subtract(const Duration(days: 30 * 12)).millisecondsSinceEpoch;
       await _yieldFrame();
       if (generation != _fillGeneration) return;
-      final lostPartners = avgTopListensCount <= 0
-          ? <E>[] // -- not enough history for the percentages below to mean anything
-          : _allItemsInLibrary.getRandomSampleWhere(100, (item) {
-              final listens = topTracksMapListens[item];
-              if (listens == null) return false;
+      final lostPartners = _tryFill(
+        'lost partners',
+        () => avgTopListensCount <= 0
+            ? <E>[] // -- not enough history for the percentages below to mean anything
+            : _allItemsInLibrary.getRandomSampleWhere(100, (item) {
+                final listens = topTracksMapListens[item];
+                if (listens == null) return false;
 
-              // -- old tiers, each one implied the last one (>= 0.50 && 1 month) so only that one ever decided
-              // X -- if log listens ratio >= p and there is no listen in the last n days
-              // X -- ex: log(1+50)/log(1+100) = 0.85 >= 0.80 && no listens within 6 months (where 100 is avg top listens)
-              // if (listens.isNotEmpty) {
-              //   final lastListen = listens.last;
-              //   final listensRatio = topListensRatio.of(listens.length);
-              //   return switch (listensRatio) {
-              //     >= 0.95 when within12MonthsDaysMSSE > lastListen => true,
-              //     >= 0.80 when within6MonthsDaysMSSE > lastListen => true,
-              //     >= 0.65 when within3MonthsDaysMSSE > lastListen => true,
-              //     >= 0.50 when within1MonthsDaysMSSE > lastListen => true,
-              //     _ => false,
-              //   };
-              // }
+                // -- old tiers, each one implied the last one (>= 0.50 && 1 month) so only that one ever decided
+                // X -- if log listens ratio >= p and there is no listen in the last n days
+                // X -- ex: log(1+50)/log(1+100) = 0.85 >= 0.80 && no listens within 6 months (where 100 is avg top listens)
+                // if (listens.isNotEmpty) {
+                //   final lastListen = listens.last;
+                //   final listensRatio = topListensRatio.of(listens.length);
+                //   return switch (listensRatio) {
+                //     >= 0.95 when within12MonthsDaysMSSE > lastListen => true,
+                //     >= 0.80 when within6MonthsDaysMSSE > lastListen => true,
+                //     >= 0.65 when within3MonthsDaysMSSE > lastListen => true,
+                //     >= 0.50 when within1MonthsDaysMSSE > lastListen => true,
+                //     _ => false,
+                //   };
+                // }
 
-              final listensCount = listens.length;
-              if (listensCount < 3) return false; // too few to know its usual pace
-              if (topListensRatio.of(listensCount) < 0.50) return false; // not loved enough
+                final listensCount = listens.length;
+                if (listensCount < 3) return false; // too few to know its usual pace
+                if (topListensRatio.of(listensCount) < 0.50) return false; // not loved enough
 
-              // -- lost if it got at most 1 listen within its last 4 usual gaps (kept between 1 and 12 months)
-              final usualGapMS = (listens.last - listens.first) ~/ (listensCount - 1);
-              final windowStartMSSE = (timeNowMSSE - usualGapMS * 4).clampInt(within12MonthsDaysMSSE, within1MonthsDaysMSSE);
-              int listensInWindow = 0;
-              for (int i = listensCount - 1; i >= 0; i--) {
-                if (listens[i] < windowStartMSSE) break;
-                listensInWindow++;
-                if (listensInWindow > 1) return false;
-              }
-              return true;
-            }, newRandom());
+                // -- lost if it got at most 1 listen within its last 4 usual gaps (kept between 1 and 12 months)
+                final usualGapMS = (listens.last - listens.first) ~/ (listensCount - 1);
+                final windowStartMSSE = (timeNowMSSE - usualGapMS * 4).clampInt(within12MonthsDaysMSSE, within1MonthsDaysMSSE);
+                int listensInWindow = 0;
+                for (int i = listensCount - 1; i >= 0; i--) {
+                  if (listens[i] < windowStartMSSE) break;
+                  listensInWindow++;
+                  if (listensInWindow > 1) return false;
+                }
+                return true;
+              }, newRandom()),
+      );
 
       await _yieldFrame();
       if (generation != _fillGeneration) return;
@@ -336,35 +354,43 @@ abstract class _HomePageStateBase<T extends ItemWithDate, E, S extends StatefulW
 
       final int mostRecentAdded7DaysMSSE = timeNow.subtract(const Duration(days: 7)).millisecondsSinceEpoch;
       final int mostRecentListened14DaysMSSE = timeNow.subtract(const Duration(days: 14)).millisecondsSinceEpoch;
-      final underrated = _allItemsInLibrary.getRandomSampleWhere(100, (item) {
-        final listens = topTracksMapListens[item];
-        if (listens == null || listens.isEmpty) return false; // never listened, not underrated
-        if (listens.last > mostRecentListened14DaysMSSE) return false; // recently listened
-        final listensCount = listens.length;
-        if (topListensRatio.of(listensCount) >= 0.50) return false; // alr listened enough
-        if (listensCount < 3 && !isItemLiked(item)) return false; // barely heard, thats discover
-        if (getItemDateAdded(item) > mostRecentAdded7DaysMSSE) return false; // its very recently added
-        return true;
-      }, newRandom());
-      underrated.sortBy((item) => topTracksMapListens[item]?.last ?? 0);
+      final underrated = _tryFill('underrated', () {
+        final items = _allItemsInLibrary.getRandomSampleWhere(100, (item) {
+          final listens = topTracksMapListens[item];
+          if (listens == null || listens.isEmpty) return false; // never listened, not underrated
+          if (listens.last > mostRecentListened14DaysMSSE) return false; // recently listened
+          final listensCount = listens.length;
+          if (topListensRatio.of(listensCount) >= 0.50) return false; // alr listened enough
+          if (listensCount < 3 && !isItemLiked(item)) return false; // barely heard, thats discover
+          if (getItemDateAdded(item) > mostRecentAdded7DaysMSSE) return false; // its very recently added
+          return true;
+        }, newRandom());
+        items.sortBy((item) => topTracksMapListens[item]?.last ?? 0);
+        return items;
+      });
 
       // -- never or barely listened items, liked ones go to underrated
-      final discover = _allItemsInLibrary.getRandomSampleWhere(100, (item) {
-        final listens = topTracksMapListens[item];
-        if (listens != null && listens.length > 2) return false;
-        return !isItemLiked(item);
-      }, newRandom());
+      final discover = _tryFill(
+        'discover',
+        () => _allItemsInLibrary.getRandomSampleWhere(100, (item) {
+          final listens = topTracksMapListens[item];
+          if (listens != null && listens.length > 2) return false;
+          return !isItemLiked(item);
+        }, newRandom()),
+      );
 
       await _yieldFrame();
       if (generation != _fillGeneration) return;
       // -- supermacy
       final ct = getCurrentPlayingItem();
-      final maxCount = settings.queueInsertion.value[QueueInsertionType.algorithm]?.numberOfTracks.withMinimum(10) ?? 50;
-      MapEntry<String, List<E>>? supremacyEntry;
+      MapEntry<String, List<E>?>? supremacyEntry;
       if (ct != null) {
-        final sameAsCurrent = generator.generateRecommendedItemsFor(ct, historyManager.mainItemToSubItem).take(maxCount);
-        if (sameAsCurrent.isNotEmpty) {
-          final supremacy = [ct, ...sameAsCurrent];
+        final supremacy = _tryFill('supremacy', () {
+          final maxCount = settings.queueInsertion.value[QueueInsertionType.algorithm]?.numberOfTracks.withMinimum(10) ?? 50;
+          final sameAsCurrent = generator.generateRecommendedItemsFor(ct, historyManager.mainItemToSubItem).take(maxCount);
+          return <E>[if (sameAsCurrent.isNotEmpty) ct, ...sameAsCurrent];
+        });
+        if (supremacy == null || supremacy.isNotEmpty) {
           final currentItemTitle = getItemTitle(ct);
           supremacyEntry = MapEntry(currentItemTitle == null || currentItemTitle.isEmpty ? lang.supremacy : '"$currentItemTitle" ${lang.supremacy}', supremacy);
         }
@@ -373,57 +399,60 @@ abstract class _HomePageStateBase<T extends ItemWithDate, E, S extends StatefulW
       await _yieldFrame();
       if (generation != _fillGeneration) return;
       final nowAgoTime = kScreenshotsMode ? ScreenshotsDriver.inst.nowAgoTime(timeNow) : timeNow;
-      final nowAgo = NamidaGeneratorBase.getItemsAroundTimeOfDay(topTracksMapListens.entriesSortedByValue, nowAgoTime, count: 100, random: newRandom());
+      final nowAgo = _tryFill('now ago', () => NamidaGeneratorBase.getItemsAroundTimeOfDay(topTracksMapListens.entriesSortedByValue, nowAgoTime, count: 100, random: newRandom()));
 
       await _yieldFrame();
       if (generation != _fillGeneration) return;
-      final memories = NamidaGeneratorBase.getItemsAroundTimeOfPastYears(topTracksMapListens.entriesSortedByValue, nowAgoTime, count: 50);
+      final memories = _tryFill('memories', () => NamidaGeneratorBase.getItemsAroundTimeOfPastYears(topTracksMapListens.entriesSortedByValue, nowAgoTime, count: 50));
 
-      final favsSample = getFavouritesSample(25);
+      final favsSample = _tryFill('favourites', () => getFavouritesSample(25));
       final topRecentListenedKeys = _topRecentListened.map((e) => e.key).toList();
 
-      final recentTopSortedByTotalListens = List<E>.from(topRecentListenedKeys)..sortByReverse((e) => topTracksMapListens[e]?.length ?? 0);
-      final recent30Items = historyManager.historyTracks.take(30).map(historyManager.mainItemToSubItem).toList();
+      final recommendedMixItems = _tryFill('recommended', () {
+        final recentTopSortedByTotalListens = List<E>.from(topRecentListenedKeys)..sortByReverse((e) => topTracksMapListens[e]?.length ?? 0);
+        final recent30Items = historyManager.historyTracks.take(30).map(historyManager.mainItemToSubItem).toList();
 
-      final topRecentListenedExpanded = historyManager.getMostListensInTimeRange(
-        mptr: MostPlayedTimeRange.custom,
-        customDate: DateRange(
-          oldest: timeNow.subtract(const Duration(days: 14)),
-          newest: timeNow,
-        ),
-        isStartOfDay: false,
-        mainItemToSubItem: historyManager.mainItemToSubItem,
-      );
-      recent30Items.sortByReverse((item) => topRecentListenedExpanded[item]?.length ?? 0);
+        final topRecentListenedExpanded = historyManager.getMostListensInTimeRange(
+          mptr: MostPlayedTimeRange.custom,
+          customDate: DateRange(
+            oldest: timeNow.subtract(const Duration(days: 14)),
+            newest: timeNow,
+          ),
+          isStartOfDay: false,
+          mainItemToSubItem: historyManager.mainItemToSubItem,
+        );
+        recent30Items.sortByReverse((item) => topRecentListenedExpanded[item]?.length ?? 0);
 
-      final sameTimeAyearAgo = historyManager
-          .getMostListensInTimeRange(
-            mptr: MostPlayedTimeRange.custom,
-            customDate: DateRange.wholeDays(
-              oldest: DateTime(timeNow.year - 1, timeNow.month, timeNow.day - 9),
-              newest: DateTime(timeNow.year - 1, timeNow.month, timeNow.day + 9),
-            ),
-            isStartOfDay: false,
-            mainItemToSubItem: historyManager.mainItemToSubItem,
-          )
-          .keysSortedByValue
-          .take(40);
+        final sameTimeAyearAgo = historyManager
+            .getMostListensInTimeRange(
+              mptr: MostPlayedTimeRange.custom,
+              customDate: DateRange.wholeDays(
+                oldest: DateTime(timeNow.year - 1, timeNow.month, timeNow.day - 9),
+                newest: DateTime(timeNow.year - 1, timeNow.month, timeNow.day + 9),
+              ),
+              isStartOfDay: false,
+              mainItemToSubItem: historyManager.mainItemToSubItem,
+            )
+            .keysSortedByValue
+            .take(40);
 
-      final recommendedMixItems = <E>{
-        // -- top recents, sorted by total listens
-        ...recentTopSortedByTotalListens,
+        final items = <E>{
+          // -- top recents, sorted by total listens
+          ...recentTopSortedByTotalListens,
 
-        // -- top recents, but only from favourites
-        ...topRecentListenedKeys.where(isItemFavourite),
+          // -- top recents, but only from favourites
+          ...topRecentListenedKeys.where(isItemFavourite),
 
-        // -- recents, sorted by listens count in a wider recent date range
-        ...recent30Items,
+          // -- recents, sorted by listens count in a wider recent date range
+          ...recent30Items,
 
-        // -- top items in the same time, a year ago
-        ...sameTimeAyearAgo,
-      }.toList();
-      recommendedMixItems.shuffle(newRandom());
-      if (kScreenshotsMode) ScreenshotsDriver.inst.pinRecommendedFirst(recommendedMixItems, getItemTitle, _allItemsInLibrary);
+          // -- top items in the same time, a year ago
+          ...sameTimeAyearAgo,
+        }.toList();
+        items.shuffle(newRandom());
+        if (kScreenshotsMode) ScreenshotsDriver.inst.pinRecommendedFirst(items, getItemTitle, _allItemsInLibrary);
+        return items;
+      });
 
       _mixes.addAll([
         MapEntry(lang.newTracksRecommended, recommendedMixItems),
@@ -435,14 +464,14 @@ abstract class _HomePageStateBase<T extends ItemWithDate, E, S extends StatefulW
         MapEntry(lang.underrated, underrated),
         MapEntry(lang.discover, discover),
         MapEntry(lang.favourites, favsSample),
-        MapEntry(lang.randomPicks, _randomItems),
+        MapEntry(lang.randomPicks, randomPicks),
       ]);
 
       // -- if any one is empty, remove it and add it to the end
-      List<MapEntry<String, List<E>>>? emptyOnes;
+      List<MapEntry<String, List<E>?>>? emptyOnes;
       _mixes.removeWhere(
         (m) {
-          if (m.value.isEmpty) {
+          if (m.value?.isEmpty == true) {
             emptyOnes ??= [];
             emptyOnes!.add(m);
             return true;
@@ -767,9 +796,9 @@ class _TracksHomePageState extends _HomePageStateBase<TrackWithDate, Track, Home
   List<Track> getFavouritesSample(int count) => PlaylistController.inst.favouritesPlaylist.value.tracks.getRandomSample(count).tracks.toList();
 
   @override
-  void removeInvalidMixesItems(List<MapEntry<String, List<Track>>> mixes) {
+  void removeInvalidMixesItems(List<MapEntry<String, List<Track>?>> mixes) {
     for (final m in mixes) {
-      m.value.removeWhere((tr) => !tr.hasInfoInLibrary());
+      m.value?.removeWhere((tr) => !tr.hasInfoInLibrary());
     }
   }
 
@@ -814,21 +843,24 @@ class _TracksHomePageState extends _HomePageStateBase<TrackWithDate, Track, Home
     _updateCurrentRecentsSourceTypeAndSetState(currentRecentsSourceType);
 
     // -- Recent Albums --
-    if (_recentAlbums.isEmpty) _recentAlbums.addAll(_recentListened.mappedUniquedList((e) => e.track.albumsIdentifiersModified).take(25));
+    if (_recentAlbums.isEmpty) {
+      _tryFill('recent albums', () => _recentAlbums.addAll(_recentListened.mappedUniquedList((e) => e.track.albumsIdentifiersModified).take(25)));
+    }
 
     // -- Recent Artists --
     if (_recentArtists.isEmpty) {
-      const maxCount = 25;
-      final addedKeys = <String>{};
-      artistsLoop:
-      for (final e in _recentListened) {
-        for (final artist in e.track.toTrackExt().getArtists()) {
-          if (addedKeys.add(artist.libraryKey)) {
-            _recentArtists.add(artist);
-            if (_recentArtists.length >= maxCount) break artistsLoop;
+      _tryFill('recent artists', () {
+        const maxCount = 25;
+        final addedKeys = <String>{};
+        for (final e in _recentListened) {
+          for (final artist in e.track.toTrackExt().getArtists()) {
+            if (addedKeys.add(artist.libraryKey)) {
+              _recentArtists.add(artist);
+              if (_recentArtists.length >= maxCount) return;
+            }
           }
         }
-      }
+      });
     }
 
     _fillAlbumsSections(homePageItemsRx.value, timeNow);
@@ -836,10 +868,10 @@ class _TracksHomePageState extends _HomePageStateBase<TrackWithDate, Track, Home
 
   void _fillAlbumsSections(List<HomePageItems> activeItems, DateTime timeNow) {
     if (_recentlyAddedAlbumsDateAdded == null && activeItems.contains(HomePageItems.recentlyAddedAlbums)) {
-      _recentlyAddedAlbumsDateAdded = _computeRecentlyAddedAlbums();
+      _recentlyAddedAlbumsDateAdded = _tryFill('recently added albums', _computeRecentlyAddedAlbums);
     }
     if (_forgottenAlbumsLastListen == null && activeItems.contains(HomePageItems.forgottenAlbums)) {
-      _forgottenAlbumsLastListen = _computeForgottenAlbums(timeNow);
+      _forgottenAlbumsLastListen = _tryFill('forgotten albums', () => _computeForgottenAlbums(timeNow));
     }
   }
 
@@ -962,15 +994,16 @@ class _TracksHomePageState extends _HomePageStateBase<TrackWithDate, Track, Home
   }
 
   @override
-  Widget buildMixesCard(BuildContext context, int index, MapEntry<String, List<Track>>? entry) {
+  Widget buildMixesCard(BuildContext context, int index, MapEntry<String, List<Track>?>? entry) {
     return _MixesCard(
-      key: entry == null ? const Key("") : Key("${entry.key}_${entry.value.firstOrNull}"),
+      key: entry == null ? const Key("") : Key("${entry.key}_${entry.value?.firstOrNull}"),
       title: entry?.key ?? '',
       width: 240.0,
       height: 186.0 + 12.0,
       index: index,
       dummyContainer: entry == null,
       tracks: entry?.value ?? [],
+      hasError: entry != null && entry.value == null,
     );
   }
 
@@ -1319,13 +1352,14 @@ class _YoutubeHomePageState extends _HomePageStateBase<YoutubeID, String, YTHome
   }
 
   @override
-  Widget buildMixesCard(BuildContext context, int index, MapEntry<String, List<String>>? entry) {
+  Widget buildMixesCard(BuildContext context, int index, MapEntry<String, List<String>?>? entry) {
     return _YTMixesCard(
-      key: entry == null ? const Key("") : Key("${entry.key}_${entry.value.firstOrNull}"),
+      key: entry == null ? const Key("") : Key("${entry.key}_${entry.value?.firstOrNull}"),
       title: entry?.key ?? '',
       width: _mixCardWidth,
       index: index,
       videoIds: entry?.value ?? [],
+      hasError: entry != null && entry.value == null,
     );
   }
 
@@ -2190,6 +2224,7 @@ class _MixesCard extends StatefulWidget {
   final Color? color;
   final int index;
   final List<Track> tracks;
+  final bool hasError;
   final bool dummyContainer;
 
   const _MixesCard({
@@ -2200,6 +2235,7 @@ class _MixesCard extends StatefulWidget {
     this.color,
     required this.index,
     required this.tracks,
+    required this.hasError,
     required this.dummyContainer,
   });
 
@@ -2382,7 +2418,7 @@ class _MixesCardState extends State<_MixesCard> {
                       overflow: TextOverflow.ellipsis,
                     ),
                     NamidaText(
-                      widget.tracks.take(5).map((e) => e.title).join(', '),
+                      widget.hasError ? lang.error : widget.tracks.take(5).map((e) => e.title).join(', '),
                       style: const NText(.small, size: .s11),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -2404,6 +2440,7 @@ class _YTMixesCard extends StatefulWidget {
   final double width;
   final int index;
   final List<String> videoIds;
+  final bool hasError;
 
   const _YTMixesCard({
     required super.key,
@@ -2411,6 +2448,7 @@ class _YTMixesCard extends StatefulWidget {
     required this.title,
     required this.index,
     required this.videoIds,
+    required this.hasError,
   });
 
   @override
@@ -2584,7 +2622,7 @@ class _YTMixesCardState extends State<_YTMixesCard> {
                       overflow: TextOverflow.ellipsis,
                     ),
                     NamidaText(
-                      videoNamesJoined,
+                      widget.hasError ? lang.error : videoNamesJoined,
                       style: const NText(.small, size: .s11),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,

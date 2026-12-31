@@ -1604,7 +1604,7 @@ extension RouteUtils on NamidaRoute {
         finalWidget = getTextWidget(lang.artistsMap);
         break;
       case RouteType.PAGE_memoryMap:
-        finalWidget = getTextWidget(lang.memoryMap);
+        finalWidget = getTextWidget(routeData is Set<Track> ? '${lang.memoryMap} • $name' : lang.memoryMap);
         break;
       case RouteType.PAGE_party:
         finalWidget = getTextWidget(lang.partyListeningParty);

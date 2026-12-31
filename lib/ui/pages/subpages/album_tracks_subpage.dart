@@ -18,6 +18,7 @@ import 'package:namida/core/enums.dart';
 import 'package:namida/core/extensions.dart';
 import 'package:namida/core/icon_fonts/broken_icons.dart';
 import 'package:namida/core/ntheme.dart';
+import 'package:namida/core/translations/language.dart';
 import 'package:namida/core/utils.dart';
 import 'package:namida/ui/dialogs/common_dialogs.dart';
 import 'package:namida/ui/widgets/custom_widgets.dart';
@@ -536,11 +537,16 @@ class _DiscHeaderBox extends StatelessWidget {
     final nameWidget = discName == null
         ? null
         : Flexible(
-            child: NamidaText(
-              discName,
-              style: NText.medium,
-              maxLines: _DiscHeader._kNameMaxLines,
-              overflow: TextOverflow.ellipsis,
+            child: FullTextOnTap(
+              title: '${lang.discNumber} ${disc.discNo}',
+              icon: Broken.cd,
+              text: discName,
+              child: NamidaText(
+                discName,
+                style: NText.medium,
+                maxLines: _DiscHeader._kNameMaxLines,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
           );
     return SizedBox(

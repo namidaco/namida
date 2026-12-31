@@ -209,7 +209,11 @@ class ExtrasSettings extends SettingSubpageProvider {
           ),
           SettingCustom(
             title: () => lang.style,
-            aliases: () => [lang.effects, lang.karaoke, lang.fontScale, lang.fontWeight],
+            aliases: () => [
+              lang.effects, lang.karaoke, '${lang.lyrics} ${lang.style}', //
+              lang.fontScale, lang.fontWeight, lang.lineSpacing, lang.alignment, lang.shadow, lang.outline, lang.color, //
+              ...LyricsEffect.values.map((e) => e.toText()),
+            ],
             keys: [
               settings.lyricsStyles, settings.fontScaleLRC, settings.fontScaleLRCFull, //
               settings.lyricsEffectsLine, settings.lyricsEffectsNormal, settings.lyricsEffectsExpanded,
@@ -245,10 +249,11 @@ class ExtrasSettings extends SettingSubpageProvider {
           secondaryIconSize: 13.0,
         ),
         title: () => lang.imageSource,
+        aliases: () => [lang.artworks, LibraryImageSource.lastfm.toText()],
         children: [
           SettingCustom(
             title: () => lang.albums,
-            aliases: () => [lang.album],
+            aliases: () => ['${lang.album} ${lang.artwork}', '${lang.album} ${lang.imageSource}'],
             keys: [settings.imageSourceAlbum],
             tile: (args) => _ImageSourceTile(
               bgColor: args.bgColor,
@@ -260,7 +265,7 @@ class ExtrasSettings extends SettingSubpageProvider {
           ),
           SettingCustom(
             title: () => lang.artists,
-            aliases: () => [lang.artist],
+            aliases: () => ['${lang.artist} ${lang.artwork}', '${lang.artist} ${lang.imageSource}'],
             keys: [settings.imageSourceArtist],
             tile: (args) => _ImageSourceTile(
               bgColor: args.bgColor,

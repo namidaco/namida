@@ -112,7 +112,7 @@ class _VideoInfoController {
       details: forceRequest ? ExecuteDetails.kForceRequest : null,
       client: _usedClient,
     );
-    _setCacheVIPIfUnavailable(videoId, res);
+    _onStreamsResult(videoId, res);
     final failureReport = res?.failureReport;
     if (failureReport != null) logger.error('No working streams for $videoId\n${failureReport.toText()}');
     return res;
@@ -121,14 +121,17 @@ class _VideoInfoController {
   /// Lighter than [fetchVideoStreams] when only [VideoStreamsResult.info] is needed.
   Future<VideoStreamsResult?> fetchVideoInfo(String videoId) async {
     final res = await YoutiPie.video.fetchVideoInfo(id: videoId);
-    _setCacheVIPIfUnavailable(videoId, res);
+    _onStreamsResult(videoId, res);
     return res;
   }
 
-  void _setCacheVIPIfUnavailable(String videoId, VideoStreamsResult? res) {
-    if (res != null && res.playability.status != VideoPlayabiltyStatus.ok) {
+  void _onStreamsResult(String videoId, VideoStreamsResult? res) {
+    if (res == null) return;
+    if (res.playability.status != VideoPlayabiltyStatus.ok) {
       VideoController.inst.videosPriorityManager.setVideoPriority(videoId, CacheVideoPriority.VIP);
     }
+    final info = res.info;
+    if (info != null) YoutubeInfoController.utils.onVideoInfoFetched(videoId, info);
   }
 
   Future<HlsMasterPlaylist?> fetchHlsMasterPlaylist(String masterUrl) => YoutiPie.video.fetchHlsMasterPlaylist(masterUrl);

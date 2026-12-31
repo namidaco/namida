@@ -407,6 +407,21 @@ class TracksListensInfo {
   });
 
   /// oldest first.
+  List<TrackListen> collectListens() {
+    final listensMap = HistoryController.inst.topTracksMapListens.value;
+    final allListens = <TrackListen>[];
+    for (final played in playedTracks) {
+      final track = played.key;
+      final listens = listensMap[track];
+      if (listens == null) continue;
+      for (final ms in listens) {
+        allListens.add((ms: ms, track: track));
+      }
+    }
+    return allListens..sort((a, b) => a.ms.compareTo(b.ms));
+  }
+
+  /// oldest first.
   List<int> collectListensOfMonth(DateTime month) {
     final startMS = month.millisecondsSinceEpoch;
     final endMS = DateTime(month.year, month.month + 1).millisecondsSinceEpoch;
@@ -654,4 +669,5 @@ extension type const TracksAudioQuality._(({int bits, int sampleRate}) _quality)
   }
 }
 
+typedef TrackListen = ({int ms, Track track});
 typedef ForgottenTrack = ({Track track, int listens, int lastListenMS});

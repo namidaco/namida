@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import 'package:super_sliver_list/super_sliver_list.dart';
 
 import 'package:namida/base/tracks_search_wrapper.dart';
+import 'package:namida/class/route.dart';
 import 'package:namida/class/track.dart';
 import 'package:namida/class/tracks_info.dart';
 import 'package:namida/controller/current_color.dart';
@@ -27,6 +28,8 @@ import 'package:namida/packages/three_arched_circle.dart';
 import 'package:namida/ui/dialogs/common_dialogs.dart';
 import 'package:namida/ui/dialogs/edit_tags_dialog.dart';
 import 'package:namida/ui/dialogs/general_popup_dialog.dart';
+import 'package:namida/ui/dialogs/track_listens_dialog.dart';
+import 'package:namida/ui/pages/memory_map_page.dart';
 import 'package:namida/ui/widgets/artwork.dart';
 import 'package:namida/ui/widgets/custom_widgets.dart';
 import 'package:namida/ui/widgets/library/multi_artwork_container.dart';
@@ -1024,6 +1027,17 @@ class _ListensSection extends StatelessWidget {
     return StatsChartCard(
       title: lang.stats,
       icon: Broken.chart_2,
+      trailing: NamidaIconButton(
+        icon: Broken.map,
+        iconSize: 18.0,
+        horizontalPadding: 8.0,
+        verticalPadding: 4.0,
+        tooltip: () => lang.memoryMap,
+        onPressed: () {
+          final tracks = playedTracks.map((e) => e.key).toSet();
+          MemoryMapPage.ofTracks(tracks, title).navigate();
+        },
+      ),
       copyText: () => [
         title,
         '${lang.totalListens}: ${listens.totalListens}',
@@ -1043,6 +1057,7 @@ class _ListensSection extends StatelessWidget {
                 icon: Broken.music_playlist,
                 label: lang.totalListens,
                 value: listens.totalListens.formatDecimal(),
+                onTap: () => showTracksListensDialog(listens.collectListens(), title),
               ),
               StatsMiniTile(
                 icon: Broken.timer_1,

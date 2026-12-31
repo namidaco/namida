@@ -23,11 +23,27 @@ class ArtistIdentities {
       credits.add(name);
     }
 
+    final splitCredits = <(List<String> names, List<String> ids)>[];
+    void addSplitCredit(List<String> names, List<String> ids) => splitCredits.add((names, ids));
+
     for (final track in tracks) {
       final extraTags = track.extraTags;
       if (extraTags == null) continue;
-      _readArtists(track, extraTags, addCredit);
-      _readAlbumArtists(track, extraTags, addCredit);
+      _readArtists(track, extraTags, addCredit, addSplitCredit);
+      _readAlbumArtists(track, extraTags, addCredit, addSplitCredit);
+    }
+
+    for (final (names, ids) in splitCredits) {
+      final idsCredits = ids.map((id) => creditsById[id]).nonNulls.toFixedList();
+      final unknownNames = names.where((name) => !idsCredits.any((credits) => credits.hasName(name))).toList();
+      if (unknownNames.isEmpty) continue;
+      for (final credits in idsCredits) {
+        if (names.any(credits.hasName)) continue;
+        final longerName = unknownNames.firstWhereEff(credits.isNameInside);
+        if (longerName == null) continue;
+        credits.addLongerName(longerName);
+        unknownNames.remove(longerName);
+      }
     }
 
     final sameNameCounts = <String, int>{};
@@ -97,9 +113,23 @@ class ArtistIdentities {
     final extraTags = track.extraTags;
     if (extraTags != null) {
       for (final readCredits in creditsReaders) {
-        readCredits(track, extraTags, (creditedName, id) {
-          if (creditedName.toLowerCase() == nameLower) ownArtist ??= _artistsById[id];
-        });
+        readCredits(
+          track,
+          extraTags,
+          (creditedName, id) {
+            if (creditedName.toLowerCase() == nameLower) ownArtist ??= _artistsById[id];
+          },
+          (names, ids) {
+            for (final id in ids) {
+              final artist = _artistsById[id];
+              if (artist == null || !creditedArtists.contains(artist)) continue;
+              final mainNameLower = artist.name.toLowerCase();
+              final isAlias = nameLower != mainNameLower;
+              if (isAlias && names.any((name) => name.toLowerCase() == mainNameLower)) continue;
+              ownArtist ??= artist;
+            }
+          },
+        );
       }
     }
     return ownArtist ?? onlySameNameArtist ?? ArtistIdentifier(name);
@@ -124,39 +154,41 @@ class ArtistIdentities {
   static bool didCreditsChange(TrackExtended oldTrack, TrackExtended newTrack) {
     if (!hasArtistIds(oldTrack) && !hasArtistIds(newTrack)) return false;
     if (oldTrack.originalArtist != newTrack.originalArtist || oldTrack.albumArtist != newTrack.albumArtist) return true;
+    if (!oldTrack.artistsList.isEqualTo(newTrack.artistsList)) return true;
     const creditsFields = [TagLibField.artists, TagLibField.albumArtists, TagLibField.MUSICBRAINZ_ARTISTID, TagLibField.MUSICBRAINZ_ALBUMARTISTID];
     return creditsFields.any((field) => oldTrack.extraTags?[field] != newTrack.extraTags?[field]);
   }
 
-  static void _readArtists(TrackExtended track, Map<String, String> extraTags, _OnCredit onCredit) {
+  static void _readArtists(TrackExtended track, Map<String, String> extraTags, _OnCredit onCredit, _OnSplitCredit onSplitCredit) {
     final idsText = extraTags[TagLibField.MUSICBRAINZ_ARTISTID];
     if (idsText == null || track.hasUnknownArtist) return;
     final namesText = extraTags[TagLibField.artists];
-    _pairNamesWithIds(namesText, track.originalArtist, idsText, onCredit);
+    _pairNamesWithIds(namesText, track.originalArtist, track.artistsList, idsText, onCredit, onSplitCredit);
   }
 
-  static void _readAlbumArtists(TrackExtended track, Map<String, String> extraTags, _OnCredit onCredit) {
+  static void _readAlbumArtists(TrackExtended track, Map<String, String> extraTags, _OnCredit onCredit, _OnSplitCredit onSplitCredit) {
     final idsText = extraTags[TagLibField.MUSICBRAINZ_ALBUMARTISTID];
     if (idsText == null || track.hasUnknownAlbumArtist) return;
     final namesText = extraTags[TagLibField.albumArtists];
-    _pairNamesWithIds(namesText, track.albumArtist, idsText, onCredit);
+    _pairNamesWithIds(namesText, track.albumArtist, track.albumArtistsList, idsText, onCredit, onSplitCredit);
   }
 
-  /// only [namesText] is written in the order of the ids, without it a single id belongs to the whole [creditText].
-  static void _pairNamesWithIds(String? namesText, String creditText, String idsText, _OnCredit onCredit) {
+  /// only [namesText] is written in the order of the ids, without it a single id belongs to the whole [creditText] if it wasn't split.
+  static void _pairNamesWithIds(String? namesText, String creditText, List<String> names, String idsText, _OnCredit onCredit, _OnSplitCredit onSplitCredit) {
     const separator = FTagsMultiValues.kSeparator;
-    if (!idsText.contains(separator)) {
-      final name = namesText ?? creditText;
-      if (!name.contains(separator)) onCredit(name.trim(), idsText.trim());
-      return;
+    final ids = idsText.split(separator).map((id) => id.trim()).toFixedList();
+    if (namesText != null) {
+      final orderedNames = namesText.split(separator);
+      if (orderedNames.length == ids.length) {
+        for (int i = 0; i < ids.length; i++) {
+          onCredit(orderedNames[i].trim(), ids[i]);
+        }
+      }
+    } else if (ids.length == 1) {
+      final creditedName = creditText.trim();
+      if (names.contains(creditedName)) onCredit(creditedName, ids[0]);
     }
-    if (namesText == null) return;
-    final ids = idsText.split(separator);
-    final names = namesText.split(separator);
-    if (names.length != ids.length) return;
-    for (int i = 0; i < ids.length; i++) {
-      onCredit(names[i].trim(), ids[i].trim());
-    }
+    if (names.length > 1) onSplitCredit(names, ids);
   }
 }
 
@@ -168,10 +200,14 @@ class _IdCredits {
   /// all the names, null while there is only one.
   Map<String, int>? _namesCounts;
 
+  /// names from split credits with one of its names inside, ex: `The Name Trio`.
+  Set<String>? _longerNames;
+
   _IdCredits(this._firstName);
 
   late final String mainName = _findMainName();
   late final String mainNameLower = mainName.toLowerCase();
+  late final Set<String> _namesLower = {_firstName.toLowerCase(), ...?_namesCounts?.keys.map((name) => name.toLowerCase())};
 
   void add(String name) {
     final namesCounts = _namesCounts;
@@ -183,6 +219,11 @@ class _IdCredits {
       _namesCounts = {_firstName: _firstNameCount, name: 1};
     }
   }
+
+  void addLongerName(String name) => (_longerNames ??= {}).add(name);
+
+  bool hasName(String name) => _namesLower.contains(name.toLowerCase());
+  bool isNameInside(String longerName) => _namesLower.any(longerName.toLowerCase().contains);
 
   /// the most credited one, ties are alphabetical.
   String _findMainName() {
@@ -202,11 +243,13 @@ class _IdCredits {
   }
 
   List<String> getAliases() {
-    final namesCounts = _namesCounts;
-    if (namesCounts == null) return const [];
-    return namesCounts.keys.where((name) => name.toLowerCase() != mainNameLower).toFixedList()..sort();
+    final longerNames = _longerNames;
+    final otherNames = _namesCounts?.keys.where((name) => name.toLowerCase() != mainNameLower);
+    if (otherNames == null && longerNames == null) return const [];
+    return [...?otherNames, ...?longerNames]..sort();
   }
 }
 
 typedef _OnCredit = void Function(String name, String id);
-typedef _CreditsReader = void Function(TrackExtended track, Map<String, String> extraTags, _OnCredit onCredit);
+typedef _OnSplitCredit = void Function(List<String> names, List<String> ids);
+typedef _CreditsReader = void Function(TrackExtended track, Map<String, String> extraTags, _OnCredit onCredit, _OnSplitCredit onSplitCredit);

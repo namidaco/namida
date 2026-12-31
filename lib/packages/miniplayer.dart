@@ -698,19 +698,27 @@ class NamidaMiniPlayerYoutubeID extends StatelessWidget {
             }
             final sizeFinal = size ?? 0;
             final qualityText = stream?.qualityLabel ?? (cached == null ? null : "${cached.resolution}p${cached.framerateText()}");
+            final hasNoVideo = stream == null && cached == null;
+            final noVideoIcon = !hasNoVideo
+                ? null
+                : !ConnectivityController.inst.hasConnectionR
+                ? Broken.global_refresh
+                : !ConnectivityController.inst.dataSaverModeR.canFetchNetworkVideoStream
+                ? Broken.blur
+                : null;
             return Text.rich(
               TextSpan(
                 text: lang.video,
                 style: textTheme.labelLarge?.copyWith(fontSize: 15.0, color: colors.onSecondaryContainer),
                 children: [
-                  if (stream == null && cached == null && !ConnectivityController.inst.hasConnectionR) ...[
+                  if (noVideoIcon != null) ...[
                     TextSpan(
                       text: " • ",
                       style: TextStyle(color: onSecondary, fontSize: 15.0),
                     ),
                     WidgetSpan(
                       child: Icon(
-                        Broken.global_refresh,
+                        noVideoIcon,
                         size: 14.0,
                         color: onSecondary,
                       ),

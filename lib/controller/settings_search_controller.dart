@@ -155,9 +155,9 @@ class SettingsSearchController {
       for (final p in settingsWidgets) {
         subpagesDetails[p.settingPage] = p.settingPage.toSettingSubPageDetails();
         final page = p.settingPage;
-        _addEntriesToIndex(page, p.headerEntries, const [], null);
+        _addEntriesToIndex(page, p.headerEntries, const [], const [], null);
         for (final section in p.sections) {
-          _addEntriesToIndex(page, section, const [], null);
+          _addEntriesToIndex(page, section, const [], const [], null);
         }
       }
       _refreshModifiedCount();
@@ -167,28 +167,33 @@ class SettingsSearchController {
     }
   }
 
-  void _addToIndex(SettingSubpageEnum page, SettingEntry key, List<String> titles, List<String> parentTitles, NamidaFeaturesAvailablityBase? availability) {
-    _searchIndex.add((
-      page: page,
-      key: key,
-      titles: titles,
-      titlesCleaned: titles.map((title) => title.cleanUpForComparison).toFixedList(),
-      parentTitles: parentTitles,
-      availability: availability,
-    ));
-  }
-
-  void _addEntriesToIndex(SettingSubpageEnum page, List<SettingEntry> entries, List<String> parentTitles, NamidaFeaturesAvailablityBase? parentAvailability) {
+  void _addEntriesToIndex(
+    SettingSubpageEnum page,
+    List<SettingEntry> entries,
+    List<String> parentTitles,
+    List<String> parentTitlesCleaned,
+    NamidaFeaturesAvailablityBase? parentAvailability,
+  ) {
     for (final entry in entries) {
       final isVisible = entry.visibleWhen?.call();
       if (isVisible == false) continue;
       final titles = entry.getSearchTitles();
+      final titlesCleaned = titles.map((title) => title.cleanUpForComparison).toFixedList();
       final availability = entry.availability ?? parentAvailability;
-      _addToIndex(page, entry, titles, parentTitles, availability);
+      _searchIndex.add((
+        page: page,
+        key: entry,
+        titles: titles,
+        titlesCleaned: titlesCleaned,
+        parentTitles: parentTitles,
+        parentTitlesCleaned: parentTitlesCleaned,
+        availability: availability,
+      ));
       final children = entry.children;
       if (children.isEmpty) continue;
       final childrenParentTitles = [...parentTitles, titles.first];
-      _addEntriesToIndex(page, children, childrenParentTitles, availability);
+      final childrenParentTitlesCleaned = [...parentTitlesCleaned, titlesCleaned.first];
+      _addEntriesToIndex(page, children, childrenParentTitles, childrenParentTitlesCleaned, availability);
     }
   }
 
@@ -219,34 +224,58 @@ class SettingsSearchController {
 
   void _refreshResults() {
     final isModifiedOnly = _isModifiedOnly.value;
-    final query = _query;
+    final query = _query.trim();
     final res = <SettingSubpageEnum, List<SettingSearchResultItem>>{};
     if (query.isEmpty && !isModifiedOnly) {
       searchResults.value = res;
       return;
     }
     final valCleaned = query.cleanUpForComparison;
+    final wordsCleaned = query.split(' ').map((word) => word.cleanUpForComparison).where((word) => word.isNotEmpty).toFixedList();
+
+    void addResult(_SettingSearchIndexItem entry, int matchedTitleIndex) {
+      res.addForce(
+        entry.page,
+        SettingSearchResultItem(
+          page: entry.page,
+          key: entry.key,
+          titles: entry.titles,
+          matchedTitleIndex: matchedTitleIndex,
+          parentTitles: entry.parentTitles,
+          availability: entry.availability,
+        ),
+      );
+    }
+
+    final remainingEntries = <_SettingSearchIndexItem>[];
     for (final entry in _searchIndex) {
       if (isModifiedOnly && !entry.key.isModified()) continue;
-      final titlesCleaned = entry.titlesCleaned;
-      for (int i = 0; i < titlesCleaned.length; i++) {
-        if (titlesCleaned[i].contains(valCleaned)) {
-          res.addForce(
-            entry.page,
-            SettingSearchResultItem(
-              page: entry.page,
-              key: entry.key,
-              titles: entry.titles,
-              matchedTitleIndex: i,
-              parentTitles: entry.parentTitles,
-              availability: entry.availability,
-            ),
-          );
-          break;
-        }
+      final matchedTitleIndex = entry.titlesCleaned.indexWhere((title) => title.contains(valCleaned));
+      if (matchedTitleIndex == -1) {
+        remainingEntries.add(entry);
+      } else {
+        addResult(entry, matchedTitleIndex);
+      }
+    }
+    if (wordsCleaned.length > 1) {
+      for (final entry in remainingEntries) {
+        final matchedTitleIndex = _findTitleIndexByWords(entry, wordsCleaned);
+        if (matchedTitleIndex != null) addResult(entry, matchedTitleIndex);
       }
     }
     searchResults.value = res;
+  }
+
+  /// null too when only the group names match, so typing a group name doesnt list everything in it.
+  static int? _findTitleIndexByWords(_SettingSearchIndexItem item, List<String> wordsCleaned) {
+    int? matchedTitleIndex;
+    for (final word in wordsCleaned) {
+      if (item.parentTitlesCleaned.any((title) => title.contains(word))) continue;
+      final index = item.titlesCleaned.indexWhere((title) => title.contains(word));
+      if (index == -1) return null;
+      if (matchedTitleIndex == null || index > matchedTitleIndex) matchedTitleIndex = index;
+    }
+    return matchedTitleIndex;
   }
 
   Future<void> onResultTap({
@@ -287,5 +316,6 @@ typedef _SettingSearchIndexItem = ({
   List<String> titles,
   List<String> titlesCleaned,
   List<String> parentTitles,
+  List<String> parentTitlesCleaned,
   NamidaFeaturesAvailablityBase? availability,
 });

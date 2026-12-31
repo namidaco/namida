@@ -602,10 +602,10 @@ class SearchSortController extends SearchPortsProvider {
   }
 
   String? Function(List<Track> tracks)? getGroupSortExtraTextResolver(GroupSortType sort, {GeneralPlaylist? playlist}) => switch (sort) {
-    GroupSortType.album => (tracks) => tracks.originalAlbum,
-    GroupSortType.artistsList => (tracks) => tracks.originalArtist,
-    GroupSortType.composer => (tracks) => tracks.composer,
-    GroupSortType.albumArtist => (tracks) => tracks.albumArtist,
+    GroupSortType.album || GroupSortType.albumSort => (tracks) => tracks.originalAlbum,
+    GroupSortType.artistsList || GroupSortType.artistSort => (tracks) => tracks.originalArtist,
+    GroupSortType.composer || GroupSortType.composerSort => (tracks) => tracks.composer,
+    GroupSortType.albumArtist || GroupSortType.albumArtistSort => (tracks) => tracks.albumArtist,
     GroupSortType.label => (tracks) => tracks.firstOrNull?.label,
     GroupSortType.releaseType => (tracks) => tracks.releaseType,
     GroupSortType.bpm => (tracks) => tracks.getAverageBpmFormatted(),
@@ -620,10 +620,6 @@ class SearchSortController extends SearchPortsProvider {
     GroupSortType.playCount => (tracks) => tracks.getTotalListenCount().toString(),
     GroupSortType.firstListen => (tracks) => tracks.getFirstListen()?.dateFormattedOriginal ?? '',
     GroupSortType.latestPlayed => (tracks) => tracks.getLatestListen()?.dateFormattedOriginal ?? '',
-    GroupSortType.albumSort => (tracks) => tracks.getAlbumSortTag(),
-    GroupSortType.albumArtistSort => (tracks) => tracks.getAlbumArtistSortTag(),
-    GroupSortType.artistSort => (tracks) => tracks.getArtistSortTag(),
-    GroupSortType.composerSort => (tracks) => tracks.getComposerSortTag(),
 
     // -- playlists
     GroupSortType.title => (tracks) => playlist?.name ?? '',
@@ -647,8 +643,6 @@ class SearchSortController extends SearchPortsProvider {
 
   String? Function(ArtistIdentifier artist, List<Track> tracks)? getArtistsExtraTextResolver(MediaType artistType, GroupSortType sort) {
     if (sort == GroupSortType.lastPlayed) return _createLastPlayedExtraTextResolver(QueueSource.artistFor(artistType));
-    final pageNameSortTagOf = _pageNameSortTagResolverOf(sort, pageNameSort: GroupSortType.artistsNameOf(artistType));
-    if (pageNameSortTagOf != null) return (artist, tracks) => pageNameSortTagOf(artist.name, tracks);
     return _wrapTracksExtraTextResolver(sort);
   }
 

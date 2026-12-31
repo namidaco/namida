@@ -21,6 +21,7 @@ class StatsController {
   static const youtubeListenTimeKeys = [LibraryCategory.youtube];
 
   static const _localResolver = _TrackStatsResolver();
+  _YoutubeStatsResolver _youtubeResolver = _YoutubeStatsResolver();
 
   final _localCache = _SnapshotCache<Track>();
   final _youtubeCache = _SnapshotCache<String>();
@@ -41,16 +42,7 @@ class StatsController {
     _youtubeCache.clear();
     _localPrevCache.clear();
     _youtubePrevCache.clear();
-    _youtubeResolver = null;
-  }
-
-  Future<_YoutubeStatsResolver>? _youtubeResolver;
-
-  Future<_YoutubeStatsResolver> _getYoutubeResolver() async {
-    final history = YoutubeHistoryController.inst;
-    await history.waitForHistoryAndMostPlayedLoad;
-    if (history.historyMap.value.isEmpty) return const _YoutubeStatsResolver(null);
-    return _youtubeResolver ??= YoutubeInfoController.utils.readSavedVideosInfo().then(_YoutubeStatsResolver.new);
+    _youtubeResolver = _YoutubeStatsResolver();
   }
 
   Future<HistoryStatsSnapshot<Track>> local(DateRange range, {int? monthlyTopYear}) {
@@ -75,11 +67,10 @@ class StatsController {
     );
   }
 
-  Future<HistoryStatsSnapshot<String>> youtubePrevious(DateRange range) async {
-    final resolver = await _getYoutubeResolver();
+  Future<HistoryStatsSnapshot<String>> youtubePrevious(DateRange range) {
     return _compute(
       history: YoutubeHistoryController.inst,
-      resolver: resolver,
+      resolver: _youtubeResolver,
       cache: _youtubePrevCache,
       keys: youtubeListenTimeKeys,
       range: range,
@@ -87,11 +78,10 @@ class StatsController {
     );
   }
 
-  Future<HistoryStatsSnapshot<String>> youtube(DateRange range, {int? monthlyTopYear}) async {
-    final resolver = await _getYoutubeResolver();
+  Future<HistoryStatsSnapshot<String>> youtube(DateRange range, {int? monthlyTopYear}) {
     return _compute(
       history: YoutubeHistoryController.inst,
-      resolver: resolver,
+      resolver: _youtubeResolver,
       cache: _youtubeCache,
       keys: youtubeListenTimeKeys,
       range: range,
@@ -106,25 +96,29 @@ class StatsController {
     required List<String> keys,
     required DateRange range,
     required int? monthlyTopYear,
-  }) async {
+  }) {
     final firstDay = range.oldest.toDaysSince1970();
     final lastDay = range.newest.toDaysSince1970();
     final version = history.totalHistoryItemsCount.value;
     final cached = cache.get(firstDay, lastDay, monthlyTopYear, version);
     if (cached != null) return cached;
 
-    await history.waitForHistoryAndMostPlayedLoad;
-    final daily = await ListenTimeController.inst.loadAll();
+    Future<HistoryStatsSnapshot<E>> computeSnapshot() async {
+      await history.waitForHistoryAndMostPlayedLoad;
+      await resolver.prepare(firstDay, lastDay);
+      final daily = await ListenTimeController.inst.loadAll();
+      return HistoryStatsSnapshot.compute(
+        history: history,
+        resolver: resolver,
+        firstDay: firstDay,
+        lastDay: lastDay,
+        dailyListenTime: daily,
+        listenTimeKeys: keys,
+        monthlyTopYear: monthlyTopYear,
+      );
+    }
 
-    final snapshot = await HistoryStatsSnapshot.compute(
-      history: history,
-      resolver: resolver,
-      firstDay: firstDay,
-      lastDay: lastDay,
-      dailyListenTime: daily,
-      listenTimeKeys: keys,
-      monthlyTopYear: monthlyTopYear,
-    );
+    final snapshot = computeSnapshot();
     cache.set(firstDay, lastDay, monthlyTopYear, version, snapshot);
     return snapshot;
   }
@@ -168,9 +162,9 @@ class StatsController {
 }
 
 class _SnapshotCache<E> {
-  final _entries = <(int, int, int?), ({int version, HistoryStatsSnapshot<E> snapshot})>{};
+  final _entries = <(int, int, int?), ({int version, Future<HistoryStatsSnapshot<E>> snapshot})>{};
 
-  HistoryStatsSnapshot<E>? get(int firstDay, int lastDay, int? monthlyTopYear, int version) {
+  Future<HistoryStatsSnapshot<E>>? get(int firstDay, int lastDay, int? monthlyTopYear, int version) {
     final entry = _entries[(firstDay, lastDay, monthlyTopYear)];
     if (entry == null || entry.version != version) return null;
     return entry.snapshot;
@@ -178,7 +172,7 @@ class _SnapshotCache<E> {
 
   void clear() => _entries.clear();
 
-  void set(int firstDay, int lastDay, int? monthlyTopYear, int version, HistoryStatsSnapshot<E> snapshot) {
+  void set(int firstDay, int lastDay, int? monthlyTopYear, int version, Future<HistoryStatsSnapshot<E>> snapshot) {
     _entries[(firstDay, lastDay, monthlyTopYear)] = (version: version, snapshot: snapshot);
   }
 }
@@ -252,19 +246,48 @@ class _TrackStatsResolver extends HistoryStatsResolver<Track> {
 }
 
 class _YoutubeStatsResolver extends HistoryStatsResolver<String> {
-  final YTSavedVideosInfo? _savedInfo;
+  final _savedChannelNames = <String, String>{};
+  final _savedDurationsSeconds = <String, int>{};
+  final _readIds = <String>{};
 
-  const _YoutubeStatsResolver(this._savedInfo);
+  /// new channels need the channels of the whole history, durations are only needed for these days.
+  @override
+  Future<void> prepare(int firstDay, int lastDay) async {
+    final utils = YoutubeInfoController.utils;
+    final rangeStartMS = HistoryManager.daysSince1970ToMilliseconds(firstDay);
+    final rangeEndMS = HistoryManager.daysSince1970ToMilliseconds(lastDay + 1);
+    // -- listens added while yielding would break iterating the live map
+    final videosListens = YoutubeHistoryController.inst.topTracksMapListens.value.entriesSortedByValue.toFixedList();
+    final idsToRead = <String>[];
+
+    final slice = Stopwatch()..start();
+    for (int i = 0; i < videosListens.length; i++) {
+      final shouldCheckSlice = (i & HistoryStatsSnapshot.kSliceCheckItemsMask) == 0;
+      if (shouldCheckSlice && slice.elapsedMilliseconds >= HistoryStatsSnapshot.kSliceBudgetMS) await HistoryStatsSnapshot.yieldFrame(slice);
+      final id = videosListens[i].key;
+      final listens = videosListens[i].value;
+      if (listens.isEmpty) continue;
+      final isInRange = listens.last >= rangeStartMS && listens.first < rangeEndMS;
+      final isMissingInfo = utils.getVideoChannelNameSync(id, checkFromStorage: false) == null || (isInRange && utils.getVideoDurationSecondsSyncTemp(id) == null);
+      if (isMissingInfo && !_readIds.contains(id)) idsToRead.add(id);
+    }
+    if (idsToRead.isEmpty) return;
+
+    final savedInfo = await utils.readSavedVideosInfo(idsToRead);
+    _savedChannelNames.addAll(savedInfo.channelNames);
+    _savedDurationsSeconds.addAll(savedInfo.durationsSeconds);
+    _readIds.addAll(idsToRead);
+  }
 
   @override
   bool isValid(String item) => !item.isDummyVideoId;
 
   @override
-  int durationSeconds(String item) => YoutubeInfoController.utils.getVideoDurationSecondsSyncTemp(item) ?? _savedInfo?.durationsSeconds[item] ?? 0;
+  int durationSeconds(String item) => YoutubeInfoController.utils.getVideoDurationSecondsSyncTemp(item) ?? _savedDurationsSeconds[item] ?? 0;
 
   @override
   List<ArtistIdentifier> artists(String item) {
-    final name = YoutubeInfoController.utils.getVideoChannelNameSync(item, checkFromStorage: false) ?? _savedInfo?.channelNames[item];
+    final name = YoutubeInfoController.utils.getVideoChannelNameSync(item, checkFromStorage: false) ?? _savedChannelNames[item];
     return name == null ? const [] : [ArtistIdentifier(name)];
   }
 

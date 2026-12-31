@@ -39,6 +39,7 @@ class ThemeSetting extends SettingSubpageProvider {
 
   static final themeMode = SettingCustom(
     title: () => lang.themeMode,
+    aliases: () => [lang.themeModeDark, lang.themeModeLight, lang.themeModeSystem],
     keys: [settings.themeMode],
     onReset: () => ToggleThemeModeContainer.onThemeChangeTap(settings.themeMode.value),
     tile: (args) => _ThemeModeTile(

@@ -64,7 +64,6 @@ import 'package:namida/ui/widgets/mascots/mascots.dart';
 import 'package:namida/ui/widgets/queue_added_pill.dart';
 import 'package:namida/ui/widgets/seek_magnet.dart';
 import 'package:namida/ui/widgets/seekbar_bookmarks.dart';
-import 'package:namida/ui/widgets/seekbar_chapters.dart';
 import 'package:namida/ui/widgets/settings/extra_settings.dart';
 import 'package:namida/ui/widgets/settings/playback_settings.dart';
 import 'package:namida/ui/widgets/settings/youtube_settings.dart';
@@ -2346,9 +2345,7 @@ class WaveformMiniplayer extends StatelessWidget {
                   child: Stack(
                     alignment: Alignment.centerLeft,
                     children: [
-                      const ChapterGapsClip(
-                        child: WaveformComponent(),
-                      ),
+                      const WaveformComponent(),
                       const Positioned.fill(
                         child: BookmarkTicks(
                           tickWidth: 1.5,

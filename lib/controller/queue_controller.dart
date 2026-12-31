@@ -730,7 +730,10 @@ class _LatestPlayedForSourceManager {
 
   late final _dBManager = DBWrapper.openFromInfo(
     fileInfo: AppPaths.LATEST_PLAYED_FOR_SOURCE,
-    config: const DBConfig(createIfNotExist: true),
+    config: const DBConfig(
+      createIfNotExist: true,
+      resetIfCorrupted: true,
+    ),
   );
 
   Future<void> prepareAll() async {

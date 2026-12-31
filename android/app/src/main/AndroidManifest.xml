@@ -625,7 +625,7 @@
         </provider>
         <provider
             android:name=".ArtworkProvider"
-            android:authorities="${applicationId}"
+            android:authorities="${applicationId}.artwork"
             android:exported="true"
             android:grantUriPermissions="true">
             <meta-data

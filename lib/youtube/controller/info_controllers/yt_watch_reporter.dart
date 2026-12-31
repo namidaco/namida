@@ -10,14 +10,19 @@ class YoutubeWatchReporter {
   static const _kExitTimeout = Duration(seconds: 1);
 
   /// null when nothing should be reported.
-  final String? Function() _getAccountId;
+  final String? Function() getAccountId;
 
   /// null until the current streams are known.
-  final YTStatsUrls? Function() _getStatsUrls;
-  final bool Function() _hasConnection;
-  final Future<void> Function(YTWatchReport report) _send;
+  final YTStatsUrls? Function() getStatsUrls;
+  final bool Function() hasConnection;
+  final Future<void> Function(YTWatchReport report) send;
 
-  YoutubeWatchReporter(this._getAccountId, this._getStatsUrls, this._hasConnection, this._send);
+  YoutubeWatchReporter({
+    required this.getAccountId,
+    required this.getStatsUrls,
+    required this.hasConnection,
+    required this.send,
+  });
 
   _WatchSession? _session;
   Future<void> _lastReport = Future.value();
@@ -36,16 +41,16 @@ class YoutubeWatchReporter {
     if (session == null) return;
     session.addTick(positionMS, seekCount);
     if (session.didReportStart) {
-      if (session.unreportedTicks >= _kTicksBetweenReports && _hasConnection()) reportPlayedParts();
+      if (session.unreportedTicks >= _kTicksBetweenReports && hasConnection()) reportPlayedParts();
     } else if (session.unreportedTicks >= _kTicksBeforeStart) {
       _reportStart(session);
     }
   }
 
   void _reportStart(_WatchSession session) {
-    final accountId = _getAccountId();
+    final accountId = getAccountId();
     if (accountId == null) return;
-    final urls = _getStatsUrls();
+    final urls = getStatsUrls();
     if (urls == null) return;
     session.accountId = accountId;
     session.watchtimeUrl = urls.watchtimeUrl;
@@ -63,7 +68,7 @@ class YoutubeWatchReporter {
   }
 
   void _report(YTWatchReport report) {
-    _lastReport = _lastReport.then((_) => _send(report)).catchError(logger.report);
+    _lastReport = _lastReport.then((_) => send(report)).catchError(logger.report);
   }
 
   Future<void> waitForReports() => _lastReport.timeout(_kExitTimeout, onTimeout: () {});

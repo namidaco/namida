@@ -34,7 +34,7 @@ class _SubsonicWebServer extends MusicWebServer {
   @override
   WebStreamUriDetails? getStreamUrl(String id, {void Function(File cachedFile)? onFetchedIfLocal}) => _buildEndpointUrl('/rest/stream', id);
 
-  /// `/rest/stream` can be transcoded by the server.
+  /// some servers count `/rest/stream` as a play.
   @override
   Future<_ServerFileSource?> _getOriginalFileSource(String id) async {
     final details = _buildEndpointUrl('/rest/download', id);
@@ -53,6 +53,7 @@ class _SubsonicWebServer extends MusicWebServer {
         'v': api.version,
         'c': api.clientId,
         'id': id,
+        'format': 'raw',
         ...authDetails.auth.toUrlParams(),
       },
     );

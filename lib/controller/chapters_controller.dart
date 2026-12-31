@@ -193,6 +193,7 @@ class ChaptersTracker {
   static String lengthLabel((int, int) rangeMS) => ((rangeMS.$2 - rangeMS.$1) ~/ 1000).secondsLabel;
 
   void seekTo(int index) {
+    if (index == currentIndex.value) VibratorController.light();
     final startMS = startMSOf(index);
     if (startMS != null) Player.inst.seek(Duration(milliseconds: startMS + 1));
   }

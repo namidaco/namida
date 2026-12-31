@@ -81,8 +81,10 @@ class AlbumsPage extends StatelessWidget with NamidaRouteWidget {
                       final sort = settings.groupSortingOfR(MediaType.album).entries.first.type;
                       final sortTextIsUseless =
                           sort == GroupSortType.album ||
+                          sort == GroupSortType.albumSort ||
                           sort == GroupSortType.year ||
                           sort == GroupSortType.albumArtist ||
+                          sort == GroupSortType.albumArtistSort ||
                           sort == GroupSortType.numberOfTracks ||
                           sort == GroupSortType.duration;
 

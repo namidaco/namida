@@ -3525,12 +3525,12 @@ Rating? _heartRatingOf(bool? isFavourite) {
 
 Uri _fileToContentUri(String filePath) {
   if (Platform.isAndroid) {
-    final artworkProviderAuthority = NamidaDeviceInfo.packageInfo?.packageName;
-    if (artworkProviderAuthority != null) {
+    final packageName = NamidaDeviceInfo.packageInfo?.packageName;
+    if (packageName != null) {
       try {
         return Uri(
           scheme: 'content',
-          host: artworkProviderAuthority,
+          host: '$packageName.artwork',
           queryParameters: {'path': filePath},
         );
       } catch (_) {
