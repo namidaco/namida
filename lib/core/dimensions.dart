@@ -112,6 +112,14 @@ class Dimensions {
     return 0.0;
   }
 
+  /// the bottom nav bar stays behind the keyboard, so pages end above it already.
+  double getKeyboardPaddingR(BuildContext context) {
+    final keyboardHeight = MediaQuery.viewInsetsOf(context).bottom;
+    final isNavBarAtBottom = settings.enableBottomNavBar.valueR && !showNavigationAtSide;
+    if (!isNavBarAtBottom) return keyboardHeight;
+    return keyboardHeight - kBottomNavBarHeight - MediaQuery.viewPaddingOf(context).bottom;
+  }
+
   /// + floating action button padding
   double get globalBottomPaddingFABR {
     return shouldHideFABR ? 0.0 : kFABSize;
@@ -191,6 +199,7 @@ const kHistoryDayListBottomPadding = 12.0;
 const kQueueBottomRowHeight = 48.0;
 const kExpandableBoxHeight = 48.0;
 const kFABSize = 52.0;
+const kBottomNavBarHeight = 64.0;
 
 const kHistoryDayHeaderHeightWithPadding = kHistoryDayHeaderHeight + kHistoryDayListTopPadding + kHistoryDayListBottomPadding;
 

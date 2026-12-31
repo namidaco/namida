@@ -15,7 +15,10 @@ class _PartySettings extends _SettingsKeysWriter {
   late final sharePlaying = _key('sharePlaying', false);
   late final listenOnThisDevice = _key('listenOnThisDevice', true);
 
-  /// plain text, every character is one reaction.
+  /// [PartyPermissions] bits the user last picked, null keeps the default ones.
+  late final guestPermissions = _key<int?>('guestPermissions', null);
+
+  /// plain text, every emoji is one reaction, kaomojis are separated by spaces or emojis.
   late final reactions = _key('reactions', _kDefaultReactions);
 
   /// `hid` of room owners whose public rooms are hidden while browsing.
@@ -28,9 +31,28 @@ class _PartySettings extends _SettingsKeysWriter {
 
   String get defaultReactions => _kDefaultReactions;
 
-  /// grapheme clusters, an emoji is rarely a single code unit.
+  static final _emojiRegex = RegExp(r'[\u{1F000}-\u{1FAFF}\u{FE0F}\u{20E3}]', unicode: true);
+  static final _kaomojiRegex = RegExp(r'[\p{L}\p{P}^]', unicode: true);
+
   List<String> reactionsList() {
-    final list = reactions.value.characters.where((e) => e.trim().isNotEmpty).toList();
+    final list = <String>[];
+    var text = '';
+    void addText() {
+      _kaomojiRegex.hasMatch(text) ? list.add(text) : list.addAll(text.characters);
+      text = '';
+    }
+
+    // -- grapheme clusters, an emoji is rarely a single code unit
+    for (final character in reactions.value.characters) {
+      final isEmoji = _emojiRegex.hasMatch(character);
+      if (!isEmoji && character.trim().isNotEmpty) {
+        text += character;
+        continue;
+      }
+      addText();
+      if (isEmoji) list.add(character);
+    }
+    addText();
     return list.isEmpty ? _kDefaultReactions.characters.toList() : list;
   }
 

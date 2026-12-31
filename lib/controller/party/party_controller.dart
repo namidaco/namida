@@ -743,7 +743,7 @@ class PartyController implements PartyConnectionListener, PartyHostDelegate, Par
       final parsed = <PartyPublicRoom>[];
       for (final raw in rooms) {
         final room = PartyPublicRoom.fromMap(raw, server: server, isLocal: isLocal);
-        if (room != null && room.partyVersion == kPartyVersion && !hidden.contains(room.ownerId)) parsed.add(room);
+        if (room != null && !hidden.contains(room.ownerId)) parsed.add(room);
       }
       return PartyRoomsPage(parsed, map!['next'] as String?);
     } catch (e, st) {
@@ -853,6 +853,7 @@ class PartyController implements PartyConnectionListener, PartyHostDelegate, Par
 
   @override
   void sendCommand(PartyMsg command) {
+    _binder?.onOwnCommand(command.type);
     final host = _host;
     if (host != null) {
       host.onCommand(_myN, command);
@@ -866,7 +867,10 @@ class PartyController implements PartyConnectionListener, PartyHostDelegate, Par
   void sendReaction(String emoji) => sendCommand(PartyMsg.react(emoji));
   void kick(int n, {bool ban = false}) => sendCommand(PartyMsg.kick(n, ban: ban));
   void setRole(int n, PartyRole role) => sendCommand(PartyMsg.role(n, role));
-  void setPermissions(PartyPermissions perms) => sendCommand(PartyMsg.perms(perms));
+  void setPermissions(PartyPermissions perms) {
+    sendCommand(PartyMsg.perms(perms));
+    settings.party.guestPermissions.save(perms.toBits());
+  }
 
   void unban(String banId) => _connection?.unban(banId);
   void transferHost(int n) => _connection?.transferHost(n);
@@ -891,6 +895,11 @@ class PartyController implements PartyConnectionListener, PartyHostDelegate, Par
     // -- the relay sends the request again once we are back
     if (!isSent) return;
     if (_joinRequests.remove(requestId) != null) requestsTick.value++;
+  }
+
+  void answerAllJoinRequests(bool accept) {
+    _joinRequests.removeWhere((requestId, _) => _connection?.approve(requestId, accept) ?? false);
+    requestsTick.value++;
   }
 
   Future<void> setListening(bool listening) async {
@@ -1002,6 +1011,9 @@ class PartyController implements PartyConnectionListener, PartyHostDelegate, Par
     final crossfadeMS = Player.inst.getOwnCrossfadeMS();
     if (_state.epoch == 0) {
       final repeat = PartyRepeat(mode: settings.player.repeatMode.value, times: Player.inst.numberOfRepeats.value);
+      final permissionsBits = settings.party.guestPermissions.value;
+      final opts = _opts;
+      final isPublicRoom = opts != null && (opts.isPublic || (_pendingPublic && opts.canBePublic));
       _host = PartyHost.create(
         state: _state,
         selfN: _myN,
@@ -1010,6 +1022,7 @@ class PartyController implements PartyConnectionListener, PartyHostDelegate, Par
         listening: isListening.value,
         repeat: repeat,
         crossfadeMS: crossfadeMS,
+        perms: permissionsBits == null ? PartyPermissions(add: !isPublicRoom) : PartyPermissions.fromBits(permissionsBits),
         delegate: this,
       );
       for (final e in _relayMembers.entries) {

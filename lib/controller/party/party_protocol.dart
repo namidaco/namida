@@ -4,7 +4,7 @@ import 'dart:typed_data';
 import 'package:basic_audio_handler/basic_audio_handler.dart';
 
 /// bump on breaking changes of the data payloads, the relay rejects joins with a different version.
-const kPartyVersion = 4;
+const kPartyVersion = 5;
 
 abstract final class PartyLimits {
   static const maxEntries = 3000;
@@ -12,17 +12,24 @@ abstract final class PartyLimits {
   static const maxTextLength = 120;
   static const maxChatLength = 500;
   static const maxChatHistory = 200;
-  static const maxReactionLength = 8;
+
+  /// fits a kaomoji.
+  static const maxReactionLength = 24;
   static const reactionCooldownMS = 1500;
   static const snapshotChunkSize = 500;
 }
 
 enum PartyRole {
-  host,
-  admin,
-  guest;
+  host(isPrivileged: true),
+  admin(isPrivileged: true),
 
-  bool get isPrivileged => this != guest;
+  /// a guest who can always add to the queue.
+  contributor(),
+  guest();
+
+  final bool isPrivileged;
+
+  const PartyRole({this.isPrivileged = false});
 }
 
 /// what guests can do. admins & the host can always do everything.
@@ -126,6 +133,12 @@ class PartyEntry {
 
   bool get isLocal => ytId == null;
 
+  /// null when its title is unknown.
+  String? toSongText() {
+    if (title.isEmpty) return null;
+    return artist.isEmpty ? title : '$title • $artist';
+  }
+
   static String _text(dynamic value) {
     if (value is! String) return '';
     return value.length > PartyLimits.maxTextLength ? value.substring(0, PartyLimits.maxTextLength) : value;
@@ -166,6 +179,9 @@ class PartyAnchor {
   /// relay clock time at which [positionMS] was true.
   final int atMS;
   final bool playing;
+
+  /// the position holds until a player reports playing from it.
+  final bool waiting;
   final double speed;
 
   const PartyAnchor({
@@ -173,6 +189,7 @@ class PartyAnchor {
     required this.positionMS,
     required this.atMS,
     required this.playing,
+    this.waiting = false,
     this.speed = 1.0,
   });
 
@@ -185,16 +202,26 @@ class PartyAnchor {
       atMS: list[2] as int,
       playing: list[3] == 1,
       speed: (list[4] as num).toDouble(),
+      waiting: list[5] == 1,
     );
   }
 
-  List<Object> toList() => [entryId, positionMS, atMS, playing ? 1 : 0, speed];
+  List<Object> toList() => [entryId, positionMS, atMS, playing ? 1 : 0, speed, waiting ? 1 : 0];
 
-  int positionAt(int nowMS) {
+  int positionAt(int nowMS) => waiting ? positionMS : maxPositionAt(nowMS);
+
+  /// the furthest a player can be, also while the timeline is [waiting] for one.
+  int maxPositionAt(int nowMS) {
     if (!playing) return positionMS;
     final elapsed = nowMS - atMS;
     if (elapsed <= 0) return positionMS;
     return positionMS + (elapsed * speed).round();
+  }
+
+  /// negative when the player is behind.
+  int driftOf(int playerPositionMS, int nowMS) {
+    final expectedPositionMS = playerPositionMS.clamp(positionAt(nowMS), maxPositionAt(nowMS));
+    return playerPositionMS - expectedPositionMS;
   }
 }
 
@@ -223,17 +250,26 @@ class PartyRepeat {
 }
 
 class PartyChatMessage {
+  /// 0 for a song that started, members start at 1.
   final int n;
   final String name;
   final String text;
   final int atMS;
+
+  /// where the song was while it was sent.
+  final int? songPositionMS;
 
   const PartyChatMessage({
     required this.n,
     required this.name,
     required this.text,
     required this.atMS,
+    required this.songPositionMS,
   });
+
+  const PartyChatMessage.song({required this.text, required this.atMS}) : n = 0, name = '', songPositionMS = null;
+
+  bool get isSong => n == 0;
 
   factory PartyChatMessage.fromList(List list) {
     return PartyChatMessage(
@@ -241,10 +277,11 @@ class PartyChatMessage {
       name: list[1] as String,
       text: list[2] as String,
       atMS: list[3] as int,
+      songPositionMS: list[4] as int?,
     );
   }
 
-  List<Object> toList() => [n, name, text, atMS];
+  List<Object?> toList() => [n, name, text, atMS, songPositionMS];
 }
 
 /// how close this device is to the party timeline.
@@ -279,6 +316,7 @@ enum PartyMsgType {
   moveMany,
   setQueue,
   chat,
+  playback,
   ended,
   duration,
   missing,
@@ -369,6 +407,9 @@ class PartyMsg {
 
   factory PartyMsg.chat(String text) => PartyMsg(.chat, {'t': text});
   factory PartyMsg.react(String emoji) => PartyMsg(.react, {'e': emoji});
+
+  /// sent when a player gets on the timeline or falls behind it.
+  factory PartyMsg.playback(int entryId, int positionMS, {required bool isPlaying}) => PartyMsg(.playback, {'id': entryId, 'p': positionMS, 'pl': isPlaying});
   factory PartyMsg.ended(int entryId) => PartyMsg(.ended, {'id': entryId});
   factory PartyMsg.duration(int entryId, int durationMS) => PartyMsg(.duration, {'id': entryId, 'd': durationMS});
   factory PartyMsg.missing(List<int> ids) => PartyMsg(.missing, {'ids': ids});

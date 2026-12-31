@@ -2702,9 +2702,11 @@ class NamidaAudioVideoHandler<Q extends Playable> extends BasicAudioHandler<Q> w
   Future<void> onPlaybackCompleted() {
     VideoController.inst.videoControlsKey.currentState?.showControlsBriefly();
     VideoController.inst.videoControlsKeyFullScreen.currentState?.showControlsBriefly();
-    partyGate?.onLocalItemCompleted();
     return super.onPlaybackCompleted();
   }
+
+  @override
+  bool interceptAutoAdvance() => partyGate?.interceptAutoAdvance() ?? super.interceptAutoAdvance();
 
   static bool supportsSkipSilence(Playable? item) => item is! YoutubeID;
 
@@ -2746,7 +2748,9 @@ class NamidaAudioVideoHandler<Q extends Playable> extends BasicAudioHandler<Q> w
 
   @override
   bool get enableCrossFade {
-    final partyCrossfadeMS = _partyGate?.crossfadeMS ?? 0;
+    final gate = _partyGate;
+    if (gate != null && !gate.canFlowIntoNextItem) return false;
+    final partyCrossfadeMS = gate?.crossfadeMS ?? 0;
     final isEnabled = settings.player.enableCrossFade.value || partyCrossfadeMS > 0;
     return isEnabled && !AudioOutputController.inst.isForcedOff(AudioOutputForcedOff.crossfade);
   }
@@ -2754,9 +2758,13 @@ class NamidaAudioVideoHandler<Q extends Playable> extends BasicAudioHandler<Q> w
   @override
   bool get defaultGaplessEnabled {
     final gate = _partyGate;
-    if (gate != null && gate.crossfadeMS > 0) return false;
+    if (gate != null && (gate.crossfadeMS > 0 || !gate.canFlowIntoNextItem)) return false;
     return settings.player.enableGaplessPlayback.value;
   }
+
+  /// the whole party waits for the next item to load otherwise. an automatic crossfade loads it ahead by itself.
+  @override
+  bool get shouldPrepareNextItem => _partyGate?.crossfadeMS == 0 || super.shouldPrepareNextItem;
 
   @override
   int get defaultCrossFadeMilliseconds => settings.player.crossFadeDurationMS.value;

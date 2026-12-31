@@ -63,6 +63,7 @@ extension PartySettingsDebugKeys on _PartySettings {
     hostOnThisDevice,
     sharePlaying,
     listenOnThisDevice,
+    guestPermissions,
     reactions,
     hiddenOwners,
     recentRooms,

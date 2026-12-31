@@ -23,6 +23,9 @@ abstract class PartyPlayerGate {
   /// the party's crossfade, followed instead of the user's own so every member starts the next item together.
   int get crossfadeMS;
 
+  /// false when the local copy ends well before the party's, it waits for the party then.
+  bool get canFlowIntoNextItem;
+
   bool interceptPlay();
   bool interceptPause({required bool isUserInitiated});
   bool interceptSeek(Duration position);
@@ -48,6 +51,8 @@ abstract class PartyPlayerGate {
   bool interceptNewQueue(Iterable<Playable> queue, int index, {required bool startPlaying, required bool shuffle, required bool isPlayerQueue});
   bool interceptQueueRewrite(PartyQueueRewrite rewrite);
 
+  /// the current item ended.
+  bool interceptAutoAdvance();
+
   void onLocalIndexChanged(int index);
-  void onLocalItemCompleted();
 }

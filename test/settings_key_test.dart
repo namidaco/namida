@@ -1328,6 +1328,8 @@ void main() {
       expect(defaultReactions.join(), settings.party.defaultReactions);
       settings.party.reactions.save('a b');
       expect(settings.party.reactionsList(), ['a', 'b']);
+      settings.party.reactions.save(r'🔥❤️👨‍👩‍👧🇯🇵‼️1️⃣#️⃣〽️✨😴!⚡ (｡♥‿♥｡)  ¯\_(ツ)_/¯ ^^ >_<👍🏽😮');
+      expect(settings.party.reactionsList(), ['🔥', '❤️', '👨‍👩‍👧', '🇯🇵', '‼️', '1️⃣', '#️⃣', '〽️', '✨', '😴', '!⚡', '(｡♥‿♥｡)', r'¯\_(ツ)_/¯', '^^', '>_<', '👍🏽', '😮']);
       settings.party.reactions.save('   ');
       expect(settings.party.reactionsList(), defaultReactions);
 

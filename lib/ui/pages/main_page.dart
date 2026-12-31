@@ -1084,7 +1084,7 @@ class _CustomNavBar extends StatelessWidget {
               animationDuration: const Duration(seconds: 1),
               elevation: 22,
               labelBehavior: navTabs.length >= 8 ? NavigationDestinationLabelBehavior.alwaysHide : NavigationDestinationLabelBehavior.onlyShowSelected,
-              height: 64.0,
+              height: kBottomNavBarHeight,
               selectedIndex: selectedIndex,
               onDestinationSelected: (destinationIndex) {
                 final tab = navTabs[destinationIndex];

@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:namida/controller/party/party_protocol.dart';
+
 /// see `external/party_relay/PROTOCOL.md`.
 abstract final class PartyRoute {
   static const toHost = 0;
@@ -118,6 +120,7 @@ class PartyPublicRoom {
   });
 
   bool get isFull => maxMembers > 0 && members >= maxMembers;
+  bool get isSameVersion => partyVersion == kPartyVersion;
 
   static PartyPublicRoom? fromMap(Object? value, {required Uri server, required bool isLocal}) {
     if (value is! Map) return null;

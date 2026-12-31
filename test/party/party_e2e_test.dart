@@ -1,6 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -164,21 +162,6 @@ Future<void> _until(FutureOr<bool> Function() test, {String? reason}) async {
   }
 }
 
-/// codes of the listing as the relay serves it, before the client filters it.
-Future<List<String>> _relayListedCodes(Uri server) async {
-  final client = HttpClient();
-  try {
-    final request = await client.getUrl(server.resolve('/v1/rooms'));
-    final response = await request.close();
-    final body = await response.transform(utf8.decoder).join();
-    final map = jsonDecode(body) as Map<String, dynamic>;
-    final rooms = map['rooms'] as List;
-    return rooms.map((e) => (e as Map)['code'] as String).toList();
-  } finally {
-    client.close();
-  }
-}
-
 void main() {
   late PartyRelayServer relay;
 
@@ -250,7 +233,7 @@ void main() {
     hiddenHost.host?.dispose();
   });
 
-  test('public rooms on another party version are not listed', () async {
+  test('public rooms on another party version are listed as mismatched', () async {
     final server = Uri(scheme: 'http', host: '127.0.0.1', port: relay.port);
     const olderPartyVersion = kPartyVersion - 1;
     final olderRoom = relay.createRoom(
@@ -275,14 +258,15 @@ void main() {
 
     await _until(
       () async {
-        final codes = await _relayListedCodes(server);
-        return codes.contains(olderRoom.code) && codes.contains(room.code);
+        final page = await PartyController.listRooms(server: server);
+        return page?.rooms.length == 2;
       },
-      reason: 'the relay lists both rooms',
+      reason: 'both rooms are listed',
     );
 
     final page = (await PartyController.listRooms(server: server))!;
-    expect(page.rooms.map((e) => e.code), [room.code]);
+    final isSameVersionByCode = {for (final e in page.rooms) e.code: e.isSameVersion};
+    expect(isSameVersionByCode, {olderRoom.code: false, room.code: true});
 
     host.connection.dispose();
     host.host?.dispose();

@@ -41,6 +41,12 @@ class _Room implements PartyHostDelegate {
 
   void send(int fromN, PartyMsg cmd) => host.onCommand(fromN, PartyMsg.decode(cmd.encode()));
 
+  /// the player of [n] starts right where the timeline waits.
+  void startPlaying(int n) {
+    final anchor = hostState.anchor;
+    send(n, PartyMsg.playback(anchor.entryId, anchor.positionMS, isPlaying: true));
+  }
+
   void _deliver(int n, PartyMsg event) {
     final decoded = PartyMsg.decode(event.encode());
     if (decoded.type == PartyMsgType.denied) {
@@ -124,10 +130,64 @@ void main() {
     expect(guest.anchor.entryId, 1);
   });
 
+  test('chat keeps each song once with its start, messages keep their position in it, late joiners get both', () {
+    final room = _Room();
+    final guest = room.join(2);
+    List<(String, int?)> chatOf(PartyState state) => state.chat.map((e) => (e.text, e.isSong ? e.atMS : e.songPositionMS)).toList();
+
+    room.send(1, PartyMsg.chat('nothing plays'));
+    room.send(1, PartyMsg.add([_yt('a'), _yt('b'), _yt('c')]));
+    room.startPlaying(1);
+    final startMS = room.now;
+    room.now += 83000;
+    room.send(1, PartyMsg.chat('nice'));
+    room.send(1, const PartyMsg.pause());
+    room.now += 60000;
+    room.send(1, const PartyMsg.play());
+    room.startPlaying(1);
+    room.now += 8000;
+    room.send(2, PartyMsg.chat('really'));
+    room.send(1, const PartyMsg.next());
+    room.send(1, const PartyMsg.next());
+    final latestStartMS = room.now;
+
+    final lateJoiner = room.join(3);
+    for (final state in [room.hostState, guest, lateJoiner]) {
+      expect(chatOf(state), [
+        ('nothing plays', null),
+        ('ta • a', startMS),
+        ('nice', 83000),
+        ('really', 91000),
+        ('tc • a', latestStartMS),
+      ]);
+      expect(state.latestChatMessage?.text, 'really');
+      expect(state.songTextOf(state.chat.first), null);
+      expect(state.songTextOf(state.latestChatMessage!), 'ta • a');
+    }
+    room.send(1, const PartyMsg.pause());
+    room.send(1, const PartyMsg.play());
+    expect(lateJoiner.chat.length, 5);
+    room.expectConverged();
+  });
+
+  test('entries keep the name of a member who left, also after a new snapshot', () {
+    final room = _Room();
+    final guest = room.join(2);
+    room.join(3);
+    room.send(3, PartyMsg.add([_yt('a')]));
+    room.host.onMemberLeft(3, lost: false);
+    room.send(2, const PartyMsg.sync());
+    for (final state in [room.hostState, guest]) {
+      expect(state.members.containsKey(3), false);
+      expect(state.memberNames[state.entries.single.by], 'm3');
+    }
+  });
+
   test('guest control denied without permission, allowed after perms change', () {
     final room = _Room();
     room.join(2);
     room.send(1, PartyMsg.add([_yt('a')]));
+    room.startPlaying(1);
     room.send(2, const PartyMsg.pause());
     expect(room.denied[2]!.single.data['r'], PartyDenyReason.permission.index);
     expect(room.hostState.anchor.playing, true);
@@ -294,6 +354,47 @@ void main() {
     room.expectConverged();
   });
 
+  test('a contributor adds while guests can not, admins may pick them, the role survives a dropped connection & a new host', () {
+    final room = _Room();
+    final admin = room.join(2);
+    room.join(3);
+    room.join(4);
+    PartyRole roleOf(int n) => room.hostState.members[n]!.role;
+    room.send(1, PartyMsg.role(2, PartyRole.admin));
+    room.send(1, PartyMsg.perms(const PartyPermissions(add: false)));
+
+    room.send(4, PartyMsg.role(3, PartyRole.contributor));
+    expect(roleOf(3), PartyRole.guest);
+    room.send(2, PartyMsg.role(3, PartyRole.contributor));
+    expect(roleOf(3), PartyRole.contributor);
+    room.send(2, PartyMsg.role(3, PartyRole.admin));
+    room.send(3, PartyMsg.role(4, PartyRole.contributor));
+    expect((roleOf(3), roleOf(4)), (PartyRole.contributor, PartyRole.guest));
+
+    room.send(3, PartyMsg.add([_yt('a'), _yt('b')]));
+    room.send(4, PartyMsg.add([_yt('spam')]));
+    expect(room.hostState.entries.map((e) => e.ytId), ['a', 'b']);
+    room.send(3, PartyMsg.remove([room.hostState.entries.last.id]));
+    expect(room.hostState.entries.map((e) => e.ytId), ['a']);
+    final deniedBefore = room.denied[3]!.length;
+    room.send(3, const PartyMsg.next());
+    room.send(3, PartyMsg.kick(4, ban: false));
+    expect(room.denied[3]!.length, deniedBefore + 2);
+
+    room.host.onMemberLeft(3, lost: true);
+    room.host.onMemberJoined(3, 'm3');
+    expect(roleOf(3), PartyRole.contributor);
+
+    PartyHost.takeOver(
+      state: admin,
+      selfN: 2,
+      connected: {1: 'host', 2: 'm2', 3: 'm3', 4: 'm4'},
+      crossfadeMS: 0,
+      delegate: room,
+    ).dispose();
+    expect(admin.members.map((n, e) => MapEntry(n, e.role)), {1: PartyRole.admin, 2: PartyRole.host, 3: PartyRole.contributor, 4: PartyRole.guest});
+  });
+
   test('reactions respect chat permission & a cooldown', () {
     final room = _Room();
     final guest = room.join(2);
@@ -373,10 +474,83 @@ void main() {
     room.host.dispose();
   });
 
+  test('the timeline waits until the first player starts & when the last one falls behind', () {
+    final room = _Room();
+    room.join(2);
+    room.join(3);
+    room.send(3, PartyMsg.listening(false));
+    room.send(1, PartyMsg.add([_yt('a'), _yt('b')]));
+
+    void expectTimeline(int positionMS, {required bool waiting}) {
+      expect(room.hostState.anchor.positionAt(room.now), positionMS);
+      expect(room.hostState.anchor.waiting, waiting);
+    }
+
+    room.now += 3000;
+    room.send(3, PartyMsg.playback(1, 100, isPlaying: true));
+    room.send(2, PartyMsg.playback(2, 100, isPlaying: true));
+    expectTimeline(0, waiting: true);
+
+    room.send(2, PartyMsg.playback(1, 200, isPlaying: true));
+    room.now += 2000;
+    room.send(1, PartyMsg.playback(1, 200, isPlaying: true));
+    expectTimeline(2200, waiting: false);
+
+    room.send(2, PartyMsg.playback(1, 1000, isPlaying: false));
+    expectTimeline(2200, waiting: false);
+    room.send(1, PartyMsg.playback(1, 1500, isPlaying: false));
+    room.now += 5000;
+    expectTimeline(1500, waiting: true);
+
+    expect(room.denied, isEmpty);
+    room.expectConverged();
+    room.host.dispose();
+  });
+
+  test('the timeline runs by itself while nobody is listening', () {
+    final room = _Room();
+    room.send(1, PartyMsg.listening(false));
+    room.send(1, PartyMsg.add([_yt('a')]));
+    room.now += 3000;
+    expect(room.hostState.anchor.positionAt(room.now), 3000);
+    room.host.dispose();
+  });
+
+  test('a playback report can not move the timeline further than a player could get', () {
+    final room = _Room();
+    room.join(2);
+    room.send(1, PartyMsg.add([_yt('a'), _yt('b')]));
+    room.send(1, PartyMsg.seek(50000));
+    room.now += 1000;
+    room.send(2, PartyMsg.playback(1, 150000, isPlaying: true));
+    expect(room.hostState.anchor.positionAt(room.now), 51000);
+    room.send(2, PartyMsg.playback(1, 0, isPlaying: false));
+    expect(room.hostState.anchor.positionAt(room.now), 51000);
+    room.host.dispose();
+  });
+
+  test('members that left or stopped listening do not keep the timeline running', () {
+    final room = _Room();
+    room.join(2);
+    room.join(3);
+    room.send(1, PartyMsg.add([_yt('a')]));
+    for (final n in [1, 2, 3]) {
+      room.startPlaying(n);
+    }
+    room.send(2, PartyMsg.listening(false));
+    room.host.onMemberLeft(3, lost: true);
+    room.now += 5000;
+    expect(room.hostState.anchor.waiting, false);
+    room.send(1, PartyMsg.playback(1, 4000, isPlaying: false));
+    expect(room.hostState.anchor.waiting, true);
+    room.host.dispose();
+  });
+
   test('ended reports advance only near the end', () {
     final room = _Room();
     room.join(2);
     room.send(1, PartyMsg.add([_yt('a', durationMS: 100000), _yt('b', durationMS: 0)]));
+    room.startPlaying(2);
     room.send(2, PartyMsg.ended(1));
     expect(room.hostState.currentIndex, 0);
     room.now += 97000;
@@ -388,9 +562,29 @@ void main() {
     room.host.dispose();
   });
 
+  test('an item is over early once it ended for everyone who listens', () {
+    final room = _Room();
+    room.join(2);
+    room.join(3);
+    room.send(3, PartyMsg.listening(false));
+    room.send(1, PartyMsg.add([_yt('a', durationMS: 100000), _yt('b')]));
+    room.startPlaying(1);
+    room.now += 50000;
+    room.send(2, PartyMsg.ended(1));
+    expect(room.hostState.currentIndex, 0);
+    room.send(1, PartyMsg.seek(1000));
+    room.send(1, PartyMsg.ended(1));
+    expect(room.hostState.currentIndex, 0);
+    room.send(2, PartyMsg.ended(1));
+    expect(room.hostState.currentIndex, 1);
+    room.expectConverged();
+    room.host.dispose();
+  });
+
   test('auto advance by timer', () async {
     final room = _Room();
     room.send(1, PartyMsg.add([_yt('a', durationMS: 50), _yt('b')]));
+    room.startPlaying(1);
     await Future<void>.delayed(const Duration(milliseconds: 900));
     expect(room.hostState.currentIndex, 1);
     room.host.dispose();
@@ -400,6 +594,7 @@ void main() {
     final room = _Room();
     final member = room.join(2);
     room.send(1, PartyMsg.add([_yt('a', durationMS: 100000), _yt('b')]));
+    room.startPlaying(1);
     room.host.setCrossfade(99950);
     expect(member.crossfadeMS, 99950);
     await Future<void>.delayed(const Duration(milliseconds: 900));
@@ -416,6 +611,7 @@ void main() {
     room.send(1, PartyMsg.add([_yt('a', durationMS: 10000), _yt('b', durationMS: 10000), _yt('c', durationMS: 10000)]));
 
     void endCurrent() {
+      room.startPlaying(2);
       room.now += 10000;
       room.send(2, PartyMsg.ended(room.hostState.anchor.entryId));
     }

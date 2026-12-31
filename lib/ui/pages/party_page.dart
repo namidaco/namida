@@ -76,10 +76,19 @@ class _PartyActiveView extends StatefulWidget {
 
 class _PartyActiveViewState extends State<_PartyActiveView> {
   final _chatController = TextEditingController();
-  int _tabIndex = 0;
+  final _tabIndex = 0.obs;
+  int _seenChatMS = 0;
+
+  static int _getLatestChatMS() => PartyController.inst.state.latestChatMessage?.atMS ?? 0;
+
+  void _onTabChanged(int index) {
+    _seenChatMS = _getLatestChatMS();
+    _tabIndex.value = index;
+  }
 
   @override
   void dispose() {
+    _tabIndex.close();
     _chatController.dispose();
     super.dispose();
   }
@@ -126,10 +135,22 @@ class _PartyActiveViewState extends State<_PartyActiveView> {
         Expanded(
           child: _ReactionOverlay(
             child: NamidaTabView(
-              initialIndex: _tabIndex,
+              initialIndex: _tabIndex.value,
               reportIndexChangedOnInit: false,
-              tabs: [lang.partyChat, lang.queue],
-              onIndexChanged: (index) => _tabIndex = index,
+              tabWidgets: [
+                Obx(
+                  (context) {
+                    PartyController.inst.chatTick.valueR;
+                    final isChatHidden = _tabIndex.valueR != 0;
+                    return _PartyTab(
+                      text: lang.partyChat,
+                      hasDot: isChatHidden && _getLatestChatMS() > _seenChatMS,
+                    );
+                  },
+                ),
+                _PartyTab(text: lang.queue),
+              ],
+              onIndexChanged: _onTabChanged,
               children: [
                 chatWidget,
                 queueWidget,
@@ -138,6 +159,36 @@ class _PartyActiveViewState extends State<_PartyActiveView> {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _PartyTab extends StatelessWidget {
+  final String text;
+  final bool hasDot;
+
+  const _PartyTab({
+    required this.text,
+    this.hasDot = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10.0),
+      child: Badge(
+        isLabelVisible: hasDot,
+        smallSize: 7.0,
+        backgroundColor: NColorsData.of(context).primary,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8.0),
+          child: Text(
+            text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      ),
     );
   }
 }
@@ -152,9 +203,9 @@ class _BottomPlayerPadding extends StatelessWidget {
     return Obx(
       (context) {
         final playerPadding = Dimensions.inst.globalBottomPaddingEffectiveR;
-        final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
+        final keyboardPadding = Dimensions.inst.getKeyboardPaddingR(context);
         return Padding(
-          padding: EdgeInsets.only(bottom: keyboardInset > playerPadding ? keyboardInset : playerPadding),
+          padding: EdgeInsets.only(bottom: keyboardPadding.withMinimum(playerPadding)),
           child: child,
         );
       },

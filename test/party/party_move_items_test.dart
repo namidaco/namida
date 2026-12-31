@@ -152,6 +152,7 @@ class _FakePlayer implements Player {
   final _isPlaying = Rx<bool>(false);
   final _playWhenReady = Rx<bool>(false);
   final _numberOfRepeats = Rx<int>(1);
+  final _isLoadingCurrentItem = Rx<bool>(false);
 
   /// holds the next assignment back until completed, keeping the binder chain busy.
   Completer<void>? assignBlocker;
@@ -186,6 +187,9 @@ class _FakePlayer implements Player {
 
   @override
   RxBaseCore<int> get numberOfRepeats => _numberOfRepeats;
+
+  @override
+  RxBaseCore<bool> get isLoadingCurrentItem => _isLoadingCurrentItem;
 
   @override
   bool get isLoadingR => false;
@@ -541,6 +545,30 @@ void main() {
     room.expectConverged();
   });
 
+  test('all entries of a member who left can be removed at once, only by who may edit', () {
+    final room = _Room();
+    final guest = _Member(room, 2, room.join(2));
+    room.join(3);
+    room.send(1, PartyMsg.add(_drafts(2)));
+    room.send(3, PartyMsg.add(_drafts(3)));
+    room.send(1, PartyMsg.add(_drafts(1)));
+    room.send(1, PartyMsg.skip(room.hostState.entries[3].id));
+    room.host.onMemberLeft(3, lost: false);
+    expect(room.hostState.countAddedBy(3), 3);
+
+    guest.binder.removeAddedBy(3);
+    guest.flush();
+    expect(room.denied[2], hasLength(1));
+    expect(room.hostState.countAddedBy(3), 3);
+
+    room.send(1, PartyMsg.perms(const PartyPermissions(edit: true)));
+    guest.binder.removeAddedBy(3);
+    guest.flush();
+    room.expectConverged();
+    expect(room.hostState.entries.map((e) => e.by), [1, 1, 1]);
+    expect(room.hostState.anchor.entryId, room.hostState.entries.last.id);
+  });
+
   test('large batches travel in one message within the guest frame limit', () {
     final room = _Room();
     final guest = _Member(room, 2, room.join(2));
@@ -645,6 +673,7 @@ void main() {
       guest.state.listener = guest.binder;
       room.send(1, PartyMsg.perms(PartyPermissions.fromBits(permBits)));
       room.send(1, PartyMsg.add(_drafts(3)));
+      room.send(1, PartyMsg.playback(1, 0, isPlaying: true));
       await guest.binder.bind(listening: false);
       await pumpEventQueue();
       return (room, guest, player);

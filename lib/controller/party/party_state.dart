@@ -31,6 +31,9 @@ class PartyState {
   PartyAnchor anchor = PartyAnchor.empty;
   PartyRepeat repeat = PartyRepeat.initial;
 
+  /// copies of the same song differ a little.
+  static const endToleranceMS = 4000;
+
   /// how long before an entry's end the next one starts, the host's own crossfade. 0 plays entries back to back.
   int crossfadeMS = 0;
 
@@ -38,12 +41,33 @@ class PartyState {
   Map<int, PartyMember> get members => _members;
   Iterable<PartyChatMessage> get chat => _chat;
 
+  /// null when nobody wrote yet. songs never follow each other in [chat].
+  PartyChatMessage? get latestChatMessage {
+    final latest = _chat.lastOrNull;
+    if (latest == null || !latest.isSong) return latest;
+    return _chat.length == 1 ? null : _chat.elementAt(_chat.length - 2);
+  }
+
+  /// the song [message] was sent during, null when [chat] no longer holds it.
+  String? songTextOf(PartyChatMessage message) {
+    String? songText;
+    for (final e in _chat) {
+      if (identical(e, message)) return songText;
+      if (e.isSong) songText = e.text;
+    }
+    return null;
+  }
+
   /// a chunked queue is still arriving.
   bool get isLoading => _loading;
 
   final _entries = <PartyEntry>[];
   final _members = <int, PartyMember>{};
+
+  /// includes members who left, for the entries they added.
+  final memberNames = <int, String>{};
   final _chat = ListQueue<PartyChatMessage>();
+  String? _latestSongText;
 
   final _indexById = <int, int>{};
   bool _indexDirty = false;
@@ -81,11 +105,20 @@ class PartyState {
     return max;
   }
 
+  /// whether a player that ended its item can move on, always when the length is unknown.
+  bool isNearEnd(int nowMS) {
+    final durationMS = currentEntry?.durationMS ?? 0;
+    return durationMS <= 0 || anchor.positionAt(nowMS) >= durationMS - endToleranceMS;
+  }
+
   bool canControl(PartyMember member) => member.role.isPrivileged || perms.control;
-  bool canAdd(PartyMember member) => member.role.isPrivileged || perms.add;
+  bool canAdd(PartyMember member) => member.role != PartyRole.guest || perms.add;
   bool canChat(PartyMember member) => member.role.isPrivileged || perms.chat;
   bool canSetQueue(PartyMember member) => member.role.isPrivileged;
-  bool canEditEntry(PartyMember member, PartyEntry entry) => member.role.isPrivileged || perms.edit || (perms.add && entry.by == member.n);
+  bool canEditAll(PartyMember member) => member.role.isPrivileged || perms.edit;
+  bool canEditEntry(PartyMember member, PartyEntry entry) => canEditAll(member) || (canAdd(member) && entry.by == member.n);
+
+  int countAddedBy(int memberN) => _entries.where((e) => e.by == memberN).length;
 
   /// returns false when the event can't be applied (missed events, malformed), a fresh snapshot is needed.
   bool apply(PartyMsg event) {
@@ -135,9 +168,11 @@ class PartyState {
     _members
       ..clear()
       ..addEntries(members.map((e) => MapEntry(e.n, e)));
+    memberNames.addEntries(members.map((e) => MapEntry(e.n, e.name)));
     _chat
       ..clear()
       ..addAll(chat);
+    _latestSongText = chat.where((e) => e.isSong).lastOrNull?.text;
     _entries
       ..clear()
       ..addAll(entries);
@@ -163,6 +198,7 @@ class PartyState {
     switch (event.type) {
       case PartyMsgType.anchor:
         anchor = PartyAnchor.fromList(data['a'] as List);
+        _addSongToChat();
         l?.onAnchorChanged();
 
       case PartyMsgType.repeatChanged:
@@ -194,7 +230,10 @@ class PartyState {
         final newAnchor = data['a'];
         if (newAnchor != null) anchor = PartyAnchor.fromList(newAnchor as List);
         if (indices.isNotEmpty) l?.onEntriesRemoved(ids);
-        if (newAnchor != null) l?.onAnchorChanged();
+        if (newAnchor != null) {
+          _addSongToChat();
+          l?.onAnchorChanged();
+        }
 
       case PartyMsgType.moved:
         final from = indexOfId(data['id'] as int);
@@ -218,6 +257,7 @@ class PartyState {
           ..addAll(entries);
         _indexDirty = true;
         _loading = data['m'] == true;
+        _addSongToChat();
         if (!_loading) l?.onQueueSet();
 
       case PartyMsgType.entriesChunk:
@@ -225,11 +265,13 @@ class PartyState {
         _entries.addAll(_parseEntries(data['e']));
         _indexDirty = true;
         _loading = data['m'] == true;
+        _addSongToChat();
         if (!_loading) l?.onQueueSet();
 
       case PartyMsgType.member:
         final member = PartyMember.fromList(data['m'] as List);
         _members[member.n] = member;
+        memberNames[member.n] = member.name;
         l?.onMembersChanged();
 
       case PartyMsgType.memberGone:
@@ -241,9 +283,7 @@ class PartyState {
 
       case PartyMsgType.chatted:
         final message = PartyChatMessage.fromList(data['c'] as List);
-        _chat.addLast(message);
-        if (_chat.length > PartyLimits.maxChatHistory) _chat.removeFirst();
-        l?.onChat(message);
+        _addToChat(message);
 
       case PartyMsgType.reacted:
         l?.onReaction(data['n'] as int, data['e'] as String);
@@ -267,6 +307,22 @@ class PartyState {
       default:
         throw FormatException('not a state event: ${event.type}');
     }
+  }
+
+  void _addToChat(PartyChatMessage message) {
+    _chat.addLast(message);
+    if (_chat.length > PartyLimits.maxChatHistory) _chat.removeFirst();
+    listener?.onChat(message);
+  }
+
+  /// takes the place of the previous song when nobody wrote during it.
+  void _addSongToChat() {
+    if (!anchor.playing) return;
+    final songText = currentEntry?.toSongText();
+    if (songText == null || songText == _latestSongText) return;
+    _latestSongText = songText;
+    if (_chat.lastOrNull?.isSong == true) _chat.removeLast();
+    _addToChat(PartyChatMessage.song(text: songText, atMS: anchor.atMS));
   }
 
   void _applyMovedMany(List<int> ids, int afterId) {

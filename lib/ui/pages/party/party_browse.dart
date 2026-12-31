@@ -105,6 +105,7 @@ class _RoomTile extends StatelessWidget {
     final title = room.title;
     final artist = room.artist;
     final nowPlaying = title == null || title.isEmpty ? null : (artist == null || artist.isEmpty ? title : '$title • $artist');
+    final isSameVersion = room.isSameVersion;
     final icon = room.hasPassword
         ? Broken.lock_1
         : room.isLocal
@@ -113,7 +114,8 @@ class _RoomTile extends StatelessWidget {
     return CustomListTile(
       icon: icon,
       title: room.name,
-      subtitle: nowPlaying,
+      subtitle: isSameVersion ? nowPlaying : lang.versionMismatchMakeSureBothAppsAreOnTheSameVersion,
+      enabled: isSameVersion,
       onTap: room.isFull ? null : () => _PartyJoiner.joinPublicRoom(room),
       trailingRaw: Row(
         mainAxisSize: MainAxisSize.min,

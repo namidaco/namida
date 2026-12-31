@@ -69,7 +69,7 @@ class _PartyQueueSectionState extends State<_PartyQueueSection> {
                   key: ValueKey(entry.id),
                   entry: entry,
                   currentId: _currentId,
-                  addedBy: state.members[entry.by]?.name,
+                  addedBy: state.memberNames[entry.by],
                   playable: binder?.playableOf(entry),
                   isResolved: binder?.isBound == true,
                   canControl: canControl,
@@ -100,6 +100,41 @@ class _MyPermissionsBuilder extends StatelessWidget {
       ),
     );
   }
+}
+
+/// empty when nothing in the queue is from them.
+List<NamidaPopupItem> _removeAddedByItems(int memberN) {
+  final controller = PartyController.inst;
+  final state = controller.state;
+  final count = state.countAddedBy(memberN);
+  if (count == 0) return const [];
+  final name = state.memberNames[memberN];
+  final countText = count.displayTrackKeyword;
+  final description = name == null ? countText : '${lang.partyAddedBy(name: name)} ($countText)';
+  return [
+    NamidaPopupItem(
+      icon: Broken.trash,
+      title: lang.remove,
+      subtitle: description,
+      onTap: () => NamidaNavigator.inst.navigateDialog(
+        dialog: CustomBlurryDialog(
+          isWarning: true,
+          normalTitleStyle: true,
+          bodyText: '${lang.remove}: $description?',
+          actions: [
+            const CancelButton(),
+            NamidaButton(
+              text: lang.remove.toUpperCase(),
+              onTap: () {
+                NamidaNavigator.inst.closeDialog();
+                controller.binder?.removeAddedBy(memberN);
+              },
+            ),
+          ],
+        ),
+      ),
+    ),
+  ];
 }
 
 class _QueueEntryTile extends StatelessWidget {
@@ -190,7 +225,7 @@ class _QueueEntryTile extends StatelessWidget {
           const SizedBox(width: 12.0),
       ],
     );
-    return ObxO(
+    final tile = ObxO(
       rx: currentId,
       builder: (context, currentId) => NamidaInkWell(
         animationDurationMS: 200,
@@ -201,6 +236,12 @@ class _QueueEntryTile extends StatelessWidget {
         onTap: canControl ? () => PartyController.inst.sendCommand(PartyMsg.skip(entry.id)) : null,
         child: content,
       ),
+    );
+    if (!canRemove) return tile;
+    return NamidaPopupWrapper(
+      openOnTap: false,
+      childrenDefault: () => _removeAddedByItems(entry.by),
+      child: tile,
     );
   }
 }

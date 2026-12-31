@@ -29,15 +29,21 @@ class PartyHost {
   PartyHost._(this.state, this.selfN, this._delegate) : _nextEntryId = state.maxEntryId + 1;
 
   static const _advanceGraceMS = 600;
-  static const _endedToleranceMS = 4000;
+  static const _maxWait = Duration(seconds: 30);
 
   int _nextEntryId;
   Timer? _advanceTimer;
   final _fallbackRequested = <int>{};
   final _lastReactionMS = <int, int>{};
 
+  /// members whose player is on the timeline, it waits when the last one falls behind.
+  final _playingMembers = <int>{};
+
+  /// members whose copy of the current entry is over.
+  final _endedMembers = <int>{};
+
   /// a dropped connection keeps the member number, so the role waits for it to come back.
-  final _lostAdmins = <int>{};
+  final _lostRoles = <int, PartyRole>{};
 
   factory PartyHost.create({
     required PartyState state,
@@ -47,6 +53,7 @@ class PartyHost {
     required bool listening,
     required PartyRepeat repeat,
     required int crossfadeMS,
+    PartyPermissions perms = const PartyPermissions(),
     required PartyHostDelegate delegate,
   }) {
     // -- epochs follow the relay clock, so a room started over always wins over what members still hold
@@ -54,7 +61,7 @@ class PartyHost {
       epoch: delegate.nowMS(),
       roomName: roomName,
       members: [PartyMember(n: selfN, name: selfName, role: .host, listening: listening)],
-      perms: const PartyPermissions(),
+      perms: perms,
       anchor: PartyAnchor.empty,
       repeat: repeat,
       crossfadeMS: crossfadeMS,
@@ -77,13 +84,14 @@ class PartyHost {
     final members = <PartyMember>[];
     for (final e in connected.entries) {
       final old = state.members[e.key];
+      final oldRole = old?.role ?? PartyRole.guest;
       final PartyRole role;
       if (e.key == selfN) {
         role = .host;
-      } else if (old == null || old.role == PartyRole.guest) {
-        role = .guest;
-      } else {
+      } else if (oldRole == PartyRole.host) {
         role = .admin;
+      } else {
+        role = oldRole;
       }
       members.add(PartyMember(n: e.key, name: e.value, role: role, listening: old?.listening ?? true));
     }
@@ -118,15 +126,15 @@ class PartyHost {
 
   void onMemberJoined(int n, String name) {
     final existing = state.members[n];
-    final wasLostAdmin = _lostAdmins.remove(n);
+    final lostRole = _lostRoles.remove(n);
     final member = PartyMember(
       n: n,
       name: name,
-      role: existing?.role ?? (wasLostAdmin ? .admin : .guest),
+      role: existing?.role ?? lostRole ?? .guest,
       listening: existing?.listening ?? true,
     );
     _emit(PartyMsg.member(member));
-    if (wasLostAdmin) pushSuccessors();
+    if (lostRole == PartyRole.admin) pushSuccessors();
   }
 
   /// [lost] is a dropped connection, anything else (leaving, kicked) starts over as a guest.
@@ -134,8 +142,9 @@ class PartyHost {
     final member = state.members[n];
     if (member == null) return;
     final wasAdmin = member.role == PartyRole.admin;
-    if (wasAdmin && lost) _lostAdmins.add(n);
+    if (lost && member.role != PartyRole.guest) _lostRoles[n] = member.role;
     _lastReactionMS.remove(n);
+    _playingMembers.remove(n);
     _emit(PartyMsg.memberGone(n));
     if (wasAdmin) pushSuccessors();
   }
@@ -236,7 +245,17 @@ class PartyHost {
         var text = (data['t'] as String).trim();
         if (text.isEmpty) return .invalid;
         if (text.length > PartyLimits.maxChatLength) text = text.substring(0, PartyLimits.maxChatLength);
-        _emit(PartyMsg.chatted(PartyChatMessage(n: member.n, name: member.name, text: text, atMS: _delegate.nowMS())));
+        final entry = state.currentEntry;
+        final nowMS = _delegate.nowMS();
+        final hasPosition = entry != null && entry.durationMS > 0 && entry.toSongText() != null;
+        final message = PartyChatMessage(
+          n: member.n,
+          name: member.name,
+          text: text,
+          atMS: nowMS,
+          songPositionMS: hasPosition ? state.anchor.positionAt(nowMS) : null,
+        );
+        _emit(PartyMsg.chatted(message));
 
       case PartyMsgType.react:
         if (!state.canChat(member)) return .permission;
@@ -248,9 +267,13 @@ class PartyHost {
         _lastReactionMS[member.n] = now;
         _emit(PartyMsg.reacted(member.n, emoji));
 
+      case PartyMsgType.playback:
+        if (!member.listening) return null;
+        _onPlaybackReport(member.n, data['id'] as int, data['p'] as int, isPlaying: data['pl'] == true);
+
       case PartyMsgType.ended:
         if (!member.listening) return null;
-        _onEndedReport(data['id'] as int);
+        _onEndedReport(member.n, data['id'] as int);
 
       case PartyMsgType.duration:
         final entry = state.entryById(data['id'] as int);
@@ -277,10 +300,12 @@ class PartyHost {
         _delegate.relayKick(target.n, ban: data['b'] == true);
 
       case PartyMsgType.role:
-        if (member.role != PartyRole.host) return .permission;
+        if (!member.role.isPrivileged) return .permission;
         final target = state.members[data['n'] as int];
         final role = PartyRole.values[data['r'] as int];
         if (target == null || target.role == PartyRole.host || role == PartyRole.host) return .invalid;
+        final isAdminChange = role == PartyRole.admin || target.role == PartyRole.admin;
+        if (isAdminChange && member.role != PartyRole.host) return .permission;
         if (target.role == role) return null;
         _emit(PartyMsg.member(PartyMember(n: target.n, name: target.name, role: role, listening: target.listening)));
         pushSuccessors();
@@ -299,6 +324,7 @@ class PartyHost {
 
   void _setListening(PartyMember member, bool listening) {
     if (member.listening == listening) return;
+    _playingMembers.remove(member.n);
     _emit(PartyMsg.member(PartyMember(n: member.n, name: member.name, role: member.role, listening: listening)));
   }
 
@@ -321,8 +347,30 @@ class PartyHost {
     _scheduleAdvance();
   }
 
+  /// a new position, every player has to load or seek to it first.
   PartyAnchor _anchorOf(int entryId, int positionMS, bool playing) {
-    return PartyAnchor(entryId: entryId, positionMS: positionMS, atMS: _delegate.nowMS(), playing: playing);
+    _playingMembers.clear();
+    _endedMembers.clear();
+    final isAnyoneListening = state.members.values.any((m) => m.listening);
+    return PartyAnchor(
+      entryId: entryId,
+      positionMS: positionMS,
+      atMS: _delegate.nowMS(),
+      playing: playing,
+      waiting: playing && isAnyoneListening,
+    );
+  }
+
+  void _setWaiting(bool waiting, int positionMS) {
+    final anchor = PartyAnchor(
+      entryId: state.anchor.entryId,
+      positionMS: positionMS,
+      atMS: _delegate.nowMS(),
+      playing: true,
+      waiting: waiting,
+    );
+    _emit(PartyMsg.anchor(anchor));
+    _scheduleAdvance();
   }
 
   void _scheduleAdvance() {
@@ -330,6 +378,10 @@ class PartyHost {
     _advanceTimer = null;
     final anchor = state.anchor;
     if (!anchor.playing) return;
+    if (anchor.waiting) {
+      _advanceTimer = Timer(_maxWait, () => _setWaiting(false, anchor.positionMS));
+      return;
+    }
     final entry = state.currentEntry;
     if (entry == null || entry.durationMS <= 0) return;
     final transitionMS = entry.durationMS - state.crossfadeMS;
@@ -339,13 +391,23 @@ class PartyHost {
     _advanceTimer = Timer(Duration(milliseconds: delay < 0 ? 0 : delay), () => _autoAdvance(entryId));
   }
 
-  void _onEndedReport(int entryId) {
+  void _onPlaybackReport(int n, int entryId, int positionMS, {required bool isPlaying}) {
     final anchor = state.anchor;
     if (!anchor.playing || anchor.entryId != entryId) return;
-    final entry = state.currentEntry;
-    if (entry == null) return;
-    if (entry.durationMS > 0 && anchor.positionAt(_delegate.nowMS()) < entry.durationMS - _endedToleranceMS) return;
-    _autoAdvance(entryId);
+    final didChange = isPlaying ? _playingMembers.add(n) : _playingMembers.remove(n);
+    final shouldWait = _playingMembers.isEmpty;
+    if (!didChange || anchor.waiting == shouldWait) return;
+    final reachedPositionMS = positionMS.clamp(anchor.positionMS, anchor.maxPositionAt(_delegate.nowMS()));
+    _setWaiting(shouldWait, reachedPositionMS);
+  }
+
+  void _onEndedReport(int n, int entryId) {
+    final anchor = state.anchor;
+    if (!anchor.playing || anchor.entryId != entryId || state.currentEntry == null) return;
+    _playingMembers.remove(n);
+    _endedMembers.add(n);
+    final didEveryoneEnd = state.members.values.every((m) => !m.listening || _endedMembers.contains(m.n));
+    if (didEveryoneEnd || state.isNearEnd(_delegate.nowMS())) _autoAdvance(entryId);
   }
 
   void _autoAdvance(int entryId) {

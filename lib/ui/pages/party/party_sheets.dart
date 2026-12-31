@@ -6,7 +6,10 @@ class _PartySheet extends StatefulWidget {
   final String title;
   final Widget? trailing;
   final Widget? bottomWidget;
-  final bool isHostOnly;
+
+  /// checked on each [closeTick] change.
+  final bool Function()? shouldClose;
+  final Rx<int>? closeTick;
   final Widget child;
 
   const _PartySheet({
@@ -14,7 +17,8 @@ class _PartySheet extends StatefulWidget {
     required this.title,
     this.trailing,
     this.bottomWidget,
-    this.isHostOnly = false,
+    this.shouldClose,
+    this.closeTick,
     required this.child,
   });
 
@@ -41,9 +45,8 @@ class _PartySheetState extends State<_PartySheet> {
   @override
   void initState() {
     super.initState();
-    final controller = PartyController.inst;
-    controller.isActive.addListener(_closeIfOutdated);
-    if (widget.isHostOnly) controller.infoTick.addListener(_closeIfOutdated);
+    PartyController.inst.isActive.addListener(_closeIfOutdated);
+    widget.closeTick?.addListener(_closeIfOutdated);
   }
 
   @override
@@ -53,16 +56,14 @@ class _PartySheetState extends State<_PartySheet> {
   }
 
   void _removeListeners() {
-    final controller = PartyController.inst;
-    controller.isActive.removeListener(_closeIfOutdated);
-    if (widget.isHostOnly) controller.infoTick.removeListener(_closeIfOutdated);
+    PartyController.inst.isActive.removeListener(_closeIfOutdated);
+    widget.closeTick?.removeListener(_closeIfOutdated);
   }
 
   void _closeIfOutdated() {
-    final controller = PartyController.inst;
-    final isSameParty = controller.isActive.value == _wasActive;
-    final isAllowed = !widget.isHostOnly || controller.isHost;
-    if (isSameParty && isAllowed) return;
+    final isSameParty = PartyController.inst.isActive.value == _wasActive;
+    final shouldClose = widget.shouldClose?.call() ?? false;
+    if (isSameParty && !shouldClose) return;
     _removeListeners();
     final route = ModalRoute.of(context);
     if (route == null || !route.isActive) return;
@@ -166,7 +167,6 @@ class _MembersSheet extends StatelessWidget {
           final members = controller.state.members.values.toFixedList();
           final maxMembers = controller.maxMembers;
           final me = controller.me;
-          final isHost = controller.isHost;
           return _PartySheet(
             icon: Broken.profile_2user,
             title: lang.partyMembers,
@@ -181,12 +181,72 @@ class _MembersSheet extends StatelessWidget {
               itemBuilder: (context, index) => _MemberTile(
                 member: members[index],
                 me: me,
-                isHost: isHost,
               ),
             ),
           );
         },
       ),
+    );
+  }
+}
+
+class _JoinRequestsSheet extends StatelessWidget {
+  const _JoinRequestsSheet();
+
+  static void show() => _PartySheet.show(const _JoinRequestsSheet());
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = PartyController.inst;
+    return ObxO(
+      rx: controller.requestsTick,
+      builder: (context, requestsTick) {
+        final requests = controller.joinRequests.toFixedList();
+        final requestsCount = requests.length;
+        return _PartySheet(
+          icon: Broken.user_add,
+          title: lang.partyJoinRequests,
+          shouldClose: () => controller.joinRequests.isEmpty,
+          closeTick: controller.requestsTick,
+          bottomWidget: _FieldPadding(
+            child: Row(
+              spacing: 8.0,
+              children: [
+                Expanded(
+                  child: NamidaButton(
+                    colors: NamidaButtonColors.dimmed,
+                    text: '${lang.reject} ($requestsCount)',
+                    onTap: () => controller.answerAllJoinRequests(false),
+                  ),
+                ),
+                Expanded(
+                  child: NamidaButton(
+                    colors: NamidaButtonColors.saturated,
+                    text: '${lang.accept} ($requestsCount)',
+                    onTap: () => controller.answerAllJoinRequests(true),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          child: SuperSmoothListView.builder(
+            shrinkWrap: true,
+            padding: _PartySheet.kContentPadding,
+            itemCount: requestsCount,
+            itemBuilder: (context, index) {
+              final request = requests[index];
+              return CustomListTile(
+                icon: Broken.user,
+                title: request.name,
+                trailingRaw: _JoinRequestActions(
+                  requestId: request.id,
+                  spotKey: requestsTick,
+                ),
+              );
+            },
+          ),
+        );
+      },
     );
   }
 }
@@ -237,7 +297,8 @@ class _HostSettingsSheet extends StatelessWidget {
         return _PartySheet(
           icon: Broken.setting_4,
           title: lang.partyHostSettings,
-          isHostOnly: true,
+          shouldClose: () => !controller.isHost,
+          closeTick: controller.infoTick,
           child: SmoothSingleChildScrollView(
             padding: _PartySheet.kContentPadding,
             child: Column(

@@ -305,6 +305,7 @@ class _MemberChip extends StatelessWidget {
     final (icon, iconColor) = switch (member.role) {
       PartyRole.host => (Broken.crown_1, NColors.fixed(Colors.orange)),
       PartyRole.admin => (Broken.shield_tick, NColors.primary),
+      PartyRole.contributor => (Broken.add_circle, NColors.secondary),
       PartyRole.guest => (member.listening ? Broken.headphone : Broken.mobile, NColors.defaultIcon()),
     };
     return NamidaInkWell(
@@ -429,24 +430,66 @@ class _JoinRequestTile extends StatelessWidget {
             bgColor: Colors.orange.withOpacityExt(0.1),
             title: request.name,
             subtitle: requestsCount == 1 ? lang.partyJoinRequests : '${lang.partyJoinRequests} ($requestsCount)',
-            trailingRaw: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                NamidaIconButton(
-                  icon: Broken.close_circle,
-                  iconSize: 22.0,
-                  tooltip: () => lang.reject,
-                  onPressed: () => controller.answerJoinRequest(request.id, false),
-                ),
-                NamidaButton(
-                  text: lang.accept,
-                  onTap: () => controller.answerJoinRequest(request.id, true),
-                ),
-              ],
+            onTap: requestsCount == 1 ? null : _JoinRequestsSheet.show,
+            trailingRaw: _JoinRequestActions(
+              requestId: request.id,
+              spotKey: request.id,
             ),
           ),
         );
       },
+    );
+  }
+}
+
+/// ignores taps right after another request took this spot, they were meant for the previous one.
+class _JoinRequestActions extends StatefulWidget {
+  final String requestId;
+
+  /// changes whenever another request could have been in this spot.
+  final Object spotKey;
+
+  const _JoinRequestActions({
+    required this.requestId,
+    required this.spotKey,
+  });
+
+  @override
+  State<_JoinRequestActions> createState() => _JoinRequestActionsState();
+}
+
+class _JoinRequestActionsState extends State<_JoinRequestActions> {
+  static const _kTapBlockDuration = Duration(milliseconds: 400);
+
+  final _sinceSpotChange = Stopwatch()..start();
+
+  @override
+  void didUpdateWidget(_JoinRequestActions oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.spotKey != oldWidget.spotKey) _sinceSpotChange.reset();
+  }
+
+  void _answer(bool accept) {
+    if (_sinceSpotChange.elapsed < _kTapBlockDuration) return;
+    PartyController.inst.answerJoinRequest(widget.requestId, accept);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        NamidaIconButton(
+          icon: Broken.close_circle,
+          iconSize: 22.0,
+          tooltip: () => lang.reject,
+          onPressed: () => _answer(false),
+        ),
+        NamidaButton(
+          text: lang.accept,
+          onTap: () => _answer(true),
+        ),
+      ],
     );
   }
 }
@@ -571,7 +614,7 @@ void _editReactions() {
         padding: const EdgeInsets.symmetric(horizontal: 4.0, vertical: 8.0),
         child: CustomTagTextField(
           controller: controller,
-          hintText: settings.party.defaultReactions,
+          hintText: '${settings.party.defaultReactions} (｡♥‿♥｡)',
           labelText: lang.partyReactions,
           maxLines: 1,
         ),
@@ -687,9 +730,14 @@ class _FloatingReaction extends StatelessWidget {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Text(
-                            emoji,
-                            style: const TextStyle(fontSize: 26.0),
+                          Flexible(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                emoji,
+                                style: const TextStyle(fontSize: 26.0),
+                              ),
+                            ),
                           ),
                           if (name != null) ...[
                             const SizedBox(width: 8.0),
@@ -729,6 +777,7 @@ class _EmptyChat extends StatelessWidget {
         if (link == null || !isAlone) return const SizedBox();
         return Center(
           child: SmoothSingleChildScrollView(
+            padding: const EdgeInsets.symmetric(vertical: 12.0),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -750,16 +799,23 @@ class _EmptyChat extends StatelessWidget {
   }
 }
 
-class _MemberTile extends StatelessWidget {
+class _MemberMenu {
   final PartyMember member;
-  final PartyMember? me;
-  final bool isHost;
 
-  const _MemberTile({
-    required this.member,
-    required this.me,
-    required this.isHost,
-  });
+  const _MemberMenu(this.member);
+
+  /// for someone who left, only their tracks can still be removed.
+  static List<NamidaPopupItem> itemsOf(int memberN) {
+    final controller = PartyController.inst;
+    final state = controller.state;
+    final me = controller.me;
+    if (me == null || me.n == memberN) return const [];
+    final member = state.members[memberN];
+    return [
+      if (member != null) ..._MemberMenu(member).roleItems(),
+      if (state.canEditAll(me)) ..._removeAddedByItems(memberN),
+    ];
+  }
 
   void _confirmTransferHost() {
     NamidaNavigator.inst.navigateDialog(
@@ -781,6 +837,26 @@ class _MemberTile extends StatelessWidget {
     );
   }
 
+  void _confirmBan() {
+    NamidaNavigator.inst.navigateDialog(
+      dialog: CustomBlurryDialog(
+        isWarning: true,
+        normalTitleStyle: true,
+        bodyText: '${lang.partyBan}: ${member.name.addDQuotation()}?',
+        actions: [
+          const CancelButton(),
+          NamidaButton(
+            text: lang.partyBan.toUpperCase(),
+            onTap: () {
+              NamidaNavigator.inst.closeDialog();
+              PartyController.inst.kick(member.n, ban: true);
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
   List<NamidaPopupItem> _moderationItems() {
     final controller = PartyController.inst;
     return [
@@ -792,16 +868,33 @@ class _MemberTile extends StatelessWidget {
       NamidaPopupItem(
         icon: Broken.forbidden_2,
         title: lang.partyBan,
-        onTap: () => controller.kick(member.n, ban: true),
+        onTap: _confirmBan,
       ),
     ];
   }
 
-  List<NamidaPopupItem> _actionItems() {
-    final me = this.me;
+  NamidaPopupItem _contributorItem() {
+    final isContributor = member.role == PartyRole.contributor;
+    return NamidaPopupItem(
+      icon: Broken.add_circle,
+      title: lang.partyPermAdd,
+      subtitle: lang.partyGuestPermissions,
+      selected: isContributor,
+      trailing: isContributor
+          ? const Icon(
+              Broken.tick_circle,
+              size: 16.0,
+            )
+          : null,
+      onTap: () => PartyController.inst.setRole(member.n, isContributor ? .guest : .contributor),
+    );
+  }
+
+  List<NamidaPopupItem> roleItems() {
+    final controller = PartyController.inst;
+    final me = controller.me;
     if (me == null || me.n == member.n) return const [];
-    if (isHost) {
-      final controller = PartyController.inst;
+    if (controller.isHost) {
       return [
         member.role == PartyRole.admin
             ? NamidaPopupItem(
@@ -814,6 +907,7 @@ class _MemberTile extends StatelessWidget {
                 title: lang.partyMakeAdmin,
                 onTap: () => controller.setRole(member.n, PartyRole.admin),
               ),
+        if (member.role != PartyRole.admin) _contributorItem(),
         NamidaPopupItem(
           icon: Broken.crown_1,
           title: lang.partyTransferHost,
@@ -822,14 +916,33 @@ class _MemberTile extends StatelessWidget {
         ..._moderationItems(),
       ];
     }
-    if (me.role == PartyRole.admin && member.role == PartyRole.guest) return _moderationItems();
+    if (me.role == PartyRole.admin && !member.role.isPrivileged) {
+      return [
+        _contributorItem(),
+        ..._moderationItems(),
+      ];
+    }
     return const [];
   }
+}
+
+class _MemberTile extends StatelessWidget {
+  final PartyMember member;
+  final PartyMember? me;
+
+  const _MemberTile({
+    required this.member,
+    required this.me,
+  });
 
   @override
   Widget build(BuildContext context) {
+    final me = this.me;
     final isMe = me?.n == member.n;
-    final actionItems = _actionItems();
+    final state = PartyController.inst.state;
+    final canRemoveTracks = !isMe && me != null && state.canEditAll(me);
+    final hasMenu = _MemberMenu(member).roleItems().isNotEmpty || (canRemoveTracks && state.countAddedBy(member.n) > 0);
+    List<NamidaPopupItem> getMenuItems() => _MemberMenu.itemsOf(member.n);
     final tile = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 10.0),
       child: Row(
@@ -869,6 +982,7 @@ class _MemberTile extends StatelessWidget {
                     final (roleText, roleColor, roleIcon) = switch (member.role) {
                       PartyRole.host => (lang.host, Colors.orange, Broken.crown_1),
                       PartyRole.admin => (lang.partyRoleAdmin, colors.primary, Broken.shield_tick),
+                      PartyRole.contributor => (lang.partyPermAdd, colors.secondary, Broken.add_circle),
                       PartyRole.guest => (lang.partyRoleGuest, colors.onSurface.withOpacityExt(0.5), null),
                     };
                     return _Chip(
@@ -881,9 +995,9 @@ class _MemberTile extends StatelessWidget {
               ],
             ),
           ),
-          if (actionItems.isNotEmpty)
+          if (hasMenu)
             NamidaPopupWrapper(
-              childrenDefault: () => actionItems,
+              childrenDefault: getMenuItems,
               child: NIcon(
                 Broken.more,
                 size: 18.0,
@@ -893,9 +1007,9 @@ class _MemberTile extends StatelessWidget {
         ],
       ),
     );
-    if (actionItems.isEmpty) return tile;
+    if (!hasMenu) return tile;
     return NamidaPopupWrapper(
-      childrenDefault: () => actionItems,
+      childrenDefault: getMenuItems,
       child: tile,
     );
   }
