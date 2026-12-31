@@ -602,6 +602,7 @@ class Namida extends StatefulWidget {
   static Future<void> _disposeAllResources() async {
     // -- before the dbs, it saves the last position into them
     await Player.inst.disposeForExit().catchError(logger.report);
+    await YoutubeInfoController.history.watchReporter.waitForReports();
     YoutubeInfoController.dispose();
     await [
       PortsProvider.disposeAll(),

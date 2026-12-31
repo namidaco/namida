@@ -50,19 +50,16 @@ class _YoutubeHistoryLinker {
 
   Completer<void>? _pendingRequestsCompleter;
 
-  void _addPendingRequest({required String videoId, required VideoStreamsResult? streamResult}) {
-    _hasPendingRequests = true;
-    final db = _pendingRequestsDB;
-    if (db == null) return;
+  int _addedPendingCount = 0;
 
-    final vId = streamResult?.videoId ?? videoId;
-    final key = "${vId}_${DateTime.now().millisecondsSinceEpoch}";
-    final map = {
-      'videoId': vId,
-      'statsPlaybackUrl': streamResult?.statsPlaybackUrl,
-      'statsWatchtimeUrl': streamResult?.statsWatchtimeUrl,
-    };
-    unawaited(db.put(key, map));
+  void _addPendingRequest(YTWatchReport report) {
+    final db = _pendingRequestsDB;
+    if (db == null || report.accountId != _dbOpenedAccId) return;
+
+    _hasPendingRequests = true;
+    // -- the start and the played parts can be added in the same millisecond
+    final key = "${report.videoId}_${DateTime.now().millisecondsSinceEpoch}_${_addedPendingCount++}";
+    unawaited(db.put(key, report.toJson()));
     _retryOnConnectionRestored();
   }
 
@@ -72,7 +69,8 @@ class _YoutubeHistoryLinker {
 
   void executePendingRequests() async {
     final db = _pendingRequestsDB;
-    if (db == null) return;
+    final accountId = _dbOpenedAccId;
+    if (db == null || accountId == null) return;
     if (!_hasConnection) {
       _retryOnConnectionRestored();
       return;
@@ -86,6 +84,7 @@ class _YoutubeHistoryLinker {
 
     final completer = _pendingRequestsCompleter = Completer<void>();
     bool didAccountChange() => _pendingRequestsCompleter != completer;
+    _hasPendingRequests = false; // -- more can be added while executing
 
     final queue = Queue(parallel: 1);
 
@@ -121,22 +120,8 @@ class _YoutubeHistoryLinker {
           final value = e.value;
           bool added = false;
           try {
-            String? statsPlaybackUrl = value['statsPlaybackUrl'];
-            String? statsWatchtimeUrl = value['statsWatchtimeUrl'];
-            if (statsPlaybackUrl == null && _hasConnection) {
-              final videoId = value['videoId'] ?? key.substring(0, 11);
-              final streamsRes = await YoutubeInfoController.video.fetchVideoStreams(videoId, forceRequest: true);
-              statsPlaybackUrl = streamsRes?.statsPlaybackUrl;
-              statsWatchtimeUrl ??= streamsRes?.statsWatchtimeUrl;
-            }
-            if (statsPlaybackUrl != null && !didAccountChange()) {
-              // -- we check beforehand to supress internal error
-              final res = await YoutiPie.history.addVideoToHistory(
-                statsPlaybackUrl: statsPlaybackUrl,
-                statsWatchtimeUrl: statsWatchtimeUrl,
-              );
-              added = res.$1;
-            }
+            final report = YTWatchReport.fromJson(accountId, key, value);
+            added = await _requestWatchReport(report, forceRequest: true);
           } catch (_) {}
           if (didAccountChange()) return; // -- db is closed
           if (added || _hasConnection) {
@@ -154,19 +139,26 @@ class _YoutubeHistoryLinker {
     if (didAccountChange()) return;
 
     if (hadError) {
+      _hasPendingRequests = true;
       _retryOnConnectionRestored();
-    } else {
-      _hasPendingRequests = false;
     }
 
     completer.completeIfWasnt();
     _pendingRequestsCompleter = null;
   }
 
-  Future<YTMarkVideoWatchedResult> markVideoWatched({required String videoId, required VideoStreamsResult? streamResult, bool errorOnMissingParam = true}) async {
-    if (_dbOpenedAccId == null) return YTMarkVideoWatchedResult.noAccount; // no acc signed in
-    if (!settings.youtube.markVideoWatched.value) return YTMarkVideoWatchedResult.userDenied;
+  late final watchReporter = YoutubeWatchReporter(_getReportingAccountId, _getCurrentStatsUrls, () => _hasConnection, _sendWatchReport);
 
+  String? _getReportingAccountId() => settings.youtube.markVideoWatched.value ? _dbOpenedAccId : null;
+
+  static YTStatsUrls? _getCurrentStatsUrls() {
+    final streams = YoutubeInfoController.current.currentYTStreams.value;
+    if (streams == null) return null;
+    if (streams.audioStreams.isEmpty && streams.mixedStreams.isEmpty) return null;
+    return (playbackUrl: streams.statsPlaybackUrl, watchtimeUrl: streams.statsWatchtimeUrl);
+  }
+
+  Future<void> _sendWatchReport(YTWatchReport report) async {
     if (_hasPendingRequests) {
       executePendingRequests();
     }
@@ -175,46 +167,45 @@ class _YoutubeHistoryLinker {
       await _pendingRequestsCompleter!.future;
     }
 
-    bool added = false;
-    bool didRequest = false;
+    // -- switched to another account or turned off since
+    if (report.accountId != _getReportingAccountId()) return;
 
-    if (_hasConnection && !_hasPendingRequests) {
-      String? statsPlaybackUrl = streamResult?.statsPlaybackUrl;
-      String? statsWatchtimeUrl = streamResult?.statsWatchtimeUrl;
-      if (statsPlaybackUrl == null) {
-        final streamsRes = await YoutubeInfoController.video.fetchVideoStreams(videoId, forceRequest: false);
-        statsPlaybackUrl = streamsRes?.statsPlaybackUrl;
-        statsWatchtimeUrl ??= streamsRes?.statsWatchtimeUrl;
-      }
-      if (statsPlaybackUrl != null || errorOnMissingParam) {
-        didRequest = true;
-        final res = await YoutiPie.history.addVideoToHistory(
-          statsPlaybackUrl: statsPlaybackUrl,
-          statsWatchtimeUrl: statsWatchtimeUrl,
-        );
-        added = res.$1;
-      }
+    final canRequest = _hasConnection && !_hasPendingRequests;
+    final didSend = canRequest && await _requestWatchReport(report, forceRequest: false);
+    if (didSend) return;
+
+    _addPendingRequest(report);
+    if (canRequest && report.segments == null) {
+      snackyy(message: 'Failed to mark video as watched, will retry later.', top: false, isError: true);
     }
-    if (added) {
-      return YTMarkVideoWatchedResult.marked;
-    } else {
-      // -- the handling of executing pending requests is different.
-      // -- even if `added` is false due to missing params/etc, it will
-      // -- properly get removed while executing pending.
-      _addPendingRequest(videoId: videoId, streamResult: streamResult);
-      return didRequest ? YTMarkVideoWatchedResult.failedAddedAsPending : YTMarkVideoWatchedResult.addedAsPending;
+  }
+
+  Future<bool> _requestWatchReport(YTWatchReport report, {required bool forceRequest}) async {
+    String? statsUrl = report.statsUrl;
+    final segments = report.segments;
+    if (segments != null) {
+      if (statsUrl == null) return false;
+      return YoutiPie.history.addWatchTime(
+        statsWatchtimeUrl: statsUrl,
+        playbackId: report.playbackId,
+        positionMS: report.positionMS,
+        segments: segments,
+      );
     }
+
+    if (statsUrl == null) {
+      final streamsRes = await YoutubeInfoController.video.fetchVideoStreams(report.videoId, forceRequest: forceRequest);
+      statsUrl = streamsRes?.statsPlaybackUrl;
+      if (statsUrl == null || report.accountId != _dbOpenedAccId) return false;
+    }
+    return YoutiPie.history.addVideoToHistory(
+      statsPlaybackUrl: statsUrl,
+      playbackId: report.playbackId,
+      positionMS: report.positionMS,
+    );
   }
 
   Future<YoutiPieHistoryResult?> fetchHistory({ExecuteDetails? details}) {
     return YoutiPie.history.fetchHistory(details: details);
   }
-}
-
-enum YTMarkVideoWatchedResult {
-  noAccount,
-  userDenied,
-  marked,
-  addedAsPending,
-  failedAddedAsPending,
 }

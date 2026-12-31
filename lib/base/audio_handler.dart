@@ -151,6 +151,7 @@ class NamidaAudioVideoHandler<Q extends Playable> extends BasicAudioHandler<Q> w
       CurrentColor.inst.switchColorPalettes(playWhenReady: ye);
       WakelockController.inst.updatePlayPauseStatus(ye);
       NowPlayingBroadcaster.inst.onPlayingChanged(ye, positionMS: currentPositionMS.value);
+      if (!ye) YoutubeInfoController.history.watchReporter.reportPlayedParts();
       _displayPlaying.value = _forcedPlaying ?? ye;
     });
     currentSpeed.addListener(() => NowPlayingBroadcaster.inst.onProgressChanged());
@@ -1007,6 +1008,7 @@ class NamidaAudioVideoHandler<Q extends Playable> extends BasicAudioHandler<Q> w
   Future<void> onItemPlay(Q item, int index, Function skipItem, ItemPreparedPlayerInfo<Q>? preparedItemInfo) {
     final itemLoadId = ++_latestItemLoadId;
     isLoadingCurrentItem.value = true;
+    YoutubeInfoController.history.watchReporter.onItemChanged();
     final requestedStartPosition = _takeRequestedStartPosition(item);
     _currentItemDuration.value = null;
     cancelPlayErrorSkipTimer();
@@ -1268,7 +1270,7 @@ class NamidaAudioVideoHandler<Q extends Playable> extends BasicAudioHandler<Q> w
     // -- hmm marking local tracks as yt-watched..?
     // final trackYoutubeId = tr.youtubeID;
     // if (trackYoutubeId.isNotEmpty) {
-    //   YoutubeInfoController.history.markVideoWatched(videoId: trackYoutubeId, streamResult: null, errorOnMissingParam: false);
+    //   YoutubeInfoController.history.watchReporter.onItemStarted(trackYoutubeId);
     // }
 
     ItemPrepareConfig<Q, UriSource>? preparedConfig = preparedItemInfo?.config;
@@ -1771,19 +1773,6 @@ class NamidaAudioVideoHandler<Q extends Playable> extends BasicAudioHandler<Q> w
 
   VideoStreamInfo? _ytNotificationVideoInfo;
   File? _ytNotificationVideoThumbnail;
-
-  /// Shows error if [marked] failed & saved as pending.
-  void _onVideoMarkWatchResultError(YTMarkVideoWatchedResult marked) {
-    if (marked == YTMarkVideoWatchedResult.failedAddedAsPending) {
-      snackyy(message: 'Failed to mark video as watched, will retry later.', top: false, isError: true);
-    }
-  }
-
-  void _markWatchedIfStreamsValid(String videoId, VideoStreamsResult? streamsResult) {
-    if (streamsResult != null && (streamsResult.audioStreams.isNotEmpty || streamsResult.mixedStreams.isNotEmpty)) {
-      YoutubeInfoController.history.markVideoWatched(videoId: videoId, streamResult: streamsResult).then(_onVideoMarkWatchResultError);
-    }
-  }
 
   Future<_YTNetworkSourceResult?> _resolveYTNetworkSources({
     required YoutubeID item,
@@ -2337,6 +2326,7 @@ class NamidaAudioVideoHandler<Q extends Playable> extends BasicAudioHandler<Q> w
     Future<void> plsplsplsPlay({required bool wasPlayingFromCache}) async {
       playWhenReady.value ? onPlayRaw(attemptFixVolume: false) : onPauseRaw();
       heyIhandledPlaying = true;
+      YoutubeInfoController.history.watchReporter.onItemStarted(item.id);
 
       if (!wasPlayingFromCache) {
         startCounterToAListen(pi);
@@ -2404,13 +2394,9 @@ class NamidaAudioVideoHandler<Q extends Playable> extends BasicAudioHandler<Q> w
             heyIhandledPlaying = true; // keep cache playback going since upgrade failed
             logger.error('Error upgrading YT stream, keeping cache playback', e: e, st: st);
           }
-          _markWatchedIfStreamsValid(item.id, upgrade.streamsResult);
-        } else {
-          _markWatchedIfStreamsValid(item.id, config.streamsResult);
         }
         fetchFullVideoPage();
       } else {
-        _markWatchedIfStreamsValid(item.id, config.streamsResult);
         if (ConnectivityController.inst.hasConnection) fetchFullVideoPage();
       }
     } catch (e, st) {
@@ -2652,6 +2638,8 @@ class NamidaAudioVideoHandler<Q extends Playable> extends BasicAudioHandler<Q> w
   void onTotalListenTimeIncrease(Map<String, int> totalTimeInSeconds, String key) {
     final newSeconds = totalTimeInSeconds[key] ?? 0;
     ListenTimeController.inst.onSecond(key);
+    final positionMS = currentLiveWindow.value == null ? currentPositionMS.value : null;
+    YoutubeInfoController.history.watchReporter.onSecondPlayed(positionMS, seekCount);
 
     // saves the file each 20 seconds.
     if (newSeconds % 20 == 0) {

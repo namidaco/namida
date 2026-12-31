@@ -57,6 +57,7 @@ part 'info_controllers/yt_missing_info_controller.dart';
 part 'info_controllers/yt_search_info_controller.dart';
 part 'info_controllers/yt_various_utils.dart';
 part 'info_controllers/yt_video_info_controller.dart';
+part 'info_controllers/yt_watch_reporter.dart';
 part 'youtube_current_info.dart';
 
 class YoutubeInfoController {
