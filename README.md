@@ -69,6 +69,7 @@ Everything you might expect from a music player, in addition to the following:
 - Artists & Genres Separators.
 - Prevent Duplicated Tracks, Minimum File Size & Duration.
 - Folders-based Library, with excluded folders.
+- Separate Same-name Artists & merging using MusicBrainz ids. <sub><code>new</code></sub>
 - Sort by almost any track or album property.
 
 </details>
@@ -80,7 +81,7 @@ Everything you might expect from a music player, in addition to the following:
 - Material3-like Theme with Dynamic Colors from the current artwork.
 - Home, Tracks, Albums, Artists, Genres, Playlists, Folders & Queues Pages, plus cool ones like Most Played, Moods, Tags, Ratings, Languages, Stats & more.
 - Waveform Seekbar & Widescreen Player Layout.
-- Visualizers, Animated Backgrounds & Custom Wallpapers. <sub><code>new</code></sub>
+- Visualizers, Animated Backgrounds & Custom Wallpapers.
 - Lots of customizations (check out [customization section](#customization-settings)).
 
 </details>
@@ -91,12 +92,12 @@ Everything you might expect from a music player, in addition to the following:
 
 - Parametric Equalizer with AutoEQ import. <sub><code>new</code></sub>
 - Bit-perfect Playback, USB DAC Direct Access, Exclusive Mode (desktop) & 32-bit float audio. <sub><code>new</code></sub>
-- Audio Path, see every step from the file to your device. <sub><code>new</code></sub>
-- Output Device Selection & Mono Audio. <sub><code>new</code></sub>
-- Sound Effects like Bass Enhancer, Reverb, Virtual Surround, 8D Audio & Vocal Remover (Android). <sub><code>new</code></sub>
-- Smart Crossfade with Beat Matching <sub><code>new</code></sub>, Gapless Playback, Play/Pause Fade & Skip Silence.
+- Audio Path, see every step from the file to your device.
+- Output Device Selection & Mono Audio.
+- Sound Effects like Bass Enhancer, Reverb, Virtual Surround, 8D Audio & Vocal Remover (Android).
+- Smart Crossfade with Beat Matching, Gapless Playback, Play/Pause Fade & Skip Silence.
 - Speed & Pitch Control (semitones & 432Hz) & Loudness Enhancer.
-- Per-track Speed, Pitch, Volume & Equalizer, and Sound Presets to switch them all at once. <sub><code>new</code></sub>
+- Per-track Speed, Pitch, Volume & Equalizer, and Sound Presets to switch them all at once.
 - Replay Gain support (Normalize loudness between tracks)
 
 </details>
@@ -107,7 +108,7 @@ Everything you might expect from a music player, in addition to the following:
 
 - Best Video & Audio Quality, Audio Only & Data Saver Mode.
 - Sign in with Multiple Profiles, get your Feed, Subscriptions, Playlists & Notifications.
-- Multi Library (Local/YT/Subsonic/Jellyfin/WebDAV/SMB) & Offline Caching for Servers. <sub><code>new</code></sub>
+- Multi Library (Local/YT/Subsonic/Jellyfin/Plex/WebDAV/SMB/FTP/SFTP) & Offline Caching for Servers.
 - Video View with [gestures](https://docs.namida.app/features/youtube/#video-view) for volume, brightness, seeking, fullscreen, speed up & more.
 - SponsorBlock, Return YouTube Dislike, Segments & Heatmap.
 - Subtitles & Captions.
@@ -135,10 +136,10 @@ Everything you might expect from a music player, in addition to the following:
 <summary><picture><source media="(prefers-color-scheme: dark)" srcset="./some%20stuff/summaries/system_integration_dark.svg"><img src="./some%20stuff/summaries/system_integration_light.svg" width="303" align="absmiddle" alt="System Integration"></picture></summary>
 
 - Home Screen Widget & Quick Settings Tiles.
-- Android Auto & Wear OS. <sub><code>new</code></sub>
-- Status Bar Lyrics. <sub><code>new</code></sub>
+- Android Auto & Wear OS, with library browsing. <sub><code>new</code></sub>
+- Status Bar Lyrics.
 - Desktop: System Tray, Keyboard Shortcuts, System Wide Hotkeys & Floating Lyrics Window.
-- Now Playing Broadcasts & Webhook for Tasker, scripts & scrobblers. <sub><code>new</code></sub>
+- Now Playing Broadcasts & Webhook for Tasker, scripts & scrobblers.
 
 </details>
 
@@ -146,12 +147,14 @@ Everything you might expect from a music player, in addition to the following:
 <details open>
 <summary><picture><source media="(prefers-color-scheme: dark)" srcset="./some%20stuff/summaries/others_dark.svg"><img src="./some%20stuff/summaries/others_light.svg" width="303" align="absmiddle" alt="Others"></picture></summary>
 
-- Lyrics fetching & displaying (Synced, Plain & Word Synced lrc/ttml), and an Editor to sync them yourself. <sub><code>new</code></sub>
+- Lyrics fetching & displaying (Synced, Plain & Word Synced lrc/ttml), with an Editor & Styles settings.
 - Smart Playlists with flexible rules, usable in search too.
-- Listening Party, listen to the same queue with friends in sync, online or on the same network. <sub><code>new</code></sub>
-- Sync app data between your devices over local network (history, playlists, favourites, queues, lyrics, etc). <sub><code>new</code></sub>
+- Listening Party, listen to the same queue with friends in sync, online or on the same network.
+- Sync app data between your devices over local network (history, playlists, favourites, queues, lyrics, etc).
 - Bookmarks & Chapters for tracks and videos. <sub><code>new</code></sub>
-- Stats Charts & Your Year Page.
+- Memory Map to navigate your history. <sub><code>new</code></sub>
+- Tracks Info, charts, listens & missing tags for any album, artist, playlist or folder. <sub><code>new</code></sub>
+- Stats Charts & Your Year Page, with a mix for each month. <sub><code>new</code></sub>
 - Search by title, artist, album, filename, lyrics & more, even with typos.
 - Persistent Queues, your sessions are saved for later.
 - Flexible History (editable, importable) with minimum seconds/percentage to count a listen.
@@ -188,6 +191,7 @@ Everything you might expect from a music player, in addition to the following:
 <img src="https://raw.githubusercontent.com/namidaco/namida-assets/main/screenshots/readme/collection_light_2.webp" class="imgbr"/>
 <img src="https://raw.githubusercontent.com/namidaco/namida-assets/main/screenshots/readme/collection_light_3.webp" class="imgbr"/>
 <img src="https://raw.githubusercontent.com/namidaco/namida-assets/main/screenshots/readme/collection_light_4.webp" class="imgbr"/>
+<img src="https://raw.githubusercontent.com/namidaco/namida-assets/main/screenshots/readme/collection_light_5.webp" class="imgbr"/>
 <img src="https://raw.githubusercontent.com/namidaco/namida-assets/main/screenshots/readme/collection_dark_1.webp" class="imgbr"/>
 <img src="https://raw.githubusercontent.com/namidaco/namida-assets/main/screenshots/readme/collection_dark_2.webp" class="imgbr"/>
 
