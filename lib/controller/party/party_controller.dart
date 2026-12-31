@@ -727,6 +727,8 @@ class PartyController implements PartyConnectionListener, PartyHostDelegate, Par
     int limit = 25,
     Duration connectionTimeout = const Duration(seconds: 15),
   }) async {
+    // -- rooms of real people
+    if (kScreenshotsMode) return const PartyRoomsPage([], null);
     try {
       final uri = server
           .resolve('/v1/rooms')

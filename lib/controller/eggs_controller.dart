@@ -191,6 +191,7 @@ class EggsController {
   }
 
   void refreshDateEgg() {
+    if (kScreenshotsMode) return;
     _dateEggRefreshTimer?.cancel();
     final now = DateTime.now();
     final data = settings.eggs.value;

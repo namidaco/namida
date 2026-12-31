@@ -450,7 +450,6 @@ abstract class _HomePageStateBase<T extends ItemWithDate, E, S extends StatefulW
           ...sameTimeAyearAgo,
         }.toList();
         items.shuffle(newRandom());
-        if (kScreenshotsMode) ScreenshotsDriver.inst.pinRecommendedFirst(items, getItemTitle, _allItemsInLibrary);
         return items;
       });
 
@@ -466,6 +465,8 @@ abstract class _HomePageStateBase<T extends ItemWithDate, E, S extends StatefulW
         MapEntry(lang.favourites, favsSample),
         MapEntry(lang.randomPicks, randomPicks),
       ]);
+
+      if (kScreenshotsMode) ScreenshotsDriver.inst.pinMixes(_mixes, getItemTitle, _allItemsInLibrary);
 
       // -- if any one is empty, remove it and add it to the end
       List<MapEntry<String, List<E>?>>? emptyOnes;

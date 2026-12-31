@@ -154,6 +154,7 @@ class StatsController {
 
   /// december & january.
   static int? yearInReviewToShow() {
+    if (kScreenshotsMode) return null;
     final now = DateTime.now();
     if (now.month == 12) return now.year;
     if (now.month == 1) return now.year - 1;

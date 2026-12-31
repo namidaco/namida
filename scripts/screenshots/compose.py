@@ -163,6 +163,11 @@ COLLECTIONS = {
         'theme': 'light', 'layout': 'raised_middle', 'shots': ['stats_year', 'party_room', 'artists_map'],
         'background': 'radial-gradient(at 100% 100%, #bfe6dc 0, transparent 55%), radial-gradient(at 0% 0%, #f6dcc4 0, transparent 52%), #eef0ec',
     },
+    'collection_light_5': {
+        'theme': 'light', 'layout': 'titled_stairs', 'shots': ['memory_map', 'memory_map_month', 'memory_map_group'],
+        'titles': ['Memory Map', 'Your Months', 'Played Together'],
+        'background': 'radial-gradient(at 0% 0%, #cfe0fb 0, transparent 55%), radial-gradient(at 100% 100%, #f7d9c8 0, transparent 55%), #f1eef5',
+    },
     'collection_dark_1': {
         'theme': 'dark', 'layout': 'raised_middle', 'shots': ['drawer', 'readme_player_dark', 'readme_equalizer'],
         'background': 'radial-gradient(ellipse at 50% 48%, #0f4c8f 0, transparent 62%), #04080f',

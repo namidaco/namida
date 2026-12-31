@@ -73,6 +73,7 @@ import 'package:namida/ui/pages/artists_map_page.dart';
 import 'package:namida/ui/pages/discover_page.dart';
 import 'package:namida/ui/pages/home_page.dart';
 import 'package:namida/ui/pages/lyrics_editor_page.dart';
+import 'package:namida/ui/pages/memory_map_page.dart';
 import 'package:namida/ui/pages/party_page.dart';
 import 'package:namida/ui/pages/settings_page.dart';
 import 'package:namida/ui/pages/subpages/indexer_missing_tracks_subpage.dart';
@@ -136,21 +137,28 @@ class ScreenshotsDriver {
   int _mixesSeed = 1;
   int _sceneMixesSeed = 1;
 
-  /// a scene's `recommendedFirst` is its recommended mix's cover, the mix's tracks follow the run's hour so a seed
-  /// alone can't pick it. a track the mix doesn't hold comes from the library.
-  void pinRecommendedFirst<E>(List<E> items, String? Function(E item) titleOf, List<E> libraryItems) {
-    final title = _recommendedFirst;
-    if (title == null) return;
-    final index = items.indexWhere((e) => titleOf(e) == title);
-    if (index == 0) return;
-    if (index > 0) {
-      items.insert(0, items.removeAt(index));
-      return;
+  /// the mixes follow the history and the run's hour, `mixes` in scenes.json lists the songs each one starts with (by the
+  /// end of its title) and a scene's `recommendedFirst` leads its recommended mix.
+  void pinMixes<E>(List<MapEntry<String, List<E>?>> mixes, String? Function(E item) titleOf, List<E> libraryItems) {
+    E? itemOf(String title) => libraryItems.firstWhereEff((e) => titleOf(e) == title);
+    for (int i = 0; i < mixes.length; i++) {
+      final mix = mixes[i];
+      final mixItems = mix.value;
+      final pinned = _pinnedMixes.entries.firstWhereEff((e) => mix.key.endsWith(e.key));
+      if (pinned == null || mixItems == null || mixItems.isEmpty) continue;
+      final recommendedFirst = mix.key == lang.newTracksRecommended ? _recommendedFirst : null;
+      final isMixOfTrack = mix.key != pinned.key;
+      final items = {
+        if (isMixOfTrack) mixItems[0],
+        if (recommendedFirst != null) ?itemOf(recommendedFirst),
+        for (final title in pinned.value) ?itemOf(title),
+        ...mixItems,
+      };
+      mixes[i] = MapEntry(mix.key, items.toList());
     }
-    final libraryIndex = libraryItems.indexWhere((e) => titleOf(e) == title);
-    if (libraryIndex >= 0) items.insert(0, libraryItems[libraryIndex]);
   }
 
+  Map<String, List<String>> _pinnedMixes = const {};
   String? _recommendedFirst;
 
   static const _kNowAgoHour = 21;
@@ -176,6 +184,7 @@ class ScreenshotsDriver {
       final platformOverrides = (config['platformOverrides'] as Map<String, dynamic>?)?[Platform.operatingSystem] as Map<String, dynamic>?;
       if (platformOverrides != null) config.addAll(platformOverrides);
       _mixesSeed = config['mixesSeed'] as int? ?? _mixesSeed;
+      _pinnedMixes = (config['mixes'] as Map<String, dynamic>? ?? const {}).map((title, songs) => MapEntry(title, (songs as List).cast<String>()));
       _sceneMixesSeed = _mixesSeed;
       await _logFile.create(recursive: true);
       await _waitForLibrary();
@@ -264,6 +273,7 @@ class ScreenshotsDriver {
       settings.themeMode.save(themeMode);
       settings.pitchBlack.save(isPitchBlack);
     });
+    if (isPitchBlack) CurrentColor.inst.updateColorAfterThemeModeChange();
   }
 
   bool _onInteractiveKey(KeyEvent event) {
@@ -528,7 +538,9 @@ class ScreenshotsDriver {
         await _playFromPage(step, playlistTracks, QueueSource.playlist(playlistName));
         NamidaOnTaps.inst.onNormalPlaylistTap(playlistName);
       case 'history':
-        NamidaOnTaps.inst.onHistoryPlaylistTap();
+        final track = _findTrack(step['track'] as String?);
+        final listens = track == null ? null : HistoryController.inst.topTracksMapListens.value[track];
+        NamidaOnTaps.inst.onHistoryPlaylistTap(initialListen: listens?.lastOrNull, listensToNavigate: listens);
       case 'mostPlayed':
         final range = MostPlayedTimeRange.values.getEnum(step['range'] as String?);
         if (range != null) _rememberSettings(null, const ['mostPlayedTimeRange', 'mostPlayedCustomDateRange_v2']);
@@ -625,13 +637,17 @@ class ScreenshotsDriver {
         await _tapText(step, _kLongPressHoldMS);
       case 'swipe':
         await _swipe(step);
+      case 'pinch':
+        final scale = (step['scale'] as num).toDouble();
+        await _pinch(scale);
       case 'scrollTo':
         final element = await _scrollUntilTextBuilt(step);
         final alignment = (step['alignment'] as num?)?.toDouble() ?? 0.15;
         await Scrollable.ensureVisible(element, alignment: alignment);
       case 'scrollBy':
-        final pixels = (step['pixels'] as num).toDouble();
         final position = _findScrollPositionFor(step);
+        final screens = step['screens'] as num?;
+        final pixels = screens == null ? step['pixels'] as num : screens * position.viewportDimension;
         final target = (position.pixels + pixels).withMaximum(position.maxScrollExtent);
         position.jumpTo(target);
       case 'bookmark':
@@ -667,6 +683,10 @@ class ScreenshotsDriver {
       case 'artistsMap':
         final focusArtist = step['artist'] as String?;
         ArtistsMapPage(type: MediaType.artist, focusArtist: focusArtist == null ? null : ArtistIdentifier(focusArtist)).navigate();
+      case 'memoryMap':
+        final track = _findTrack(step['track'] as String?);
+        final page = track == null ? const MemoryMapPage(isYoutube: false) : MemoryMapPage.ofTrack(track);
+        page.navigate();
       case 'syncManager':
         const NamidaSyncManagerPage().navigate();
       case 'about':
@@ -835,6 +855,8 @@ class ScreenshotsDriver {
           ),
           colorScheme: colorScheme,
         );
+      case 'libraryInfo':
+        showLibraryTracksInfoDialog();
       case 'eggsUnlock':
         NamidaNavigator.inst.navigateDialog(
           dialog: UwuDialog(
@@ -874,6 +896,8 @@ class ScreenshotsDriver {
     final values = step['values'] as Map<String, dynamic>;
     _rememberSettings(file, values.keys);
     _applySettings(file, values);
+    // -- home fills only the sections that were on
+    if (values.containsKey('homePageItems')) HomePageRefresher.requestRefresh();
   }
 
   void _rememberSettings(String? file, Iterable<String> keys) {
@@ -976,6 +1000,24 @@ class ScreenshotsDriver {
     GestureBinding.instance.handlePointerEvent(downEvent);
     final position = await _movePointer(target.viewId, pointer, target.position, Offset(dx, 0.0));
     _heldSwipe = (pointer: pointer, viewId: target.viewId, start: target.position, position: position);
+  }
+
+  static const _kPinchReach = Offset(140.0, 0.0);
+
+  /// two fingers around the middle of the page, a [scale] below 1 zooms out.
+  Future<void> _pinch(double scale) async {
+    final page = boundaryKey.currentContext!;
+    final viewId = View.of(page).viewId;
+    final center = page.size!.center(Offset.zero);
+    Future<void> moveFinger(Offset reach) async {
+      final pointer = _nextPointer++;
+      final start = center + reach;
+      GestureBinding.instance.handlePointerEvent(PointerDownEvent(viewId: viewId, pointer: pointer, position: start));
+      final end = await _movePointer(viewId, pointer, start, reach * (scale - 1));
+      GestureBinding.instance.handlePointerEvent(PointerUpEvent(viewId: viewId, pointer: pointer, position: end));
+    }
+
+    await Future.wait([moveFinger(_kPinchReach), moveFinger(-_kPinchReach)]);
   }
 
   /// one move per frame, so the drag recognizer wins the arena and the dragged widget follows like a finger.
@@ -1094,10 +1136,13 @@ class ScreenshotsDriver {
   /// rows a scene scrolled go back after its capture, a kept alive page would show them scrolled in the next scenes.
   final _scrolledRows = <_ScrolledRow>[];
 
-  /// the page, or with `within` the list holding that text (like a horizontal row on the page).
+  /// the page (or the topmost list along `axis`), or with `within` the list holding that text (like a horizontal row on the page).
   ScrollPosition _findScrollPositionFor(Map<String, dynamic> step) {
     final rowText = step['within'] as String?;
-    if (rowText == null) return _findScrollPosition();
+    if (rowText == null) {
+      final axis = Axis.values.getEnum(step['axis'] as String?);
+      return _findPageScrollable(axis: axis).position;
+    }
     final anchorStep = {'text': rowText};
     final anchor = _findTextElement(anchorStep, onlyHittable: true);
     final row = Scrollable.maybeOf(anchor);
@@ -1114,12 +1159,13 @@ class ScreenshotsDriver {
     _scrolledRows.clear();
   }
 
-  _PageScrollable _findPageScrollable() {
+  _PageScrollable _findPageScrollable({Axis? axis}) {
     final matches = _collectVisibleElements((element) => element is StatefulElement && element.state is ScrollableState);
     for (final element in matches.reversed) {
       final state = element is StatefulElement ? element.state : null;
       final renderObject = element.renderObject;
       if (state is! ScrollableState || renderObject is! RenderBox) continue;
+      if (axis != null && state.position.axis != axis) continue;
       final size = renderObject.size;
       if (size.width < _kMinScrollableSide || size.height < _kMinScrollableSide) continue;
       return (position: state.position, box: renderObject);

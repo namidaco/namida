@@ -52,8 +52,31 @@ ARTIST_FILL_COUNT = 0
 FAV_SCORE_BONUS = 20
 RNG_SEED = 7
 
-# -- over a year, home's lost memories looks a year back
-HISTORY_DAYS = 420
+# -- five years, a row each in the memory map. home's lost memories and memories mix look years back too
+HISTORY_DAYS = 5 * 365
+# -- the memory map finds songs played together and what each month was about, so listens come in circles of songs and
+# -- every month has its favourite circles and one song on repeat
+CIRCLE_SIZES = (6, 13)
+MONTH_CIRCLES = 3
+MONTH_CIRCLE_CHANCE = 0.85
+STRAY_TRACK_CHANCE = 0.08
+REPEATED_SONG_CHANCE = 0.45
+# -- circles join the history over the years, the newest this many days ago
+NEWEST_CIRCLE_AGE_DAYS = 45
+FIRST_CIRCLES = 7
+# -- sessions of songs from different circles, the lines between the map's groups
+MIXTAPES_COUNT = 4
+MIXTAPE_SIZE = 7
+MIXTAPE_CHANCE = 0.3
+# -- home's top recents, extra listens in the last days in turns
+TOP_RECENTS_COUNT = 8
+TOP_RECENTS_DAYS = 2
+# -- home's forgotten albums and the stats' forgotten tracks need songs that weren't played for a year
+FORGOTTEN_CIRCLES = 2
+FORGOTTEN_AGE_DAYS = 400
+# -- home's underrated and discover need barely played songs, the last of the library keep only these many listens in turns
+RARE_TRACKS_COUNT = 36
+RARE_TRACKS_LISTENS = (1, 8)
 FAVOURITES_COUNT = 35
 # -- pinned most played stay on top in the readme's 6 months range and in all time
 MOST_PLAYED_RECENT_DAYS = 180
@@ -819,9 +842,32 @@ def build_weights(count: int, rng: random.Random) -> list:
     return [1.0 / (rank + 3) ** 0.9 * rng.uniform(0.6, 1.4) for rank in range(count)]
 
 
+def group_into_circles(library: list, rng: random.Random) -> list:
+    # -- songs of one artist stay together, the rest follow the library order
+    indices_by_artist = {}
+    for index, item in enumerate(library):
+        indices_by_artist.setdefault(item['artist'], []).append(index)
+    ordered = [index for indices in indices_by_artist.values() for index in indices]
+    circles = []
+    while ordered:
+        size = rng.randint(*CIRCLE_SIZES)
+        circles.append(ordered[:size])
+        ordered = ordered[size:]
+    if len(circles[-1]) < CIRCLE_SIZES[0]:
+        circles[-2].extend(circles.pop())
+    rng.shuffle(circles)
+    return circles
+
+
 def generate_history(library: list, paths: list, rng: random.Random) -> dict:
     weights = build_weights(len(library), rng)
-    track_indices = range(len(library))
+    circles = group_into_circles(library, rng)
+    mixtapes = [[rng.choice(circle) for circle in rng.sample(circles, MIXTAPE_SIZE)] for _ in range(MIXTAPES_COUNT)]
+    # -- how many days ago each circle joined, the first ones were there from the start
+    joining_circles = len(circles) - FIRST_CIRCLES
+    joining_gap_days = (HISTORY_DAYS - NEWEST_CIRCLE_AGE_DAYS) / joining_circles
+    circle_ages = [HISTORY_DAYS] * FIRST_CIRCLES + [HISTORY_DAYS - joining_gap_days * (i + 1) for i in range(joining_circles)]
+    forgotten_circles = sorted(circles[:FIRST_CIRCLES], key=lambda circle: max(weights[i] for i in circle))[:FORGOTTEN_CIRCLES]
     today = datetime.date.today()
     days = {}
     # -- each day draws from its own offset, so the history is the same relative to today whatever the run's date or hour.
@@ -831,6 +877,14 @@ def generate_history(library: list, paths: list, rng: random.Random) -> dict:
         if day_rng.random() < 0.08:
             continue
         date = today - datetime.timedelta(days=day_offset)
+        known_circles = [circle for circle, age in zip(circles, circle_ages) if age >= day_offset]
+        if day_offset < FORGOTTEN_AGE_DAYS:
+            known_circles = [circle for circle in known_circles if circle not in forgotten_circles]
+        month_offset = (today.year - date.year) * 12 + today.month - date.month
+        month_rng = random.Random(f'{RNG_SEED}:month:{month_offset}')
+        # -- new circles are played the most when they join
+        month_circles = [known_circles[-1], *month_rng.sample(known_circles, MONTH_CIRCLES - 1)]
+        repeated_song = month_rng.choice(month_circles[0])
         is_weekend = day_offset % 7 >= 5
         sessions_count = day_rng.randint(1, 3) + (1 if is_weekend else 0)
         entries = []
@@ -838,14 +892,38 @@ def generate_history(library: list, paths: list, rng: random.Random) -> dict:
             hour = day_rng.choice([8, 13, 17, 19, 21, 22, 23])
             session_start = datetime.time(hour, day_rng.randint(0, 59))
             cursor = datetime.datetime.combine(date, session_start)
-            for _ in range(day_rng.randint(3, 12)):
-                index = day_rng.choices(track_indices, weights=weights)[0]
+            is_month_circle = day_rng.random() < MONTH_CIRCLE_CHANCE
+            circle = day_rng.choice(month_circles if is_month_circle else known_circles)
+            session = day_rng.sample(circle, day_rng.randint(3, len(circle)))
+            if circle is month_circles[0] and day_rng.random() < REPEATED_SONG_CHANCE:
+                session.append(repeated_song)
+            if day_rng.random() < MIXTAPE_CHANCE:
+                mixtape = [song for song in day_rng.choice(mixtapes) if any(song in known_circle for known_circle in known_circles)]
+                session = day_rng.sample(mixtape, len(mixtape))
+            for index in session:
+                if day_rng.random() < STRAY_TRACK_CHANCE:
+                    stray_circle = day_rng.choice(known_circles)
+                    index = day_rng.choices(stray_circle, weights=[weights[i] for i in stray_circle])[0]
                 entries.append({'dateAdded': to_ms(cursor), 'track': paths[index]})
                 duration_ms = library[index]['durationMS']
                 cursor += datetime.timedelta(milliseconds=duration_ms + day_rng.randint(0, 20000))
         entries.sort(key=lambda e: e['dateAdded'], reverse=True)
         days[days_since_1970(date)] = entries
     return days
+
+
+def thin_rare_tracks(history: dict, paths: list):
+    left_listens = {path: RARE_TRACKS_LISTENS[i % len(RARE_TRACKS_LISTENS)] for i, path in enumerate(paths[-RARE_TRACKS_COUNT:])}
+    for day in sorted(history):
+        kept_entries = []
+        for entry in history[day]:
+            left = left_listens.get(entry['track'])
+            if left == 0:
+                continue
+            if left is not None:
+                left_listens[entry['track']] = left - 1
+            kept_entries.append(entry)
+        history[day] = kept_entries
 
 
 def build_playlist(name: str, paths: list, created: datetime.datetime, extra: dict = None, modified: datetime.datetime = None) -> dict:
@@ -894,6 +972,18 @@ def lift_most_played(history: dict, pinned_paths: list, rng: random.Random):
                 listened_at = day_start + datetime.timedelta(seconds=rng.randint(0, 15 * 3600))
                 history[day].append({'dateAdded': to_ms(listened_at), 'track': path})
     for entries in history.values():
+        entries.sort(key=lambda e: e['dateAdded'], reverse=True)
+
+
+def lift_top_recents(history: dict, pinned_paths: list, rng: random.Random):
+    today = days_since_1970(datetime.date.today())
+    for day in range(today - TOP_RECENTS_DAYS, today):
+        day_start = datetime.datetime.combine(datetime.date(1970, 1, 1) + datetime.timedelta(days=day), datetime.time(8))
+        entries = history.setdefault(day, [])
+        for index, path in enumerate(pinned_paths[:TOP_RECENTS_COUNT]):
+            for _ in range(TOP_RECENTS_COUNT - index):
+                listened_at = day_start + datetime.timedelta(seconds=rng.randint(0, 15 * 3600))
+                entries.append({'dateAdded': to_ms(listened_at), 'track': path})
         entries.sort(key=lambda e: e['dateAdded'], reverse=True)
 
 
@@ -1023,7 +1113,9 @@ def cmd_data(args):
     if history_dir.exists():
         shutil.rmtree(history_dir)
     history = generate_history(library, paths, rng)
+    thin_rare_tracks(history, paths)
     add_missing_listens(history, music_dir, separator, rng)
+    lift_top_recents(history, placement.get('mostPlayed', []), rng)
     lift_most_played(history, placement.get('mostPlayed', []), rng)
     path_by_title = {item['title']: path for item, path in zip(library, paths)}
     default_recent_paths = [path_by_title[title] for title in RECENT_LISTENS_TITLES if title in path_by_title]
